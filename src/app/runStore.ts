@@ -36,13 +36,19 @@ export interface RunState {
     show: (id: number | null) => void;
 }
 
+interface Workspace {
+    /** The build as it is now. */
+    refresh: () => Promise<KnownBuild>;
+    checkHelper: () => Promise<void>;
+}
+
 /** After these the run may have come to its end all the same. */
 const UNKNOWN_END = new Set<Failure["reason"]>(["error", "incomplete", "timeLimit"]);
 
 /** A recording takes some MB at most. */
 const MOST_RUNS = 20;
 
-export function createRunStore({ files, actions }: { files: ProjectFiles; actions: DataverseActions }, refresh: () => Promise<KnownBuild>): StoreApi<RunState> {
+export function createRunStore({ files, actions }: { files: ProjectFiles; actions: DataverseActions }, workspace: Workspace): StoreApi<RunState> {
     let last = 0;
     return createStore<RunState>((set, get) => ({
         runs: [],
@@ -53,7 +59,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             if (get().current) return;
             set({ current: order, failure: null });
             const work = async (): Promise<Run> => {
-                const build = await refresh();
+                const build = await workspace.refresh();
                 const at = Date.now();
                 const recording = await runTarget(
                     files,
@@ -69,6 +75,8 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             if (run.status === "ready") set({ runs: [run.value, ...get().runs].slice(0, MOST_RUNS), shown: run.value.id });
             if (run.status === "failed") set({ failure: { ...run, mayHaveWritten: order.keep && UNKNOWN_END.has(run.reason) } });
             set({ current: null });
+            // Somebody else may have removed or updated the helper.
+            if (run.status === "failed") await workspace.checkHelper();
         },
         show: (id) => set({ shown: id, failure: null }),
     }));

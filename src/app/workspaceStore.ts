@@ -1,6 +1,6 @@
 /** Everything a run needs: the environment with the helper, and the build of a project. */
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { describeBuild, findBuild, findProjects, type KnownBuild, type Project } from "../core/build";
+import { describeBuild, findBuild, findProjects, isCompleter, type KnownBuild, type Project } from "../core/build";
 import { loadCustomApis, type CustomApi } from "../core/customApis";
 import { installHelper, loadHelperState, removeHelper, type HelperState } from "../core/helper";
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../core/ports";
@@ -53,7 +53,7 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
         const change = async (work: Promise<void>) => {
             set({ installing: { status: "loading" } });
             const installing = await loaded(RUN_LIMIT_MS, work);
-            set({ installing });
+            set({ installing, helper: { status: "idle" } });
             await get().checkHelper();
         };
         /** The newest build, which the store then knows. */
@@ -61,10 +61,13 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             const { build } = get();
             const newest = await findBuild(files, project);
             const known = build.status === "ready" ? build.value : null;
-            // A file it lacks may be there by now.
-            if (known?.dll === newest.dll && known.builtAt === newest.builtAt && !known.missing.length) return known;
+            if (known?.dll === newest.dll && known.builtAt === newest.builtAt && !(await isCompleter(files, known))) return known;
             const value = await describeBuild(files, actions, newest);
-            if (get().project === project) set({ build: { status: "ready", value } });
+            if (get().project !== project) return value;
+            const isAwaited = get().build.status === "loading";
+            set({ build: { status: "ready", value } });
+            // With a new build often comes a new Custom API. For a project just chosen, `selectProject` loads them.
+            if (!isAwaited) void get().loadApis();
             return value;
         };
         return {
@@ -84,8 +87,11 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 if (isAllowed) await get().checkHelper();
             },
             async checkHelper() {
-                set({ helper: { status: "loading" } });
-                set({ helper: await loaded(QUERY_LIMIT_MS, loadHelperState(client)) });
+                const isKnown = get().helper.status === "ready";
+                if (!isKnown) set({ helper: { status: "loading" } });
+                const helper = await loaded(QUERY_LIMIT_MS, loadHelperState(client));
+                // What is known stays until there is a better answer.
+                if (!isKnown || helper.status === "ready") set({ helper });
             },
             install: () => change(installHelper(actions)),
             uninstall: () => change(removeHelper(client, actions)),
@@ -114,12 +120,9 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 await get().loadApis();
             },
             async refresh() {
-                const { project, build } = get();
+                const { project } = get();
                 if (!project) throw new Error("No project is open.");
-                const newest = await readBuild(project);
-                // With a new build often comes a new Custom API.
-                if (build.status !== "ready" || newest !== build.value) void get().loadApis();
-                return newest;
+                return readBuild(project);
             },
             async loadApis() {
                 const { build, project, apis: before } = get();

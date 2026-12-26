@@ -25,6 +25,7 @@ test("a date is sent as the same moment everywhere", () => {
 
 test.each<[string, Input, string]>([
     ["thousands", input("Decimal", "1.234,56"), "number"],
+    ["more than fits", input("Integer", "99999999999"), "whole"],
     ["a fraction", input("Integer", "1.5"), "whole"],
     ["a word", input("DateTime", "soon"), "date"],
     ["half an id", input("Guid", "6f1c2a40"), "id"],

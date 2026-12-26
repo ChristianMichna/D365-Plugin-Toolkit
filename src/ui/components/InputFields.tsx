@@ -21,19 +21,23 @@ interface FieldProps {
     onChange: (input: TypedInput) => void;
 }
 
-function RecordInput({ client, input, label, isTableFixed, describedBy, onChange }: FieldProps) {
+function TableField({ label, table = "", onChange }: { label: string; table: string | undefined; onChange: (table: string) => void }) {
     const m = useMessages();
     return (
+        <input
+            className="field"
+            aria-label={`${label}: ${m.form.table}`}
+            placeholder={m.form.table}
+            value={table}
+            onChange={({ target }) => onChange(target.value)}
+        />
+    );
+}
+
+function RecordInput({ client, input, label, isTableFixed, describedBy, onChange }: FieldProps) {
+    return (
         <div className="stack tight">
-            {!isTableFixed && (
-                <input
-                    className="field"
-                    aria-label={`${label}: ${m.form.table}`}
-                    placeholder={m.form.table}
-                    value={input.table ?? ""}
-                    onChange={({ target }) => onChange({ ...input, table: target.value, value: null })}
-                />
-            )}
+            {!isTableFixed && <TableField label={label} table={input.table} onChange={(table) => onChange({ ...input, table, value: null })} />}
             <RecordField
                 client={client}
                 label={label}
@@ -50,15 +54,7 @@ function EntityInput({ client, input, label, place, problems, isTableFixed, desc
     const m = useMessages();
     return (
         <div className="stack nested">
-            {!isTableFixed && (
-                <input
-                    className="field"
-                    aria-label={`${label}: ${m.form.table}`}
-                    placeholder={m.form.table}
-                    value={input.table ?? ""}
-                    onChange={({ target }) => onChange({ ...input, table: target.value })}
-                />
-            )}
+            {!isTableFixed && <TableField label={label} table={input.table} onChange={(table) => onChange({ ...input, table })} />}
             <input
                 className="field"
                 aria-label={`${label}: ${m.form.id}`}

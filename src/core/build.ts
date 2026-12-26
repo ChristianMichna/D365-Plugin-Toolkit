@@ -131,6 +131,13 @@ interface Description {
     missing: string[];
 }
 
+/** Whether a file the build lacked has come since. */
+export async function isCompleter(files: ProjectFiles, { folder, missing }: KnownBuild): Promise<boolean> {
+    if (!missing.length) return false;
+    const beside = (await files.list(folder)).map(({ name }) => name.toLowerCase());
+    return missing.some((each) => beside.includes(`${each}.dll`.toLowerCase()));
+}
+
 /** Asks the helper what is in a build. It names the files it lacks, and those are sent along until it has all there are. */
 export async function describeBuild(files: ProjectFiles, actions: DataverseActions, build: Build): Promise<KnownBuild> {
     const assembly = await readFile(files, build.dll);

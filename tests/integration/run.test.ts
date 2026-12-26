@@ -19,7 +19,7 @@ async function openRuns(change: (world: FakeWorld) => void = () => {}) {
     const workspace = createWorkspaceStore(host);
     await workspace.getState().open();
     await workspace.getState().chooseFolder();
-    const store = createRunStore(host, workspace.getState().refresh);
+    const store = createRunStore(host, workspace.getState());
     const { build, apis } = workspace.getState();
     if (build.status !== "ready" || apis.status !== "ready") throw new Error("not ready");
     const target = targetsOf(build.value, apis.value)[0]!;
