@@ -86,3 +86,11 @@ test("without a PDB there are only the calls", async () => {
     expect(screen.getByRole("button", { name: "Code" })).toBeDisabled();
     expect(screen.getByRole("button", { name: /^Retrieve opportunity/ })).toBeVisible();
 });
+
+test("leads back to the start when somebody has taken the helper away", async () => {
+    const { start, click, world } = await openProject();
+    await start("Framework 2027");
+    world.helper = null;
+    await click("Erneut starten");
+    expect(await screen.findByRole("button", { name: "Helfer installieren" })).toBeVisible();
+});

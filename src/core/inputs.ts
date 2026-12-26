@@ -12,6 +12,7 @@ export interface TypedInput extends Input {
 export type InputProblem = "required" | "number" | "ambiguous" | "whole" | "id" | "date" | "table" | "name";
 
 const WHOLE = /^-?\d+$/;
+const LARGEST = 2 ** 31;
 /** With a comma or a point, but without a separator for thousands. */
 const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
 /** A thousand in one country, a fraction in the other. */
@@ -27,7 +28,7 @@ function problemOf({ type, value, table }: Input): InputProblem | null {
             return AMBIGUOUS.test(text) ? "ambiguous" : NUMBER.test(text) ? null : "number";
         case "Integer":
         case "Picklist":
-            return WHOLE.test(text) ? null : "whole";
+            return WHOLE.test(text) && Number(text) >= -LARGEST && Number(text) < LARGEST ? null : "whole";
         case "DateTime":
             return Number.isNaN(Date.parse(text)) ? "date" : null;
         case "Guid":

@@ -129,6 +129,34 @@ test("looks for a file the build lacks until it is there", async () => {
     expect(state().build).toMatchObject({ value: { missing: [], dependencies: [pricing] } });
 });
 
+test("a build whose description comes late still gets its Custom APIs", async () => {
+    vi.useFakeTimers();
+    try {
+        const { host, state } = open();
+        const { execute } = host.actions;
+        host.actions.execute = async (...call) => {
+            await new Promise((resolve) => setTimeout(resolve, 20_000));
+            return execute(...call);
+        };
+        await state().open();
+        const chosen = state().chooseFolder();
+        await vi.advanceTimersByTimeAsync(31_000);
+        await chosen;
+        expect(state().build).toMatchObject({ status: "failed", reason: "timeLimit" });
+        await vi.advanceTimersByTimeAsync(31_000);
+        expect(state().build.status).toBe("ready");
+        expect(state().apis).toMatchObject({ status: "ready", value: [{ name: "con_ApproveOpportunity" }, { name: "con_PlanVisit" }] });
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
+test("does not ask again and again about a file that is not there", async () => {
+    const { host, state } = await openProject((each) => each.files.delete(`${BIN}\\Debug\\net462\\Contoso.Pricing.dll`));
+    host.actions.execute = () => Promise.reject(new Error("must not be asked"));
+    await expect(state().refresh()).resolves.toMatchObject({ missing: ["Contoso.Pricing"] });
+});
+
 test("the Custom APIs of a project that was left do not reach the next one", async () => {
     const { host, state } = await openProject();
     const { client } = host;

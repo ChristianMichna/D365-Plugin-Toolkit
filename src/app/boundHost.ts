@@ -6,7 +6,7 @@ import { ProblemError } from "../core/errors";
 import type { Environment } from "../core/ports";
 import type { WorkspaceHost } from "./workspaceStore";
 
-/** The host for the environment that is there when it is loaded. In any other one it changes nothing, and says so once PPTB tells of it. */
+/** The host for the environment that is there when it is loaded. It asks and changes nothing in any other one, and says so once PPTB tells of it. */
 export function bindToEnvironment(host: WorkspaceHost): WorkspaceHost {
     let bound: Environment | null = null;
     const isThere = async () => JSON.stringify(await host.loadEnvironment()) === JSON.stringify(bound);
@@ -18,6 +18,12 @@ export function bindToEnvironment(host: WorkspaceHost): WorkspaceHost {
         loadEnvironment: async () => (bound = await host.loadEnvironment()),
         // PPTB also tells of new tokens and of other connections.
         onConnectionChange: (listener) => host.onConnectionChange(() => void isThere().then((isSame) => !isSame && listener(), listener)),
+        client: {
+            async getJson(url) {
+                await check();
+                return host.client.getJson(url);
+            },
+        },
         actions: {
             execute: async (...call) => {
                 await check();

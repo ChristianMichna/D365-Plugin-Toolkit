@@ -19,7 +19,7 @@ function createStores(host: WorkspaceHost) {
     const workspace = createWorkspaceStore(host);
     return {
         workspace,
-        runs: createRunStore(host, () => workspace.getState().refresh()),
+        runs: createRunStore(host, workspace.getState()),
         client: host.client,
         onConnectionChange: host.onConnectionChange,
     };
