@@ -27,7 +27,7 @@ type Input = Record<string, unknown>;
 /** A recording takes some MB at most. */
 const MOST_RUNS = 20;
 const USUAL_STEPS = 20;
-const KEYS = ["action", "folder", "project", "target", "inputs", "keep", "run", "step", "count", "call"];
+const KEYS = ["action", "folder", "project", "target", "inputs", "run", "step", "count", "call"];
 
 function textIn(input: Input, name: string): string | null {
     const value = input[name] ?? null;
@@ -130,7 +130,6 @@ export function createAgentTool() {
     let last = 0;
 
     async function run(host: AgentHost, input: Input) {
-        if (input.keep) throw new Error("Only the user can start a run that keeps its data, in the window of the tool.");
         const { environment, folder, files, build, targets, changed } = await open(host, input);
         const target = pickTarget(targets, textIn(input, "target"));
         const inputs = readInputs(input.inputs, target.api?.fields ?? null);
@@ -149,7 +148,7 @@ export function createAgentTool() {
             ...(recording.valuesUntil === null
                 ? []
                 : [`The variables were only recorded up to step ${recording.valuesUntil}, because reading them took too long.`]),
-            ...(recording.skipped ? [`${recording.skipped} steps in the middle of this long run were left out.`] : []),
+            ...(recording.skipped ? [`${recording.skipped} entries in the middle of this long run were left out, such as lines and values.`] : []),
         ];
         const done: AgentRun = { id: ++last, environment, recording, sources, warnings, folder };
         runs.push(done);
@@ -183,6 +182,7 @@ export function createAgentTool() {
                 if (!action) throw new Error(`action must be one of ${Object.keys(actions).join(", ")}.`);
                 // Its own additions PPTB marks with two underscores.
                 const given = Object.fromEntries(Object.entries(input as Input).filter(([key]) => !key.startsWith("__")));
+                if (given.keep) throw new Error("Only the user can start a run that keeps its data, in the window of the tool.");
                 checkKeys(given, KEYS, "A call");
                 return { status: "success", result: await action(connect(), given) };
             } catch (error) {

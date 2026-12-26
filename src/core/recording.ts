@@ -88,7 +88,7 @@ export interface Recording {
     calls: Call[];
     traces: Trace[];
     exceptions: Thrown[];
-    /** Steps in the middle of a long run that are left out. */
+    /** Lines, values and other entries in the middle of a long run that are left out. */
     skipped: number;
     /** After so many steps the variables are not read any more, because that took too long. */
     valuesUntil: number | null;

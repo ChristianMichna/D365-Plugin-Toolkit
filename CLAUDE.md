@@ -11,9 +11,8 @@ contract against a real environment.
 
 - `src/core/` pure TypeScript: talking to the helper, finding a build, reading a recording. No DOM, no host globals, no `fetch`. Reaches the outside only
   through `src/core/ports.ts`.
-- `src/adapters/` port implementations. `pptb/` is the host, `node/` the disk for a run without a window, `fake/` a small company in memory for tests and `npm
-  run dev`. Its recordings are written by the
-  helper (`helper/Tests/DemoTests.cs`). May import `core`.
+- `src/adapters/` port implementations. `pptb/` is the host, `node/` the disk for a run without a window, `fake/` a small company in memory for tests and
+  `npm run dev`. Its recordings are written by the helper (`helper/Tests/DemoTests.cs`). May import `core`.
 - `src/app/` framework-free stores (zustand vanilla). May import `core`.
 - `src/ui/` React window, texts (`i18n/`) and look (`theme/`, the only place for colours). May import `core` and `app`, never `adapters`.
 - `src/main.tsx` wires the adapters into the window: PPTB in the build, the demo in `npm run dev`.

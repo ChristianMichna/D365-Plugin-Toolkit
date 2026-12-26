@@ -127,7 +127,7 @@ describe("run", () => {
             recording.events.push(["skip", 900], ["novalues"]);
             run.recording = JSON.stringify(recording);
         }
-        const warnings = [/could not read \/elsewhere\/PluginBase\.cs,/, /only recorded up to step \d+/, /^900 steps/].map(
+        const warnings = [/could not read \/elsewhere\/PluginBase\.cs,/, /only recorded up to step \d+/, /^900 entries/].map(
             (each) => expect.stringMatching(each) as string,
         );
         expect(await resultOf(approve(SERVICE))).toMatchObject({ warnings });
@@ -202,11 +202,16 @@ describe("run", () => {
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "Boolean", value: "yes" }] }, /At must be true or false/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "EntityReference", value: FRAMEWORK }] }, /At needs table/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-02-31T10:00:00Z" }] }, /there is no 2027-02-31/],
-        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "Entity", table: "account", id: FRAMEWORK }] }, /At has no "id", only .*value, columns/],
+        [
+            { target: "PlanVisitAgain", inputs: [{ name: "At", type: "Entity", table: "account", id: FRAMEWORK }] },
+            /At, of type Entity, has no "id", only .*value, table, columns/,
+        ],
         [
             { target: "PlanVisitAgain", inputs: [{ name: "At", type: "Entity", table: "account", columns: [{ name: "x", type: "String", text: "" }] }] },
-            /x has no "text"/,
+            /x, of type String, has no "text"/,
         ],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-13-01T10:00:00Z" }] }, /At: there is no 2027-13-01/],
+        [{ inputs: [{ name: "Target", value: FRAMEWORK, table: 5 }] }, /Target: table must be/],
         [{ target: "PlanVisitAgain", input: [] }, /no "input", only .*inputs/],
         [{ inputs: [1, 2].map(() => ({ name: "Target", value: FRAMEWORK })) }, /Target is there twice/],
         [{ inputs: "Target" }, /inputs must be a list/],
