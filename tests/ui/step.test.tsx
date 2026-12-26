@@ -116,11 +116,15 @@ test("a new record has no id, and a deleted one no new values", async () => {
             sdkmessageprocessingstepid: "6f1c2a40-0000-4000-8000-0000000057e2",
             sdkmessageid: { name: "Create" },
             stage: 40,
+            mode: 1,
             sdkmessageprocessingstepid_sdkmessageprocessingstepimage: [],
         });
     });
     await click(/^WatchAccount\s*Create/);
     expect(screen.queryByText("Datensatz")).toBeNull();
+    expect(gets().getByText("Er läuft nicht später")).toBeVisible();
+    // Only a new record can still choose its id.
+    await pickColumn(1, "accountid");
     await pickColumn(1, "name");
     await user.type(screen.getByRole("textbox", { name: "name" }), "Neu");
     await click("Probelauf starten");
@@ -195,7 +199,7 @@ test("a table without a record is not taken for an empty value", async () => {
     expect(screen.getByText("Wähle einen Datensatz oder gib seine vollständige Id ein.")).toBeVisible();
     // Also where the metadata name none.
     await pickColumn(1, "con_any");
-    await user.type(screen.getByRole("textbox", { name: "con_any: Tabelle (logischer Name)" }), "contact");
+    await user.type(screen.getByRole("textbox", { name: "con_any: Tabelle (logischer Name)" }), "contact ");
     expect(screen.getByText("Wähle einen Datensatz oder gib seine vollständige Id ein.")).toBeVisible();
     // Where there is only one table, nobody has chosen it.
     await pickColumn(1, "primarycontactid");
@@ -244,7 +248,8 @@ test("two steps on the same change are told apart", async () => {
         world.steps[1] = { ...world.steps[0]!, sdkmessageprocessingstepid: world.steps[1]!.sdkmessageprocessingstepid, filteringattributes: "revenue" };
     });
     const steps = within(screen.getByRole("group", { name: "Plugin-Steps" })).getAllByRole("button");
-    expect(steps.map((step) => step.lastElementChild?.lastElementChild?.textContent)).toEqual(["name, telephone1", "revenue"]);
+    expect(steps[0]).toHaveAccessibleName(/PreOperation\s*name, telephone1$/);
+    expect(steps[1]).toHaveAccessibleName(/PreOperation\s*revenue$/);
     await userEvent.click(steps[1]!);
     expect(gets().getByText("Hört auf").nextElementSibling).toHaveTextContent("revenue");
 });

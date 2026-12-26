@@ -2,9 +2,8 @@
 import { ProblemError } from "./errors";
 import type { DataverseClient } from "./ports";
 
-/** What Dataverse shows for a value: the name of a record, the label of a choice. It only comes when the request asks for it. */
+/** What Dataverse shows for a value: the name of a record, the label of a choice. It only comes when the request asks for it, as PPTB does. */
 export const SHOWN_VALUE = "OData.Community.Display.V1.FormattedValue";
-export const WITH_SHOWN_VALUES = { Prefer: `odata.include-annotations="${SHOWN_VALUE}"` };
 
 /** A text inside an OData filter. */
 export const textLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;

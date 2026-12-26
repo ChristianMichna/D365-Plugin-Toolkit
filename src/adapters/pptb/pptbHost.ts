@@ -1,13 +1,15 @@
 /** The tool inside the Power Platform ToolBox. The host signs in and attaches the token; the tool never sees it. */
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
-import { WITH_SHOWN_VALUES } from "../../core/webApi";
 
 /** True when the tool runs inside PPTB. */
 export const hasPptbHost = () => "dataverseAPI" in window && "toolboxAPI" in window;
 
-/** `queryData` takes an address relative to /api/data/v9.x/, which is what the core builds, and returns the answer as it is. */
+/**
+ * `queryData` takes an address relative to /api/data/v9.x/, which is what the core builds, and returns the answer as it is. PPTB asks for the names
+ * behind ids itself. With a header of our own it would first ask the user, and refuse a run without a window.
+ */
 export const createPptbDataverseClient = (dataverse: Pick<DataverseAPI.API, "queryData">): DataverseClient => ({
-    getJson: (relativeUrl) => dataverse.queryData(relativeUrl, undefined, WITH_SHOWN_VALUES),
+    getJson: (relativeUrl) => dataverse.queryData(relativeUrl),
 });
 
 export const createPptbDataverseActions = (dataverse: Pick<DataverseAPI.API, "execute" | "delete">): DataverseActions => ({

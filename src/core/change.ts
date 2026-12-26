@@ -1,5 +1,6 @@
 /** A change of a record that sets a step off, as the user enters it. */
 import type { Field } from "./customApis";
+import { ProblemError } from "./errors";
 import { problemOf, written, type Prepared, type TypedInput } from "./inputs";
 import type { DataverseClient } from "./ports";
 import { loadTable } from "./records";
@@ -23,7 +24,8 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
     const problems: Prepared["problems"] = {};
     const named = columns.flatMap((column, index) => {
         if (!column.name) return [];
-        const { name, type, table: of } = column;
+        const { name, type } = column;
+        const of = column.table?.trim();
         // Where the metadata leave the table open the user has chosen one, and still has to choose the record.
         const isBegun = column.column?.table === null && of;
         if (!column.value?.trim() && !isBegun) return [{ name, type, table: of, value: null }];
@@ -40,10 +42,10 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
 export type RecordValues = (column: Field) => string | null;
 
 export async function loadValues(client: DataverseClient, table: string, id: string): Promise<RecordValues> {
-    const row = (await client.getJson(`${(await loadTable(client, table)).EntitySetName}(${id})`)) as Record<
-        string,
-        string | number | boolean | null | undefined
-    >;
+    const { EntitySetName: set, PrimaryIdAttribute: key } = await loadTable(client, table);
+    const row = (await client.getJson(`${set}(${id})`)) as Record<string, string | number | boolean | null | undefined>;
+    // PPTB turns what it cannot read into an empty object.
+    if (!row[key]) throw new ProblemError("incomplete", `The answer of Dataverse is incomplete: ${set}(${id})`);
     return ({ name, type }) => {
         const key = type === "EntityReference" ? `_${name}_value` : name;
         const value = row[key] ?? null;

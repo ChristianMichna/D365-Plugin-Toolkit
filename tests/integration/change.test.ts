@@ -4,11 +4,11 @@ import { createFakeHost } from "../../src/adapters/fake/fakeHost";
 import { createPptbDataverseClient } from "../../src/adapters/pptb/pptbHost";
 import { createChangeStore } from "../../src/app/changeStore";
 import { loadSteps } from "../../src/core/steps";
-import { isChangeStep, loadValues } from "../../src/core/change";
+import { isChangeStep, prepareChange } from "../../src/core/change";
 
-const [CONTOSO, FABRIKAM] = ["6f1c2a40-0000-4000-8000-00000000acc0", "6f1c2a40-0000-4000-8000-00000000acc1"];
+const CONTOSO = "6f1c2a40-0000-4000-8000-00000000acc0";
+const FABRIKAM = "6f1c2a40-0000-4000-8000-00000000acc1";
 const PHONE = { name: "telephone1", label: "telephone1", type: "String", table: null, isOptional: true } as const;
-const OWNER = { ...PHONE, name: "ownerid", type: "EntityReference" } as const;
 
 async function openChange() {
     const world = demoWorld();
@@ -20,7 +20,7 @@ async function openChange() {
         const { values } = store.getState();
         return values.status === "ready" ? values.value(PHONE) : values.status;
     };
-    return { world, client, phone, read: store.getState().readRecord };
+    return { world, client, step, phone, read: store.getState().readRecord };
 }
 
 test("a late answer about one record does not show as the values of the next", async () => {
@@ -56,16 +56,30 @@ test("known values stay in view until there is a better answer", async () => {
     expect(phone()).toBe("failed");
 });
 
-test("PPTB is asked for the names behind the ids", async () => {
-    const { client } = await openChange();
-    const row = { _ownerid_value: CONTOSO };
-    // Like Dataverse, which only sends them to those who ask.
-    const queryData = async (url: string, _target?: unknown, headers?: Record<string, string>) =>
-        (url.startsWith("EntityDefinitions")
-            ? await client.getJson(url)
-            : headers?.Prefer === 'odata.include-annotations="OData.Community.Display.V1.FormattedValue"'
-              ? { ...row, "_ownerid_value@OData.Community.Display.V1.FormattedValue": "Anna Berger" }
-              : row) as { value: Array<Record<string, unknown>> };
-    const values = await loadValues(createPptbDataverseClient({ queryData }), "account", CONTOSO);
-    expect(values(OWNER)).toBe("Anna Berger");
+test("an answer PPTB could not read is no empty record", async () => {
+    const { client, phone, read } = await openChange();
+    const getJson = client.getJson.bind(client);
+    client.getJson = (url) => (url.includes(CONTOSO) ? Promise.resolve({}) : getJson(url));
+    await read(CONTOSO);
+    expect(phone()).toBe("failed");
+});
+
+test("the user of PPTB is never asked about headers", async () => {
+    const asked: unknown[][] = [];
+    const client = createPptbDataverseClient({
+        queryData: (...call) => {
+            asked.push(call.filter((each) => each !== undefined));
+            return Promise.resolve({ value: [] });
+        },
+    });
+    await loadSteps(client, "Contoso.Sales");
+    expect(asked).toEqual([[expect.stringContaining("sdkmessageprocessingsteps")]]);
+});
+
+test("the table of a lookup reaches the plug-in without the spaces around it", async () => {
+    const { step } = await openChange();
+    const column = { ...PHONE, name: "con_any", type: "EntityReference" } as const;
+    const { inputs, problems } = prepareChange(step, CONTOSO, [{ name: "con_any", type: "EntityReference", table: "contact ", value: FABRIKAM, column }]);
+    expect(problems).toEqual({});
+    expect(inputs).toMatchObject([{ items: [{ name: "con_any", table: "contact", value: FABRIKAM }] }]);
 });

@@ -74,7 +74,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
         const lookAgain = () => {
             if (!stores.workspace.getState().project) return;
             void refresh().catch(() => {});
-            void findCallers();
+            void findCallers(true);
         };
         window.addEventListener("focus", lookAgain);
         return () => window.removeEventListener("focus", lookAgain);

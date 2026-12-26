@@ -42,7 +42,8 @@ export interface WorkspaceState {
     selectProject: (project: Project | null) => Promise<void>;
     /** Takes over what has been built since. Rejects when there is nothing to run now, and the build from before stays in view. */
     refresh: () => Promise<KnownBuild>;
-    findCallers: () => Promise<void>;
+    /** @param inBackground The user has not asked for it, so that nothing moves until there is an answer. */
+    findCallers: (inBackground?: boolean) => Promise<void>;
 }
 
 const FOLDER = "folder";
@@ -124,11 +125,11 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 if (!project) throw new Error("No project is open.");
                 return readBuild(project);
             },
-            async findCallers() {
+            async findCallers(inBackground = false) {
                 const { build, project, callers: before } = get();
                 if (build.status !== "ready") return;
                 // The known ones stay in view until the new ones are there.
-                if (before.status !== "ready") set({ callers: { status: "loading" } });
+                if (before.status !== "ready" && !inBackground) set({ callers: { status: "loading" } });
                 const turn = ++asked;
                 const callers = await loaded(QUERY_LIMIT_MS, loadCallers(client, build.value.assembly));
                 // Nor are they lost when the environment does not answer once.
