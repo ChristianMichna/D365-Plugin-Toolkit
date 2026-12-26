@@ -125,10 +125,10 @@ namespace Contoso.Sales
         public Account Company => GetRelatedEntity<Account>("contact_customer_accounts", null);
     }
 
-    /// <summary>Hands its names to the class above it.</summary>
-    public class Customer : Account
+    /// <summary>These two hand their names to the class above. Dataverse allows no second class for a table that a run uses.</summary>
+    public class Customer : Contact
     {
-        public Customer() { this["name"] = "Contoso"; }
+        public Customer() { this["fullname"] = "Contoso"; }
     }
 
     public class KeyedTask : Entity
