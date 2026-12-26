@@ -6,6 +6,9 @@ import { collectionUrl, getRows, textLiteral } from "./webApi";
 export const STAGES = { PreValidation: 10, PreOperation: 20, PostOperation: 40 } as const;
 export type Stage = keyof typeof STAGES;
 
+/** By the number Dataverse gives them. */
+export const IMAGE_TYPES = ["PreImage", "PostImage", "Both"] as const;
+
 export interface StepImage {
     alias: string;
     /** 0 from before the change, 1 from after it, 2 both. */
@@ -105,14 +108,14 @@ export async function loadMessage(client: DataverseClient, name: string): Promis
     return (await getRows<{ name: string }>(client, url))[0]?.name ?? null;
 }
 
-/** The messages whose change the helper can make itself. They are always about one table. */
+/** The messages whose change the helper can make itself. */
 export const changesRecord = (message: string): boolean => ["Create", "Update", "Delete"].includes(message);
 
 /**
  * What Dataverse hands over for a change.
  * @param record The id. Null for a new one.
  */
-export function targetOf({ message, table }: PluginStep, record: string | null, changes: Input[]): Input[] {
-    const target = { name: "Target", table: table ?? "", value: record };
+export function targetOf(message: string, table: string, record: string | null, changes: Input[]): Input[] {
+    const target = { name: "Target", table, value: record };
     return [message === "Delete" ? { ...target, type: "EntityReference" } : { ...target, type: "Entity", items: changes }];
 }

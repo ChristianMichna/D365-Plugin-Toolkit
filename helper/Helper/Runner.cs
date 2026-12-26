@@ -40,15 +40,16 @@ namespace PluginToolkit
             var type = assembly.GetType(request.ClassName)
                 ?? throw new InvalidPluginExecutionException("The build has no class " + request.ClassName + ".");
             var factory = (IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory));
-            var secure = StepRun.SecureConfiguration(request.Step, factory);
             var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request, factory);
             var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
             var own = new RunServices(services, context, recorder);
             Exception error = null;
+            string secure = null;
             using (recorder.Start())
             {
                 try
                 {
+                    secure = StepRun.SecureConfiguration(request.Step, factory);
                     context.Step?.Prepare(context.OutputParameters);
                     // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
                     if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;

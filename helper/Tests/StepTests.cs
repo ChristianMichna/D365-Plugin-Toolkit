@@ -99,6 +99,39 @@ public class StepTests
     }
 
     [Fact]
+    public void The_secure_configuration_is_hidden_wherever_the_plug_in_puts_it()
+    {
+        var request = Run("Update", 20, Change(("telephone1", "1")));
+        request.Step.Configuration = "Show";
+        request.Step.Id = Sandbox.StepId.ToString();
+        var run = new Sandbox { Secret = "pass-4711" }.Record(request);
+        Assert.Equal("Refused: (secure configuration)", run.Error);
+        Assert.Equal("\"It is (secure configuration)\"", run.Output("shown"));
+        Assert.Equal("\"It is (secure configuration)\"", run.Raw.Target.Single(column => column.Name == "description").Text);
+        Assert.Equal("Refused: (secure configuration)", run.Events("x").Single()[3]);
+        Assert.Contains("It is (secure configuration)", (string)run.Events("c").Single()[4]);
+        Assert.DoesNotContain("pass-4711", run.Raw.Events.SelectMany(entry => entry).OfType<string>().Aggregate(string.Concat));
+    }
+
+    [Fact]
+    public void A_record_that_is_not_there_is_no_change_of_the_target()
+    {
+        var target = Change(("telephone1", "1"));
+        target.Value = Guid.NewGuid().ToString();
+        var run = new Sandbox().Record(Run("Update", 20, target, Before));
+        Assert.Contains("Does Not Exist", run.Error);
+        Assert.Empty(run.Raw.Target);
+    }
+
+    [Fact]
+    public void A_step_that_is_gone_says_so_in_the_recording()
+    {
+        var request = Run("Update", 20, Change(("telephone1", "1")));
+        request.Step.Id = Guid.NewGuid().ToString();
+        Assert.Contains("Does Not Exist", new Sandbox().Record(request).Error);
+    }
+
+    [Fact]
     public void A_step_runs_as_its_own_user_and_the_change_is_made_by_the_caller()
     {
         var other = Guid.NewGuid();

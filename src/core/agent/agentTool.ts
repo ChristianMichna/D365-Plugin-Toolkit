@@ -8,7 +8,7 @@ import { isDev } from "../environment";
 import { messageOf, ProblemError } from "../errors";
 import { loadHelperState } from "../helper";
 import { checkNames } from "../names";
-import { loadSteps, type PluginStep } from "../steps";
+import { IMAGE_TYPES, loadSteps, type PluginStep } from "../steps";
 import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
 import { idOf, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
 import { checkKeys, readInputs } from "./readInputs";
@@ -103,8 +103,6 @@ function warningsOf({ missing, pdb }: KnownBuild, changed: string[]): string[] {
 /** The name of a step says more than its id, as long as no other one has it. */
 const labelOf = (target: Target, targets: Target[]): string =>
     target.step && targets.filter(({ step }) => step?.name === target.step?.name).length === 1 ? target.step.name : idOf(target);
-
-const IMAGE_TYPES = ["PreImage", "PostImage", "Both"];
 
 const describeStep = ({ message, table, stage, isAsync, filter, images, isActive }: PluginStep) => ({
     message,

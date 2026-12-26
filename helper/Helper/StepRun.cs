@@ -19,8 +19,8 @@ namespace PluginToolkit
         readonly IOrganizationServiceFactory factory;
         readonly Guid caller;
         readonly object target;
-        /// <summary>The columns of the target as Dataverse hands them over, to compare them later.</summary>
-        Dictionary<string, string> given = new Dictionary<string, string>();
+        /// <summary>The columns of the target as Dataverse hands them over, to compare them later. Null when the plug-in was not called.</summary>
+        Dictionary<string, string> given;
 
         public Step Step { get; }
         public Guid Record { get; private set; }
@@ -100,7 +100,7 @@ namespace PluginToolkit
         /// <summary>What the plug-in has made of the target. After saving that has no effect any more.</summary>
         public List<Output> Changes(ParameterCollection inputs)
         {
-            if (!IsBeforeSaving || !inputs.TryGetValue("Target", out var target) || !(target is Entity record)) return new List<Output>();
+            if (given == null || !IsBeforeSaving || !inputs.TryGetValue("Target", out var target) || !(target is Entity record)) return new List<Output>();
             var now = Columns(record);
             return now.Where(column => !given.TryGetValue(column.Key, out var before) || before != column.Value)
                 .Select(column => new Output { Name = column.Key, Type = TypeName.Of(record[column.Key]?.GetType()), Text = ValueText.Cut(column.Value, ValueText.Long) })

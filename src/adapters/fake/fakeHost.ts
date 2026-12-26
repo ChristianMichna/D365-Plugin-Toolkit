@@ -17,6 +17,7 @@ const select = (row: Row, columns: string): Row => Object.fromEntries(columns.sp
 function expand(row: Row, list: string): Row {
     const expanded = [...list.matchAll(/(\w+)\(\$select=([\w,]+)\)/g)].map(([, name = "", columns = ""]): [string, unknown] => {
         const value = row[name];
+        if (value === null) return [name, null];
         return [name, Array.isArray(value) ? value.map((each: Row) => select(each, columns)) : select(value as Row, columns)];
     });
     return Object.fromEntries(expanded);

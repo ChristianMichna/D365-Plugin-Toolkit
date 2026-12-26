@@ -177,14 +177,33 @@ describe("steps", () => {
         };
         const changes = [{ name: "name", value: "Fabrikam" }];
         const inputs = [{ name: "EntityMoniker", type: "EntityReference", table: "account", value: CONTOSO }];
-        expect(await warningsFor({ message: "create", table: "account", stage: "PostOperation" }, { record: null, changes })).toMatch(/none: before\./);
-        expect(await warningsFor({ message: "Update", table: "account", stage: "PreOperation" }, { record: CONTOSO, changes })).toMatch(/none: after\./);
-        expect(await warningsFor({ message: "Delete", table: "account", stage: "PostOperation" }, { record: CONTOSO })).toMatch(/none: after\./);
-        expect(await warningsFor({ message: "SetState", table: "account", stage: "PostOperation" }, { inputs })).toMatch(
-            /none: after\..*does not carry out|does not carry out SetState/s,
+        expect(await warningsFor({ message: "create", table: "account", stage: "PostOperation" }, { record: null, changes })).toMatch(
+            /get them: before \(PreImage\)\./,
         );
-        expect(await warningsFor({ message: "SetState", table: "account", stage: "PreOperation" }, {})).toMatch(/none: before, after\./);
+        expect(await warningsFor({ message: "Update", table: "account", stage: "PreOperation" }, { record: CONTOSO, changes })).toMatch(
+            /get them: after \(PostImage\)\./,
+        );
+        expect(await warningsFor({ message: "Delete", table: "account", stage: "PostOperation" }, { record: CONTOSO })).toMatch(
+            /get them: after \(PostImage\)\./,
+        );
+        expect(await warningsFor({ message: "SetState", table: "account", stage: "PostOperation" }, { inputs })).toMatch(
+            /get them: after \(PostImage\)\.,.*does not carry out SetState/,
+        );
+        expect(await warningsFor({ message: "SetState", table: "account", stage: "PreOperation" }, {})).toMatch(
+            /get them: before \(PreImage\), after \(PostImage\)\./,
+        );
         expect(world.asked.map((each) => (each as { message: string }).message)).toEqual(["Create", "Update", "Delete", "SetState", "SetState"]);
+    });
+
+    test("that are registered for every table have to be described with one", async () => {
+        const { world } = connect((each) => {
+            withSteps(each);
+            each.steps[0]!.sdkmessagefilterid = null;
+            each.steps[1]!.sdkmessagefilterid = { primaryobjecttypecode: "none" };
+        });
+        expect(await errorOf(update)).toMatch(/registered for every table/);
+        expect(await errorOf({ ...update, target: "Contoso.Sales.WatchAccount: Delete of account", changes: null })).toMatch(/registered for every table/);
+        expect(world.asked).toEqual([]);
     });
 
     test("with the same name are told apart by their ids", async () => {

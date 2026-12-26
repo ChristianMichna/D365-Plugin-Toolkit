@@ -31,6 +31,7 @@ namespace Contoso.Sales
             var target = (Entity)context.InputParameters["Target"];
             if (context.Stage < 40)
             {
+                if (subject == "Show") Show(target, context, service);
                 var phone = target.GetAttributeValue<string>("telephone1");
                 if (phone == null) return;
                 target["telephone1"] = phone.Replace(" ", "");
@@ -43,6 +44,15 @@ namespace Contoso.Sales
             call["subject"] = subject + " " + account.GetAttributeValue<string>("telephone1");
             call["regardingobjectid"] = target.ToEntityReference();
             service.Create(call);
+        }
+
+        /// <summary>Every way a plug-in can give its secure configuration away.</summary>
+        void Show(Entity target, IPluginExecutionContext context, IOrganizationService service)
+        {
+            var note = new Entity("task");
+            target["description"] = note["description"] = context.OutputParameters["shown"] = "It is " + secret;
+            service.Create(note);
+            throw new InvalidPluginExecutionException("Refused: " + secret);
         }
     }
 }

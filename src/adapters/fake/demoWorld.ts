@@ -64,7 +64,7 @@ const step = (id: string, message: string, table: string, stage: number, others:
     _impersonatinguserid_value: null,
     plugintypeid: { typename: "Contoso.Sales.WatchAccount", assemblyname: "Contoso.Sales" },
     sdkmessageid: { name: message },
-    sdkmessagefilterid: { primaryobjecttypecode: table },
+    sdkmessagefilterid: { primaryobjecttypecode: table } as { primaryobjecttypecode: string } | null,
     sdkmessageprocessingstepid_sdkmessageprocessingstepimage: [] as Array<{ entityalias: string; imagetype: number; attributes: string | null }>,
     ...others,
 });

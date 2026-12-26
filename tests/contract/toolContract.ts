@@ -42,7 +42,7 @@ export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage
         images: [stage === "PostOperation" ? { alias: "after", type: 1, columns: null } : { alias: "before", type: 0, columns: ["name", "telephone1"] }],
         isActive: true,
     };
-    const inputs = targetOf(step, host.account.id, [{ name: "telephone1", type: "String", value: "030 12 34" }]);
+    const inputs = targetOf(step.message, "account", host.account.id, [{ name: "telephone1", type: "String", value: "030 12 34" }]);
     return runTarget(host.files, host.actions, build, { className: step.className, api: null, step }, inputs, false);
 }
 

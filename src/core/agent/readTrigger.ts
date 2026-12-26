@@ -4,11 +4,9 @@ import type { Input } from "../helper";
 import { similarTo } from "../names";
 import type { DataverseClient } from "../ports";
 import { loadTable } from "../records";
-import { changesRecord, loadMessage, STAGES, targetOf, type PluginStep, type Stage, type StepImage } from "../steps";
+import { changesRecord, IMAGE_TYPES, loadMessage, STAGES, targetOf, type PluginStep, type Stage, type StepImage } from "../steps";
 import { idIn } from "../webApi";
 import { checkKeys, isObject, readInputs, type Json } from "./readInputs";
-
-const IMAGES = { PreImage: 0, PostImage: 1, Both: 2 } as const;
 
 function choiceIn<T extends string>(given: Json, name: string, choices: T[], owner: string): T {
     const found = choices.find((each) => each === given[name]);
@@ -30,7 +28,7 @@ function readImage(given: unknown): StepImage {
         throw new Error("An image: columns must be a list of names.");
     return {
         alias: textIn(given, "alias", "An image"),
-        type: IMAGES[choiceIn(given, "type", Object.keys(IMAGES) as Array<keyof typeof IMAGES>, "An image")],
+        type: IMAGE_TYPES.indexOf(choiceIn(given, "type", [...IMAGE_TYPES], "An image")) as StepImage["type"],
         columns,
     };
 }
@@ -75,16 +73,18 @@ export async function readChange(client: DataverseClient, step: PluginStep, inpu
             throw new Error(`record and changes are for Create, Update and Delete. Give the parameters of ${message} in inputs, with their types.`);
         return readInputs(inputs, null);
     }
+    if (!table)
+        throw new Error("This step is registered for every table. Name its class in target, and describe the step in trigger, with the table to run it for.");
     if (inputs !== undefined) throw new Error("A step on Create, Update or Delete takes record and changes in place of inputs.");
     const id = typeof record === "string" ? idIn(record) : null;
     if (message === "Create" && record !== undefined) throw new Error("A new record has no id yet. Leave out record.");
     if (message !== "Create" && !id) throw new Error(`record must be the complete id of the record of ${table} that changes.`);
     if (message === "Delete") {
         if (changes !== undefined) throw new Error("Deleting a record changes no columns. Leave out changes.");
-        return targetOf(step, id, []);
+        return targetOf(message, table, id, []);
     }
     if (!Array.isArray(changes) || !changes.length) throw new Error("changes must be a list of the changed columns, each { name, value }.");
-    const columns = await loadColumns(client, table ?? "", message === "Create");
+    const columns = await loadColumns(client, table, message === "Create");
     const unknown = (name: string) => {
         const similar = similarTo(
             name,
@@ -92,7 +92,7 @@ export async function readChange(client: DataverseClient, step: PluginStep, inpu
         );
         return `${table} has no column "${name}" that can be set here.${similar ? ` Do you mean ${similar}?` : ""}`;
     };
-    return targetOf(step, id, readInputs(changes, columns, unknown));
+    return targetOf(message, table, id, readInputs(changes, columns, unknown));
 }
 
 /** Those a plug-in would look for and not find. */
@@ -101,7 +101,10 @@ function missingImages(step: PluginStep, inputs: Input[]): string[] {
     const hasRecord = inputs.some(({ name, value }) => (name === "Target" || name === "EntityMoniker") && value);
     const hasBefore = hasRecord && message !== "Create";
     const hasAfter = changesRecord(step.message) && message !== "Delete" && stage === "PostOperation";
-    return images.filter(({ type }) => (type !== 1 && !hasBefore) || (type !== 0 && !hasAfter)).map(({ alias }) => alias);
+    return images.flatMap(({ alias, type }) => [
+        ...(type !== 1 && !hasBefore ? [`${alias} (PreImage)`] : []),
+        ...(type !== 0 && !hasAfter ? [`${alias} (PostImage)`] : []),
+    ]);
 }
 
 /** Why Dataverse would not call the step like this, or would do more than the run. */
@@ -114,7 +117,7 @@ export function warningsOfStep(step: PluginStep, inputs: Input[]): string[] {
         ...(message === "Update" && filter.length && !changed.some((name) => filter.includes(name))
             ? [`Dataverse would not call this step for these changes. It only listens to ${filter.join(", ")}.`]
             : []),
-        ...(missing.length ? [`The run has no record for these images, or not from that moment, so the plug-in gets none: ${missing.join(", ")}.`] : []),
+        ...(missing.length ? [`The run has no record from that moment for these images, so the plug-in does not get them: ${missing.join(", ")}.`] : []),
         ...(stage === "PostOperation" && !changesRecord(step.message)
             ? [`The run does not carry out ${message} itself, so the plug-in finds the environment as it was before.`]
             : []),
