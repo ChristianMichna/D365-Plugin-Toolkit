@@ -8,7 +8,8 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 ## State
 
 The tool runs the class behind a Custom API, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
-every line, and a timeline of all calls of the environment. Next come a connection for Claude Code (MCP), the steps of plug-ins, and saved test cases.
+every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself and read what
+happened. Next come the steps of plug-ins and saved test cases.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
@@ -33,6 +34,24 @@ The helper (`helper/`) is a small Custom API. It gets a build with the call and
 What it cannot do: roll back a call of another service, and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a
 variable without a value yet can show as 0 or null, like in the debugger of Visual Studio.
 
+## For AI agents
+
+PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The AI calls it without a window (`src/headless.ts`, built to `dist/headless.cjs`):
+
+- `{ "action": "list", "folder": "C:\\Source\\Contoso" }` names the classes and Custom APIs of the newest build with their inputs, and says when the code was changed
+  after it. With several projects in the folder it also needs `"project"`,
+- `{ "action": "run", "folder": "…", "target": "con_ApproveOpportunity", "inputs": [{ "name": "Target", "value": "<id>" }] }` runs one of them. The answer holds the
+  error with its line, the code around it and the variables, the outputs, all calls of the environment, and traces,
+- `{ "action": "recording", "run": 1, "step": 42 }` reads the steps up to one, with what each line has set, and with `"call"` one call with its whole request and
+  answer.
+
+An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, or use an environment that is not set to "Dev". It reads
+files only below the folder it names. The last 20 runs stay in memory until PPTB closes. The tool writes only the name of the action and
+how it ended to the log. PPTB itself also logs the beginning of every call an AI makes, with the folder, the target and the first inputs (`agent-invocation.log`,
+on your computer).
+
+What the AI reads is real data of the environment, and it goes to whoever runs that AI. Use one your company allows for it.
+
 ## Development
 
 It needs Node 22 and the .NET SDK 8 or newer, on any system. Start with `npm ci` and `npm run helper`, because the window brings the built helper along.
@@ -51,4 +70,5 @@ The recordings of the demo come from the helper itself. When their format change
 `helper/Helper/PluginToolkit.snk` is in the repository on purpose. Dataverse takes only signed assemblies, and the key gives the assembly its name. It protects
 nothing.
 
-[Mono.Cecil](https://github.com/jbevain/cecil) (MIT, © Jb Evain and Novell) travels inside the helper, see `THIRD-PARTY-NOTICES.md`.
+[Mono.Cecil](https://github.com/jbevain/cecil) (MIT, © Jb Evain and Novell) travels inside the helper. `THIRD-PARTY-NOTICES.md` holds its licence and
+those of everything in the window.

@@ -51,10 +51,10 @@ export default defineConfig(
                 },
             ],
             // Core and app never touch the host, the DOM or the network.
-            "no-restricted-globals": ["error", "window", "document", "fetch", "localStorage", "toolboxAPI", "dataverseAPI"],
+            "no-restricted-globals": ["error", "window", "document", "fetch", "localStorage", "toolboxAPI", "dataverseAPI", "process", "Buffer"],
         },
     },
-    { files: ["src/adapters/**", "src/ui/**", "src/main.tsx"], rules: { "no-restricted-globals": "off" } },
+    { files: ["src/adapters/**", "src/ui/**", "src/main.tsx", "src/headless.ts"], rules: { "no-restricted-globals": "off" } },
     {
         files: ["tests/**", "scripts/**", "*.config.{js,ts}"],
         languageOptions: { globals: { ...globals.node } },

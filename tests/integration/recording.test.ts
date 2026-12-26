@@ -46,3 +46,10 @@ test("shows no old values where they were not read any more", () => {
     expect(variablesAt(recording, 2)).toEqual([]);
     expect(valuesByLine(recording, 2).size).toBe(0);
 });
+
+test("names an error of Dataverse the way the code does", () => {
+    const type = "System.ServiceModel.FaultException`1[[Microsoft.Xrm.Sdk.OrganizationServiceFault, Microsoft.Xrm.Sdk, Version=9.0.0.0, Culture=neutral]]";
+    const message = "'Account' entity doesn't contain attribute with Name = 'industrycod'";
+    const { crash } = readRecording({ ...LONG, events: [...LONG.events, ["x", 1, type, message]], error: { type, message, at: LONG.events.length } });
+    expect(crash?.origin).toEqual({ step: 3, type: "System.ServiceModel.FaultException<Microsoft.Xrm.Sdk.OrganizationServiceFault>", message });
+});

@@ -88,7 +88,7 @@ export interface Recording {
     calls: Call[];
     traces: Trace[];
     exceptions: Thrown[];
-    /** Steps in the middle of a long run that are left out. */
+    /** Lines, values and other entries in the middle of a long run that are left out. */
     skipped: number;
     /** After so many steps the variables are not read any more, because that took too long. */
     valuesUntil: number | null;
@@ -102,6 +102,9 @@ export interface Variable {
     /** Changed since the line before. */
     isNew: boolean;
 }
+
+/** .NET writes FaultException`1[[Some.Fault, Some.Assembly, Version=…]] for what the code calls FaultException<Some.Fault>. */
+const typeName = (type: string): string => type.replace(/`1\[\[([^,\]]+).*$/, "<$1>");
 
 export function readRecording(raw: RawRecording): Recording {
     const { events, error } = raw;
@@ -145,9 +148,9 @@ export function readRecording(raw: RawRecording): Recording {
                 traces.push({ step: stepOf(event[1]), ms: now, text: event[2] });
                 break;
             case "x": {
-                const thrown: Thrown = { step: stepOf(event[1]), type: event[2], message: event[3] };
+                const thrown: Thrown = { step: stepOf(event[1]), type: typeName(event[2]), message: event[3] };
                 recording.exceptions.push(thrown);
-                if (error?.at === at) recording.crash = { message: error.message, type: error.type, origin: thrown };
+                if (error?.at === at) recording.crash = { message: error.message, type: typeName(error.type), origin: thrown };
                 break;
             }
             case "skip":
@@ -159,7 +162,11 @@ export function readRecording(raw: RawRecording): Recording {
                 recording.valuesUntil = steps.length;
         }
     });
-    if (error) recording.crash ??= { message: error.message, type: error.type, origin: { step: null, type: error.type, message: error.message } };
+    if (error && !recording.crash) {
+        const { message } = error;
+        const type = typeName(error.type);
+        recording.crash = { message, type, origin: { step: null, type, message } };
+    }
     return recording;
 }
 
@@ -184,6 +191,19 @@ export function variablesAt(recording: Recording, number: number): Variable[] {
         variables.set(name, { name, type, text, isNew: isKnown && at > before });
     }
     return [...variables.values()].reverse();
+}
+
+/** What the line of a step has given a value. */
+export function setBy({ steps, events }: Recording, number: number): Variable[] {
+    const step = steps[number];
+    const variables = new Map<string, Variable>();
+    for (let at = (step?.at ?? events.length) + 1; at < events.length; at++) {
+        const event = events[at];
+        // The next line of the method, or a gap in which it may stand.
+        if (event?.[0] === "skip" || (event?.[0] === "l" && event[1] === step?.frame)) break;
+        if (event?.[0] === "v" && event[1] === step?.frame) variables.set(event[2], { name: event[2], type: event[3], text: event[4], isNew: true });
+    }
+    return [...variables.values()];
 }
 
 /** What each line of the method has last given a value, up to a step. */

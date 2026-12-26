@@ -19,7 +19,7 @@ const inputProblems: Record<InputProblem, string> = {
     required: "Dataverse needs a value here.",
     number: "Enter a number without a separator for thousands, like 1234.5.",
     ambiguous: "A thousand or a fraction? Leave the separator out (1234) or add a zero (1.2340).",
-    whole: "Enter a whole number, like 12.",
+    whole: "Enter a whole number up to 2147483647, like 12.",
     id: "Pick a record, or enter its complete id.",
     date: "Enter a date with a time.",
     table: "Enter the logical name of the table, like account.",

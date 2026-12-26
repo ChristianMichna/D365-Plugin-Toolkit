@@ -1,0 +1,89 @@
+{
+    "invocation": {
+        "version": "1.0.0",
+        "prefill": {
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["list", "run", "recording"],
+                    "required": true,
+                    "title": "Action",
+                    "description": "Runs local plug-in code of Dynamics 365 / Dataverse in a Dev environment, without registering it, and tells what every line did. list: the plug-in classes and Custom APIs of the newest build below a folder, with their inputs. run: runs one of them inside the real environment and rolls everything back, so nothing stays there; only calls the code makes to other services are not undone. The answer tells how it ended. Build the project first (dotnet build, Debug, with a PDB), and again after every change. recording: more about an earlier run, step by step or one call. Always pass __pptb.connectionNames, otherwise PPTB asks which connection to use. Only the user can install the helper this needs and start runs that keep their data, both in the window of the tool."
+                },
+                "folder": {
+                    "type": "string",
+                    "title": "Folder",
+                    "description": "list and run: absolute path of the folder with the solution or the project. Files are read only below it."
+                },
+                "project": {
+                    "type": "string",
+                    "title": "Project",
+                    "description": "list and run: name of the project, only needed when the folder holds several plug-in projects."
+                },
+                "target": {
+                    "type": "string",
+                    "title": "Target",
+                    "description": "run: what to run, as target in the answer to list: the unique name of a Custom API, or a class without one."
+                },
+                "inputs": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    },
+                    "title": "Inputs",
+                    "description": "run: the input parameters, each { name, value }. For a Custom API the types are known, and optional ones can be left out. For a class without one add type: Boolean, DateTime, Decimal, Entity, EntityCollection, EntityReference, Float, Guid, Integer, Money, Picklist, String or StringArray. value is a text, a number or true/false; for DateTime a text with its time zone like 2027-01-31T10:00:00Z; for EntityReference the id of a record, with table for its table when list names none; for StringArray a list of texts. null (not for StringArray) and an empty text reach the plug-in as they are; what you do not name does not. An Entity has table, columns: a list of { name, type, value }, and as value its id, if it has one. EntityCollection cannot be entered yet."
+                },
+                "run": {
+                    "type": "number",
+                    "title": "Run",
+                    "description": "recording: the number of the run. Without it the last one. The last 20 runs can be read until PPTB closes."
+                },
+                "step": {
+                    "type": "number",
+                    "title": "Step",
+                    "description": "recording: the last step to show, counted from 0. Without it the step that failed, or the last of the run."
+                },
+                "count": {
+                    "type": "number",
+                    "title": "Count",
+                    "description": "recording: how many steps up to that one, 20 without it and 60 at most."
+                },
+                "call": {
+                    "type": "number",
+                    "title": "Call",
+                    "description": "recording: instead of steps one call of the environment, by its number, with the whole request and answer."
+                }
+            }
+        },
+        "returnTopic": {
+            "properties": {
+                "status": {
+                    "type": "string",
+                    "enum": ["success", "error"],
+                    "title": "Status",
+                    "description": "success also stands for a run whose code has failed; outcome tells that."
+                },
+                "result": {
+                    "type": "object",
+                    "title": "Result",
+                    "description": "Present on success. What is empty is left out. list: environment, project, build (dll as a full path, builtAt, version), warnings, targets (target, class, inputs: null for a class without a Custom API). run: run (its number), environment, outcome (completed or failed), warnings (read them first, such as code that is newer than the build, or steps and variables that are missing), durationMs, error (type and message of what failed first, reported when Dataverse would show another message, step, file, line, method, code around the line, missing when the file has changed since the build, variables before it), outputs, calls (call: its number, does: message and table, step, file, line, durationMs, error), traces, moreCalls and moreTraces (how many more there are than shown here), caught (exceptions the code has handled), steps (how many were recorded). recording: warnings, shown (the steps in their order: file, line, method, code, set: what the line gave a value, calls, traces, exceptions) and variables (before the last step shown), or for one call its request, answer and error. Source files are named from the folder."
+                },
+                "error": {
+                    "type": "string",
+                    "title": "Error",
+                    "description": "Present on error: what kept the action from being done, and what to change or to ask the user for."
+                }
+            }
+        }
+    },
+    "agents": {
+        "version": "1.0.0",
+        "invokable": true,
+        "headless": true,
+        "modes": ["two-way"],
+        "defaultMode": "two-way",
+        "timeoutMS": 180000,
+        "executionModes": ["headless"],
+        "headlessEntry": "dist/headless.cjs"
+    }
+}

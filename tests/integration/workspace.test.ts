@@ -151,6 +151,29 @@ test("a build whose description comes late still gets its Custom APIs", async ()
     }
 });
 
+test("the time limit of a second try takes nothing away that the first one has brought", async () => {
+    vi.useFakeTimers();
+    try {
+        const { host, state } = open();
+        const { execute } = host.actions;
+        host.actions.execute = async (...call) => {
+            await new Promise((resolve) => setTimeout(resolve, 18_000));
+            return execute(...call);
+        };
+        await state().open();
+        void state().chooseFolder();
+        await vi.advanceTimersByTimeAsync(31_000);
+        expect(state().build.status).toBe("failed");
+        void state().selectProject(state().project);
+        for (const seconds of [6, 25, 10]) {
+            await vi.advanceTimersByTimeAsync(seconds * 1_000);
+            expect([state().build.status, state().apis.status]).toEqual(["ready", "ready"]);
+        }
+    } finally {
+        vi.useRealTimers();
+    }
+});
+
 test("does not ask again and again about a file that is not there", async () => {
     const { host, state } = await openProject((each) => each.files.delete(`${BIN}\\Debug\\net462\\Contoso.Pricing.dll`));
     host.actions.execute = () => Promise.reject(new Error("must not be asked"));
@@ -177,13 +200,22 @@ test("the Custom APIs of a project that was left do not reach the next one", asy
 
 test("changes nothing in an environment it was not opened for", async () => {
     const { world, host } = open((each) => (each.helper = null));
-    const state = createWorkspaceStore(bindToEnvironment(host)).getState;
+    const bound = bindToEnvironment(host);
+    const state = createWorkspaceStore(bound).getState;
     await state().open();
     // PPTB has not told the window yet.
     world.environment = { ...world.environment, stage: "Production" };
     await state().install();
     expect(state().installing).toMatchObject({ status: "failed", reason: "moved" });
     expect(world.helper).toBeNull();
+    await expect(bound.client.getJson("accounts")).rejects.toMatchObject({ problem: "moved" });
+});
+
+test("keeps the helper it knows while Dataverse does not answer", async () => {
+    const { host, state } = await openProject();
+    host.client.getJson = () => Promise.reject(new Error("Failed to fetch"));
+    await state().checkHelper();
+    expect(state().helper).toEqual({ status: "ready", value: { kind: "ready" } });
 });
 
 test("keeps the build in view while a new one is being written", async () => {

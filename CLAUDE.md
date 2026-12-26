@@ -11,11 +11,12 @@ contract against a real environment.
 
 - `src/core/` pure TypeScript: talking to the helper, finding a build, reading a recording. No DOM, no host globals, no `fetch`. Reaches the outside only
   through `src/core/ports.ts`.
-- `src/adapters/` port implementations. `pptb/` is the host, `fake/` a small company in memory for tests and `npm run dev`. Its recordings are written by the
-  helper (`helper/Tests/DemoTests.cs`). May import `core`.
+- `src/adapters/` port implementations. `pptb/` is the host, `node/` the disk for a run without a window, `fake/` a small company in memory for tests and
+  `npm run dev`. Its recordings are written by the helper (`helper/Tests/DemoTests.cs`). May import `core`.
 - `src/app/` framework-free stores (zustand vanilla). May import `core`.
 - `src/ui/` React window, texts (`i18n/`) and look (`theme/`, the only place for colours). May import `core` and `app`, never `adapters`.
 - `src/main.tsx` wires the adapters into the window: PPTB in the build, the demo in `npm run dev`.
+- `src/headless.ts` is the entry for an AI (PPTB's MCP server), declared in `pptb.config.json`. What it can do lives in `src/core/agent/`.
 - `virtual:helper` (`scripts/helperFile.ts`) is the built helper with its version. `src/core/helperSolution.ts` packs it into the solution the tool installs.
 
 ## The helper (`helper/`, C#)
@@ -47,7 +48,8 @@ contract against a real environment.
 - **Nothing stays unless the user says so.** A run is a trial with rollback by default. Only the user starts a run that keeps its data, never an AI.
 - **Dev environments only.** The tool refuses every connection that PPTB does not call a Dev environment.
 - The Custom API asks for the privilege to create plug-in assemblies. Whoever has it could register the code anyway.
-- Recordings hold real data. They stay on the user's computer. On the way through PPTB they are packed so that no log or telemetry can read them.
+- Recordings hold real data. They stay on the user's computer, except for the parts an AI of the user asks for. On the way through PPTB they are packed so
+  that no log or telemetry can read them.
 - Security: no backend, no telemetry, no external endpoints. The tool never reads, logs or stores tokens. The only exception is the live contract test, which is
   never shipped and keeps its refresh token in the temp folder.
 - Licences: only what may be given away for free. No copyleft in the tool, and not Microsoft's own debugger, which may only run in Microsoft's products.

@@ -1,7 +1,7 @@
 /** Finds what the user has built last, and what is in it. */
 import { ProblemError } from "./errors";
 import { askHelper } from "./helper";
-import type { DataverseActions, ProjectFiles } from "./ports";
+import type { DataverseActions, FileReader } from "./ports";
 import { toBase64 } from "./wire";
 
 export interface Project {
@@ -42,7 +42,7 @@ interface Found {
 }
 
 async function filesBelow(
-    files: ProjectFiles,
+    files: FileReader,
     folder: string,
     depth: number,
     isWanted: (name: string) => boolean,
@@ -63,7 +63,7 @@ const SDK = /Microsoft\.CrmSdk|Microsoft\.Xrm\.Sdk|Microsoft\.PowerApps\.MSBuild
 const TESTS = /Microsoft\.NET\.Test\.Sdk|MSTest|xunit|nunit/i;
 
 /** The plug-in projects below a folder. When none looks like one, all projects, so that the user can still choose. */
-export async function findProjects(files: ProjectFiles, root: string): Promise<Project[]> {
+export async function findProjects(files: FileReader, root: string): Promise<Project[]> {
     const found = await filesBelow(
         files,
         root,
@@ -97,7 +97,7 @@ export async function findProjects(files: ProjectFiles, root: string): Promise<P
 }
 
 /** The newest DLL of a project, whatever its configuration. */
-export async function findBuild(files: ProjectFiles, project: Project): Promise<Build> {
+export async function findBuild(files: FileReader, project: Project): Promise<Build> {
     const bin = (await files.list(project.folder)).find(({ name, isFolder }) => isFolder && name.toLowerCase() === "bin");
     const dllName = `${project.name}.dll`.toLowerCase();
     const found = bin
@@ -122,7 +122,7 @@ export async function findBuild(files: ProjectFiles, project: Project): Promise<
     };
 }
 
-export const readFile = async (files: ProjectFiles, path: string): Promise<string> => toBase64(await files.readBytes(path));
+export const readFile = async (files: FileReader, path: string): Promise<string> => toBase64(await files.readBytes(path));
 
 interface Description {
     assembly: string;
@@ -131,15 +131,36 @@ interface Description {
     missing: string[];
 }
 
+const MOST_CHANGED = 5;
+
+/** The first source files of a project that were changed after it was built. Those of another project inside its folder are not among them. */
+export async function changedSince(files: FileReader, { folder }: Project, builtAt: number): Promise<string[]> {
+    const found = await filesBelow(
+        files,
+        folder,
+        8,
+        (name) => /\.cs(?:proj)?$/i.test(name),
+        (name) => !name.startsWith(".") && !NO_SOURCES.has(name.toLowerCase()),
+    );
+    const isProject = ({ name }: Found) => name.toLowerCase().endsWith("proj");
+    const others = found.filter((each) => isProject(each) && each.folder !== folder).map((each) => each.folder);
+    const sources = found.filter((each) => !isProject(each) && !others.some((other) => join(each.folder, "").startsWith(join(other, ""))));
+    const isNewer = await Promise.all(sources.map(async (source) => (await files.changedAt(join(source.folder, source.name))) > builtAt));
+    return sources
+        .filter((_, index) => isNewer[index])
+        .map(({ name }) => name)
+        .slice(0, MOST_CHANGED);
+}
+
 /** Whether a file the build lacked has come since. */
-export async function isCompleter(files: ProjectFiles, { folder, missing }: KnownBuild): Promise<boolean> {
+export async function canBeCompleted(files: FileReader, { folder, missing }: KnownBuild): Promise<boolean> {
     if (!missing.length) return false;
     const beside = (await files.list(folder)).map(({ name }) => name.toLowerCase());
     return missing.some((each) => beside.includes(`${each}.dll`.toLowerCase()));
 }
 
 /** Asks the helper what is in a build. It names the files it lacks, and those are sent along until it has all there are. */
-export async function describeBuild(files: ProjectFiles, actions: DataverseActions, build: Build): Promise<KnownBuild> {
+export async function describeBuild(files: FileReader, actions: DataverseActions, build: Build): Promise<KnownBuild> {
     const assembly = await readFile(files, build.dll);
     const beside = (await files.list(build.folder)).filter(({ isFolder }) => !isFolder).map(({ name }) => name);
     const dependencies: string[] = [];

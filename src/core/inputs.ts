@@ -19,7 +19,7 @@ const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
 const AMBIGUOUS = /^-?[1-9]\d{0,2}[.,]\d{3}$/;
 
 /** Why a text is no value of its type, or null. */
-function problemOf({ type, value, table }: Input): InputProblem | null {
+export function problemOf({ type, value, table }: Input): InputProblem | null {
     const text = value?.trim() ?? "";
     switch (type) {
         case "Decimal":
@@ -43,7 +43,7 @@ function problemOf({ type, value, table }: Input): InputProblem | null {
 }
 
 /** The value the way the helper reads it, whatever the language of the user is. */
-function written({ type, value }: Input): string | null {
+export function written({ type, value }: Input): string | null {
     const text = value?.trim() ?? "";
     switch (type) {
         case "Decimal":
