@@ -42,7 +42,9 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     /// <summary>The users the helper and the plug-in have asked for a service of. Null is the system.</summary>
     public List<Guid?> Users { get; } = [];
     public static readonly Guid Caller = new("11111111-0000-4000-8000-000000000002");
-    public string TableType { get; set; } = "Standard";
+    public string? TableType { get; set; } = "Standard";
+    /// <summary>Where the rows of a virtual table come from.</summary>
+    public Guid? DataProvider { get; set; }
 
     public Entity Row(string table) => rows.First(row => row.LogicalName == table);
 
@@ -125,13 +127,13 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     }
 
     EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName))]);
-    void IOrganizationService.Update(Entity entity) => throw new NotSupportedException();
+    void IOrganizationService.Update(Entity entity) => throw new InvalidOperationException($"Cannot save {entity["description"]}");
     void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
     OrganizationResponse IOrganizationService.Execute(OrganizationRequest request)
     {
         if (request is RetrieveEntityRequest { LogicalName: var name })
         {
-            var table = new EntityMetadata { LogicalName = name, TableType = TableType };
+            var table = new EntityMetadata { LogicalName = name, TableType = TableType, DataProviderId = DataProvider };
             typeof(EntityMetadata).GetProperty("PrimaryIdAttribute")!.SetValue(table, name + "id");
             return new RetrieveEntityResponse { ["EntityMetadata"] = table };
         }

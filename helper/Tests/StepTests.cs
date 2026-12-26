@@ -56,6 +56,17 @@ public class StepTests
     }
 
     [Fact]
+    public void An_image_for_both_moments_is_there_before_and_after_saving()
+    {
+        var sandbox = new Sandbox();
+        var change = Change(("telephone1", "030 12"));
+        var before = sandbox.Record(Run("Update", 20, change, new Image { Alias = "before", Type = 2 }));
+        Assert.Contains(("description", "\"Phone was 030 99\""), before.Raw.Target.Select(column => (column.Name, column.Text)));
+        Assert.Null(sandbox.Record(Run("Update", 40, change, new Image { Alias = "after", Type = 2 })).Error);
+        Assert.Equal("Call 030 12", sandbox.Created.Single()["subject"]);
+    }
+
+    [Fact]
     public void A_new_record_is_there_after_saving_and_not_before()
     {
         var sandbox = new Sandbox();
@@ -104,12 +115,18 @@ public class StepTests
         var request = Run("Update", 20, Change(("telephone1", "1")));
         request.Step.Configuration = "Show";
         request.Step.Id = Sandbox.StepId.ToString();
-        var run = new Sandbox { Secret = "pass-4711" }.Record(request);
+        var sandbox = new Sandbox { Secret = "pass-4711" };
+        sandbox.Row("account")["name"] = "pass-4711 Ltd";
+        var run = sandbox.Record(request);
         Assert.Equal("Refused: (secure configuration)", run.Error);
         Assert.Equal("\"It is (secure configuration)\"", run.Output("shown"));
         Assert.Equal("\"It is (secure configuration)\"", run.Raw.Target.Single(column => column.Name == "description").Text);
-        Assert.Equal("Refused: (secure configuration)", run.Events("x").Single()[3]);
-        Assert.Contains("It is (secure configuration)", (string)run.Events("c").Single()[4]);
+        Assert.Equal("Refused: (secure configuration)", run.Events("x").Last()[3]);
+        var calls = run.Events("c").ToList();
+        Assert.Equal(["Create", "Retrieve", "Update"], calls.Select(call => (string)call[2]));
+        Assert.Contains("It is (secure configuration)", (string)calls[0][4]);
+        Assert.Contains("(secure configuration) Ltd", (string)calls[1][5]);
+        Assert.Contains("Cannot save It is (secure configuration)", (string)calls[2][6]);
         Assert.DoesNotContain("pass-4711", run.Raw.Events.SelectMany(entry => entry).OfType<string>().Aggregate(string.Concat));
     }
 
@@ -165,23 +182,30 @@ public class StepTests
     }
 
     [Theory]
-    [InlineData("Elastic")]
-    [InlineData("Virtual")]
-    public void A_change_that_cannot_be_rolled_back_is_never_made(string type)
+    [InlineData("Elastic", false)]
+    [InlineData("Virtual", false)]
+    [InlineData(null, true)]
+    public void A_change_that_cannot_be_rolled_back_is_never_made(string? type, bool hasProvider)
     {
-        var sandbox = new Sandbox { TableType = type };
+        var sandbox = new Sandbox { TableType = type, DataProvider = hasProvider ? Guid.NewGuid() : null };
         Assert.Contains("cannot take that back", sandbox.Record(Run("Update", 40, Change(("telephone1", "1")), After)).Error);
         Assert.Empty(sandbox.Saved);
         Assert.Null(sandbox.Record(Run("Update", 20, Change(("telephone1", "1")), Before)).Error);
     }
 
-    [Fact]
-    public void A_step_on_another_message_runs_without_its_operation()
+    [Theory]
+    [InlineData("account")]
+    // Registered for every table: the record says which one it is.
+    [InlineData(null)]
+    public void A_step_on_another_message_runs_without_its_operation(string? table)
     {
         var record = new Input { Name = "EntityMoniker", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() };
         var sandbox = new Sandbox();
-        var run = sandbox.Record(Run("SetState", 40, record, Before));
+        var request = Run("SetState", 40, record, Before);
+        request.Step.Table = table!;
+        var run = sandbox.Record(request);
         Assert.Equal("\"Contoso\"", run.Output("name"));
+        Assert.StartsWith("SetState of account in stage 40", (string)run.Events("t").First()[2]);
         Assert.Empty(sandbox.Saved);
     }
 

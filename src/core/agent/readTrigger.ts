@@ -4,7 +4,7 @@ import type { Input } from "../helper";
 import { similarTo } from "../names";
 import type { DataverseClient } from "../ports";
 import { loadTable } from "../records";
-import { changesRecord, IMAGE_TYPES, loadMessage, STAGES, targetOf, type PluginStep, type Stage, type StepImage } from "../steps";
+import { changesRecord, IMAGE_TYPES, loadMessage, missingImages, STAGES, targetOf, type PluginStep, type Stage, type StepImage } from "../steps";
 import { idIn } from "../webApi";
 import { checkKeys, isObject, readInputs, type Json } from "./readInputs";
 
@@ -39,7 +39,7 @@ export async function readTrigger(client: DataverseClient, given: unknown, class
     const named = textIn(given, "message", "trigger");
     const message = await loadMessage(client, named);
     if (!message) throw new Error(`The environment has no message "${named}".`);
-    const table = given.table === undefined ? null : textIn(given, "table", "trigger");
+    const table = (given.table ?? null) === null ? null : textIn(given, "table", "trigger");
     if (changesRecord(message) && !table) throw new Error(`trigger needs table for ${message}.`);
     if (table) await loadTable(client, table);
     const stage = choiceIn(given, "stage", Object.keys(STAGES) as Stage[], "trigger");
@@ -95,22 +95,10 @@ export async function readChange(client: DataverseClient, step: PluginStep, inpu
     return targetOf(message, table, id, readInputs(changes, columns, unknown));
 }
 
-/** Those a plug-in would look for and not find. */
-function missingImages(step: PluginStep, inputs: Input[]): string[] {
-    const { message, images, stage } = step;
-    const hasRecord = inputs.some(({ name, value }) => (name === "Target" || name === "EntityMoniker") && value);
-    const hasBefore = hasRecord && message !== "Create";
-    const hasAfter = changesRecord(step.message) && message !== "Delete" && stage === "PostOperation";
-    return images.flatMap(({ alias, type }) => [
-        ...(type !== 1 && !hasBefore ? [`${alias} (PreImage)`] : []),
-        ...(type !== 0 && !hasAfter ? [`${alias} (PostImage)`] : []),
-    ]);
-}
-
 /** Why Dataverse would not call the step like this, or would do more than the run. */
 export function warningsOfStep(step: PluginStep, inputs: Input[]): string[] {
     const { message, filter, isActive, stage } = step;
-    const missing = missingImages(step, inputs);
+    const missing = missingImages(step, inputs).map(({ alias, moment }) => `${alias} (${moment})`);
     const changed = inputs[0]?.items?.map(({ name }) => name) ?? [];
     return [
         ...(isActive ? [] : ["This step is switched off in the environment. The run calls it all the same."]),

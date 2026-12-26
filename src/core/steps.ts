@@ -119,3 +119,14 @@ export function targetOf(message: string, table: string, record: string | null, 
     const target = { name: "Target", table, value: record };
     return [message === "Delete" ? { ...target, type: "EntityReference" } : { ...target, type: "Entity", items: changes }];
 }
+
+/** The images a plug-in would look for and not find, because the run has no record from that moment. */
+export function missingImages({ message, images, stage }: PluginStep, inputs: Input[]): Array<{ alias: string; moment: "PreImage" | "PostImage" }> {
+    const hasRecord = inputs.some(({ name, value }) => (name === "Target" || name === "EntityMoniker") && value);
+    const hasBefore = hasRecord && message !== "Create";
+    const hasAfter = changesRecord(message) && message !== "Delete" && stage === "PostOperation";
+    return images.flatMap(({ alias, type }) => [
+        ...(type !== 1 && !hasBefore ? [{ alias, moment: "PreImage" as const }] : []),
+        ...(type !== 0 && !hasAfter ? [{ alias, moment: "PostImage" as const }] : []),
+    ]);
+}

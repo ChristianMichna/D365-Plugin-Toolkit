@@ -20,7 +20,7 @@ namespace PluginToolkit
             {
                 Step = new StepRun(request.Step, inputs, real.UserId, factory);
                 MessageName = request.Step.Message;
-                PrimaryEntityName = request.Step.Table ?? "none";
+                PrimaryEntityName = Step.Table ?? "none";
                 return;
             }
             MessageName = request.Message;

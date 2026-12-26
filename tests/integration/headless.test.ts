@@ -168,31 +168,34 @@ describe("steps", () => {
         const images = [
             { alias: "before", type: "PreImage" },
             { alias: "after", type: "PostImage" },
+            { alias: "both", type: "Both" },
         ];
         const warningsFor = async (trigger: object, others: object) => {
             const { warnings } = (await resultOf({ action: "run", target: "WatchAccount", trigger: { images, ...trigger }, ...others })) as {
-                warnings: string[];
+                warnings?: string[];
             };
-            return warnings.join();
+            return warnings?.join();
         };
         const changes = [{ name: "name", value: "Fabrikam" }];
         const inputs = [{ name: "EntityMoniker", type: "EntityReference", table: "account", value: CONTOSO }];
         expect(await warningsFor({ message: "create", table: "account", stage: "PostOperation" }, { record: null, changes })).toMatch(
-            /get them: before \(PreImage\)\./,
+            /get them: before \(PreImage\), both \(PreImage\)\./,
         );
         expect(await warningsFor({ message: "Update", table: "account", stage: "PreOperation" }, { record: CONTOSO, changes })).toMatch(
-            /get them: after \(PostImage\)\./,
+            /get them: after \(PostImage\), both \(PostImage\)\./,
         );
         expect(await warningsFor({ message: "Delete", table: "account", stage: "PostOperation" }, { record: CONTOSO })).toMatch(
-            /get them: after \(PostImage\)\./,
+            /get them: after \(PostImage\), both \(PostImage\)\./,
         );
         expect(await warningsFor({ message: "SetState", table: "account", stage: "PostOperation" }, { inputs })).toMatch(
-            /get them: after \(PostImage\)\.,.*does not carry out SetState/,
+            /get them: after \(PostImage\), both \(PostImage\)\.,.*does not carry out SetState/,
         );
-        expect(await warningsFor({ message: "SetState", table: "account", stage: "PreOperation" }, {})).toMatch(
-            /get them: before \(PreImage\), after \(PostImage\)\./,
+        expect(await warningsFor({ message: "SetState", table: null, stage: "PreOperation" }, {})).toMatch(
+            /get them: before \(PreImage\), after \(PostImage\), both \(PreImage\), both \(PostImage\)\./,
         );
-        expect(world.asked.map((each) => (each as { message: string }).message)).toEqual(["Create", "Update", "Delete", "SetState", "SetState"]);
+        const saved = await warningsFor({ message: "Update", table: "account", stage: "PostOperation" }, { record: CONTOSO, changes });
+        expect(saved).toBeUndefined();
+        expect(world.asked.map((each) => (each as { message: string }).message)).toEqual(["Create", "Update", "Delete", "SetState", "SetState", "Update"]);
     });
 
     test("that are registered for every table have to be described with one", async () => {

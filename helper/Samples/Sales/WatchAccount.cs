@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
 
 namespace Contoso.Sales
 {
@@ -31,7 +32,7 @@ namespace Contoso.Sales
             var target = (Entity)context.InputParameters["Target"];
             if (context.Stage < 40)
             {
-                if (subject == "Show") Show(target, context, service);
+                if (subject == "Show") Show(target, context, service, trace);
                 var phone = target.GetAttributeValue<string>("telephone1");
                 if (phone == null) return;
                 target["telephone1"] = phone.Replace(" ", "");
@@ -47,11 +48,14 @@ namespace Contoso.Sales
         }
 
         /// <summary>Every way a plug-in can give its secure configuration away.</summary>
-        void Show(Entity target, IPluginExecutionContext context, IOrganizationService service)
+        void Show(Entity target, IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
         {
             var note = new Entity("task");
             target["description"] = note["description"] = context.OutputParameters["shown"] = "It is " + secret;
             service.Create(note);
+            service.Retrieve(target.LogicalName, target.Id, new ColumnSet("name"));
+            try { service.Update(note); }
+            catch (Exception refused) { trace.Trace(refused.Message); }
             throw new InvalidPluginExecutionException("Refused: " + secret);
         }
     }

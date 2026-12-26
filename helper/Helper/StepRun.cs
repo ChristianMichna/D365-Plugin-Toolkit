@@ -23,6 +23,8 @@ namespace PluginToolkit
         Dictionary<string, string> given;
 
         public Step Step { get; }
+        /// <summary>A step for every table gets the one of its record. Null for a message without a record.</summary>
+        public string Table { get; }
         public Guid Record { get; private set; }
         public Guid UserId { get; }
         public EntityImageCollection Before { get; } = new EntityImageCollection();
@@ -37,6 +39,7 @@ namespace PluginToolkit
             UserId = string.IsNullOrEmpty(step.UserId) ? caller : Guid.Parse(step.UserId);
             // SetState calls its record so.
             target = new[] { "Target", "EntityMoniker" }.Select(name => inputs.TryGetValue(name, out var value) ? value : null).FirstOrDefault(value => value != null);
+            Table = step.Table ?? (target as Entity)?.LogicalName ?? (target as EntityReference)?.LogicalName;
             Record = (target as Entity)?.Id ?? (target as EntityReference)?.Id ?? Guid.Empty;
         }
 
@@ -45,7 +48,7 @@ namespace PluginToolkit
         {
             // Images show every column, whatever the user may see.
             var system = factory.CreateOrganizationService(null);
-            var table = Step.Table == null ? null : ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Step.Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;
+            var table = Table == null ? null : ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;
             var record = target as Entity;
             if (Record != Guid.Empty)
             {
@@ -54,8 +57,8 @@ namespace PluginToolkit
             }
             if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
             {
-                if (table == null || table.DataProviderId != null || (table.TableType ?? "Standard") != "Standard")
-                    throw new InvalidPluginExecutionException("The run would have to change the record itself, and Dataverse cannot take that back in an elastic or virtual table like " + Step.Table + ".");
+                if (table.DataProviderId != null || (table.TableType ?? "Standard") != "Standard")
+                    throw new InvalidPluginExecutionException("The run would have to change the record itself, and Dataverse cannot take that back in an elastic or virtual table like " + Table + ".");
                 request["BypassBusinessLogicExecution"] = "CustomSync";
                 OrganizationResponse saved;
                 try { saved = factory.CreateOrganizationService(caller).Execute(request); }
@@ -91,7 +94,7 @@ namespace PluginToolkit
         void Take(IOrganizationService system, EntityImageCollection images, Func<Image, bool> isWanted)
         {
             foreach (var image in (Step.Images ?? new List<Image>()).Where(isWanted))
-                images[image.Alias] = system.Retrieve(Step.Table, Record, image.Columns == null ? new ColumnSet(true) : new ColumnSet(image.Columns.ToArray()));
+                images[image.Alias] = system.Retrieve(Table, Record, image.Columns == null ? new ColumnSet(true) : new ColumnSet(image.Columns.ToArray()));
         }
 
         static Dictionary<string, string> Columns(Entity record) =>
