@@ -1,0 +1,38 @@
+/** Ports: the only doors from the core to the outside. The core never touches a host API (PPTB, fetch, DOM). */
+
+/** Reads from the Web API. `getJson` takes an address relative to `/api/data/v9.x/` and rejects with the error of Dataverse. */
+export interface DataverseClient {
+    getJson(relativeUrl: string): Promise<unknown>;
+}
+
+/** What changes something in Dataverse. `execute` calls an action of the Web API by its name. Rejects with the error of Dataverse, whose text may stand anywhere in the message. */
+export interface DataverseActions {
+    execute: (name: string, parameters: Record<string, unknown>) => Promise<unknown>;
+    /** Deletes a row for good. */
+    remove: (table: string, id: string) => Promise<unknown>;
+}
+
+/** The files of the project the user has chosen. The host lets the tool read only inside that folder, and only while the window is open. */
+export interface ProjectFiles {
+    /** Null when the user chooses none. */
+    chooseFolder(suggested: string | null): Promise<string | null>;
+    list(folder: string): Promise<Array<{ name: string; isFolder: boolean }>>;
+    readBytes(path: string): Promise<Uint8Array>;
+    readText(path: string): Promise<string>;
+    /** When the file was last written, in ms since 1970. */
+    changedAt(path: string): Promise<number>;
+}
+
+/** Small data on the user's computer that outlives the window. Never tokens, never data of an environment. */
+export interface LocalStore {
+    get(key: string): Promise<unknown>;
+    set(key: string, value: unknown): Promise<void>;
+}
+
+export interface Environment {
+    /** Another one for every connection and address. */
+    id: string;
+    name: string;
+    /** What the user has called it in PPTB: "Dev", "Test", "UAT" or "Production". */
+    stage: string;
+}

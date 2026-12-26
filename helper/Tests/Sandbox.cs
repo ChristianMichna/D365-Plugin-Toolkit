@@ -81,7 +81,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return Convert.ToBase64String(bytes.ToArray());
     }
 
-    static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+    public static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
     object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : null;
     IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId) => this;

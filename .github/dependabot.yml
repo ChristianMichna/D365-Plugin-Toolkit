@@ -1,6 +1,11 @@
 # Weekly pull requests for vulnerable or outdated dependencies and for the actions CI uses.
 version: 2
 updates:
+    - package-ecosystem: npm
+      directory: /
+      schedule:
+          interval: weekly
+      open-pull-requests-limit: 5
     - package-ecosystem: nuget
       directories:
           - /helper/Helper

@@ -1,0 +1,153 @@
+import { useEffect, useMemo, useState } from "react";
+import { useStore } from "zustand";
+import { bindToEnvironment } from "../app/boundHost";
+import { createRunStore } from "../app/runStore";
+import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
+import { idOf, targetsOf, type Target } from "../core/run";
+import { Header } from "./components/Header";
+import { Icon } from "./components/Icon";
+import { RunForm } from "./components/RunForm";
+import { RunView } from "./components/RunView";
+import { Setup } from "./components/Setup";
+import { SideList } from "./components/SideList";
+import { draftFor, type Draft } from "./draft";
+import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
+
+export const LANGUAGE = "language";
+
+function createStores(host: WorkspaceHost) {
+    const workspace = createWorkspaceStore(host);
+    return {
+        workspace,
+        runs: createRunStore(host, () => workspace.getState().refresh()),
+        client: host.client,
+        onConnectionChange: host.onConnectionChange,
+    };
+}
+
+export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale: Locale }) {
+    const [locale, setLocale] = useState(firstLocale);
+    /** How often the window has got another connection. */
+    const [moves, setMoves] = useState(0);
+    useEffect(() => {
+        document.documentElement.lang = locale;
+    }, [locale]);
+    return (
+        <MessagesContext value={CATALOGS[locale].messages}>
+            {/* Nothing of one environment is left when another one takes its place. */}
+            <Workbench
+                key={moves}
+                host={host}
+                locale={locale}
+                onLocale={(chosen) => {
+                    setLocale(chosen);
+                    void host.localStore.set(LANGUAGE, chosen).catch(() => {});
+                }}
+                onMoved={() => setMoves((before) => before + 1)}
+            />
+        </MessagesContext>
+    );
+}
+
+interface Props {
+    host: WorkspaceHost;
+    locale: Locale;
+    onLocale: (locale: Locale) => void;
+    onMoved: () => void;
+}
+
+function Workbench({ host, locale, onLocale, onMoved }: Props) {
+    const [stores] = useState(() => createStores(bindToEnvironment(host)));
+    const workspace = useStore(stores.workspace);
+    const runs = useStore(stores.runs);
+    const [selected, setSelected] = useState<Target | null>(null);
+    const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+    const [isSetup, setSetup] = useState(false);
+    const m = useMessages();
+
+    useEffect(() => {
+        const { open, refresh } = stores.workspace.getState();
+        void open();
+        // The user has built in another window. Whether that worked shows at the next start.
+        const lookAgain = () => void (stores.workspace.getState().project && refresh().catch(() => {}));
+        window.addEventListener("focus", lookAgain);
+        return () => window.removeEventListener("focus", lookAgain);
+    }, [stores]);
+    useEffect(() => stores.onConnectionChange(onMoved), [stores, onMoved]);
+
+    const { place, helper } = workspace;
+    const environment = place.status === "ready" ? place.value.environment : null;
+    const build = workspace.build.status === "ready" ? workspace.build.value : null;
+    const apis = workspace.apis.status === "ready" ? workspace.apis.value : null;
+    const targets = useMemo(() => (build ? targetsOf(build, apis ?? []) : []), [build, apis]);
+    const areApisKnown = workspace.apis.status === "ready" || workspace.apis.status === "failed";
+    const isReady = helper.status === "ready" && helper.value.kind === "ready" && build !== null && !isSetup;
+    const ofProject = runs.runs.filter((run) => run.build.assembly === build?.assembly);
+    const shown = ofProject.find(({ id }) => id === runs.shown) ?? null;
+    // A class that had no Custom API may have got one since.
+    const target =
+        targets.find((each) => selected && idOf(each) === idOf(selected)) ??
+        targets.find(({ className }) => className === selected?.className) ??
+        targets[0] ??
+        null;
+
+    const select = (each: Target) => {
+        setSelected(each);
+        runs.show(null);
+    };
+    return (
+        <div className="app">
+            <Header environment={environment} build={isReady ? build : null} locale={locale} onLocale={onLocale} onChangeProject={() => setSetup(true)}>
+                {/* A run that changes data is only started from its form, where the user confirms it. */}
+                {isReady && shown && !shown.keep && (
+                    <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => void runs.start(shown)}>
+                        <Icon name="play" />
+                        {runs.current ? m.form.running : m.result.again}
+                    </button>
+                )}
+            </Header>
+            {isReady ? (
+                <div className="workspace">
+                    <SideList
+                        workspace={workspace}
+                        build={build}
+                        targets={targets}
+                        selected={shown ? null : target}
+                        runs={ofProject}
+                        shown={shown}
+                        onSelect={select}
+                        onShow={(run) => runs.show(run.id)}
+                    />
+                    {shown ? (
+                        <RunView
+                            key={shown.id}
+                            run={shown}
+                            failure={runs.failure}
+                            onChange={() => {
+                                setDrafts({ ...drafts, [idOf(shown.target)]: { inputs: shown.inputs, keep: shown.keep } });
+                                select(shown.target);
+                            }}
+                        />
+                    ) : (
+                        target &&
+                        areApisKnown && (
+                            <main className="run">
+                                <RunForm
+                                    key={idOf(target)}
+                                    target={target}
+                                    environment={environment?.name ?? ""}
+                                    draft={draftFor(target, drafts[idOf(target)] ?? drafts[target.className])}
+                                    onDraft={(draft) => setDrafts({ ...drafts, [idOf(target)]: draft })}
+                                    client={stores.client}
+                                    runs={runs}
+                                />
+                            </main>
+                        )
+                    )}
+                </div>
+            ) : (
+                <Setup workspace={workspace} onBack={isSetup ? () => setSetup(false) : null} />
+            )}
+        </div>
+    );
+}

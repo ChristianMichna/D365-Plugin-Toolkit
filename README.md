@@ -7,7 +7,19 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 ## State
 
-The helper is done, the window comes next. The helper (`helper/`) is a small Custom API for a Dev environment. It gets a build with the call and
+The tool runs the class behind a Custom API, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
+every line, and a timeline of all calls of the environment. Next come a connection for Claude Code (MCP), the steps of plug-ins, and saved test cases.
+
+1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
+   and nothing of it stays.
+2. **Choose the folder** of your project. The tool finds the newest build and the Custom APIs that call it. It reads files only there, and writes none.
+3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
+
+The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes.
+
+### The helper
+
+The helper (`helper/`) is a small Custom API. It gets a build with the call and
 
 - names the plug-in classes in it, and the DLLs it still needs,
 - runs one of them in the sandbox, inside the transaction of the call and with the real services,
@@ -23,12 +35,18 @@ variable without a value yet can show as 0 or null, like in the debugger of Visu
 
 ## Development
 
-The helper needs the .NET SDK 8 or newer, on any system.
+It needs Node 22 and the .NET SDK 8 or newer, on any system. Start with `npm ci` and `npm run helper`, because the window brings the built helper along.
 
-| Task                         | Command                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------- |
-| Build the file for Dataverse | `dotnet build -c Release helper/Helper`                                               |
-| Tests                        | `dotnet build -c Release helper/Samples/Sales`, once, then `dotnet test helper/Tests` |
+| Task                                 | Command                                                                                                                 |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Window with demo data                | `npm run dev`                                                                                                           |
+| Everything CI checks of the window   | `npm run check`                                                                                                         |
+| Build for PPTB                       | `npm run build`, then load this folder as a local tool                                                                  |
+| Build the helper                     | `npm run helper`                                                                                                        |
+| Tests of the helper                  | `dotnet build -c Release helper/Samples/Sales`, once, then `dotnet test helper/Tests`                                   |
+| Contract with a real Dev environment | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`, after the two builds above and a sign-in code |
+
+The recordings of the demo come from the helper itself. When their format changes, write them anew with `UPDATE_DEMO=1 dotnet test helper/Tests`.
 
 `helper/Helper/PluginToolkit.snk` is in the repository on purpose. Dataverse takes only signed assemblies, and the key gives the assembly its name. It protects
 nothing.

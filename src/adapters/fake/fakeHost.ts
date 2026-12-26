@@ -1,0 +1,157 @@
+/** Dataverse, the disk and PPTB in memory. It knows the queries of the tool and refuses every other one. */
+import { strFromU8, strToU8, unzipSync } from "fflate";
+import type { HelperRequest } from "../../core/helper";
+import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
+import { pack, unpack } from "../../core/wire";
+import { demoWorld, ROOT, type FakeWorld } from "./demoWorld";
+
+const wait = (ms: number) => (ms ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
+
+const HELPER_ID = "6f1c2a40-0000-4000-8000-0000000050f7";
+
+type Row = Record<string, unknown>;
+
+/** Only what was asked for, so that a forgotten column shows. */
+const select = (row: Row, columns: string): Row => Object.fromEntries(columns.split(",").map((column) => [column, row[column] ?? null]));
+
+function expand(row: Row, list: string): Row {
+    const expanded = [...list.matchAll(/(\w+)\(\$select=([\w,]+)\)/g)].map(([, name = "", columns = ""]): [string, unknown] => {
+        const value = row[name];
+        return [name, Array.isArray(value) ? value.map((each: Row) => select(each, columns)) : select(value as Row, columns)];
+    });
+    return Object.fromEntries(expanded);
+}
+
+function matches(row: Row, filter: string): boolean {
+    const contains = /^contains\((\w+),'(.*)'\)$/.exec(filter);
+    if (contains)
+        return String(row[contains[1] ?? ""])
+            .toLowerCase()
+            .includes((contains[2] ?? "").replaceAll("''", "'").toLowerCase());
+    const equals = /^([\w/]+) eq (?:'(.*)'|([\w-]+))$/.exec(filter);
+    if (!equals) throw new Error(`The demo does not know this filter: ${filter}`);
+    const value = (equals[1] ?? "").split("/").reduce<unknown>((within, name) => (within as Row)[name], row);
+    return value === (equals[2]?.replaceAll("''", "'") ?? equals[3]);
+}
+
+function createClient(world: FakeWorld): DataverseClient {
+    const rowsOf = (set: string): Row[] => {
+        if (set === "solutions") return world.helper ? [{ solutionid: HELPER_ID, uniquename: "plugkit_helper", version: world.helper }] : [];
+        if (set === "customapis") return world.customApis;
+        const table = Object.values(world.tables).find((each) => each.set === set);
+        if (!table) throw new Error(`Resource not found for the segment '${set}'.`);
+        return table.rows;
+    };
+    return {
+        async getJson(url) {
+            await wait(world.delayMs);
+            const [path = "", query] = url.split("?");
+            const options = new URLSearchParams(query);
+            const name = /^EntityDefinitions\(LogicalName='(.+)'\)$/.exec(decodeURIComponent(path))?.[1];
+            if (name !== undefined) {
+                const table = world.tables[name];
+                if (!table) throw new Error(`Could not find an entity with name ${name}: the entity with a name = '${name}' does not exist.`);
+                return select({ EntitySetName: table.set, PrimaryNameAttribute: table.name, PrimaryIdAttribute: table.key }, options.get("$select") ?? "");
+            }
+            const filter = options.get("$filter");
+            const rows = rowsOf(path).filter((row) => !filter || matches(row, filter));
+            const order = options.get("$orderby");
+            if (order) rows.sort((a, b) => String(a[order]).localeCompare(String(b[order])));
+            const found = rows.slice(0, Number(options.get("$top") ?? rows.length));
+            return { value: found.map((row) => ({ ...select(row, options.get("$select") ?? ""), ...expand(row, options.get("$expand") ?? "") })) };
+        },
+    };
+}
+
+/** The error a trial run ends with, the way PPTB hands it over. */
+const refusal = (text: string) => new Error(`Failed to execute action: ${text}`);
+
+function answer(world: FakeWorld, request: HelperRequest): string {
+    const nameOf = (file: string) => atob(file);
+    if (request.do === "describe") {
+        const name = nameOf(request.assembly);
+        const classes = world.classes[name];
+        if (!classes) throw new Error("The DLL cannot be read.");
+        const missing = world.needs.filter((need) => !request.dependencies.map(nameOf).includes(need));
+        return JSON.stringify({ assembly: name, version: "1.5.0.0", classes, missing });
+    }
+    world.asked.push(request);
+    const run = world.runs.find(
+        ({ className, record }) => className === request.className && (!record || request.inputs.some(({ value }) => value === record)),
+    );
+    if (!run) throw new Error("The demo has no recording for this input.");
+    return run.recording;
+}
+
+function createActions(world: FakeWorld): DataverseActions {
+    return {
+        async execute(name, parameters) {
+            await wait(world.delayMs * 4);
+            if (name === "ImportSolution") {
+                const file = unzipSync(strToU8(atob(parameters.CustomizationFile as string), true));
+                world.helper = /<Version>(.+)<\/Version>/.exec(strFromU8(file["solution.xml"] ?? new Uint8Array()))?.[1] ?? null;
+                return {};
+            }
+            if (name !== "plugkit_Run" || !world.helper) throw new Error(`Resource not found for the segment '${name}'.`);
+            const request = unpack(parameters.Request as string) as HelperRequest & { helper: string };
+            if (request.helper !== world.helper) throw refusal(`PTK1-VERSION:${world.helper}`);
+            const result = answer(world, request);
+            const packed = pack(JSON.parse(result)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+            const stays = request.do === "describe" || (request.keep && !result.includes(`"error": {`));
+            if (stays) return { Answer: packed };
+            throw refusal(`PTK1:${packed}`);
+        },
+        async remove(table, id) {
+            await wait(world.delayMs * 4);
+            if (table !== "solution" || id !== HELPER_ID) throw new Error(`${table} With Id = ${id} Does Not Exist`);
+            world.helper = null;
+        },
+    };
+}
+
+function createFiles(world: FakeWorld): ProjectFiles {
+    const file = (path: string) => {
+        const found = world.files.get(path);
+        return found ? Promise.resolve(found) : Promise.reject(new Error(`ENOENT: no such file or directory, open '${path}'`));
+    };
+    return {
+        chooseFolder: () => Promise.resolve(ROOT),
+        list(folder) {
+            const names = [...world.files.keys()].flatMap((path) => (path.startsWith(`${folder}\\`) ? [path.slice(folder.length + 1)] : []));
+            const entries = new Map(names.map((name) => [name.replace(/\\.*/s, ""), name.includes("\\")]));
+            return Promise.resolve([...entries].map(([name, isFolder]) => ({ name, isFolder })));
+        },
+        readBytes: async (path) => strToU8((await file(path)).text),
+        readText: async (path) => (await file(path)).text,
+        changedAt: async (path) => (await file(path)).changedAt,
+    };
+}
+
+/** Keeps what it gets as text, like PPTB does. */
+function createFakeLocalStore(texts = new Map<string, string>()): LocalStore {
+    return {
+        get: (key) => Promise.resolve(JSON.parse(texts.get(key) ?? "null") as unknown),
+        set: (key, value) => Promise.resolve(void texts.set(key, JSON.stringify(value))),
+    };
+}
+
+/** Everything the window needs. */
+export function createFakeHost(world: FakeWorld = demoWorld()) {
+    const listeners = new Set<() => void>();
+    return {
+        client: createClient(world),
+        actions: createActions(world),
+        files: createFiles(world),
+        localStore: createFakeLocalStore(),
+        loadEnvironment: () => Promise.resolve(world.environment),
+        onConnectionChange(listener: () => void) {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+        },
+        /** The user gives the window another connection. */
+        connect(environment: Environment) {
+            world.environment = environment;
+            for (const listener of listeners) listener();
+        },
+    };
+}

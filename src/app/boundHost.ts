@@ -1,0 +1,32 @@
+/**
+ * PPTB lets the user give the open window another connection at any time, or call the one it has "Production". What was
+ * asked for one environment must never change another one.
+ */
+import { ProblemError } from "../core/errors";
+import type { Environment } from "../core/ports";
+import type { WorkspaceHost } from "./workspaceStore";
+
+/** The host for the environment that is there when it is loaded. In any other one it changes nothing, and says so once PPTB tells of it. */
+export function bindToEnvironment(host: WorkspaceHost): WorkspaceHost {
+    let bound: Environment | null = null;
+    const isThere = async () => JSON.stringify(await host.loadEnvironment()) === JSON.stringify(bound);
+    const check = async () => {
+        if (!(await isThere())) throw new ProblemError("moved", "The window has another connection now.");
+    };
+    return {
+        ...host,
+        loadEnvironment: async () => (bound = await host.loadEnvironment()),
+        // PPTB also tells of new tokens and of other connections.
+        onConnectionChange: (listener) => host.onConnectionChange(() => void isThere().then((isSame) => !isSame && listener(), listener)),
+        actions: {
+            execute: async (...call) => {
+                await check();
+                return host.actions.execute(...call);
+            },
+            remove: async (...call) => {
+                await check();
+                return host.actions.remove(...call);
+            },
+        },
+    };
+}

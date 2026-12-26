@@ -245,9 +245,45 @@ public class RunTests
         var run = Shape("chatty");
         Assert.Single(run.Events("skip"));
         Assert.Equal(2500, run.Events("t").Count());
+        // Whoever reads it must not take the last line before the gap for the one that has written them.
+        var gap = run.Raw.Events.FindIndex(entry => (string)entry[0] == "skip");
+        Assert.Equal(EventLog.First, gap);
         var begun = run.Events("e").Select(entry => entry[1]).ToList();
         Assert.Equal(begun.Distinct().Count(), begun.Count);
         Assert.Subset(begun.ToHashSet(), run.Events("t").Select(entry => entry[1]).ToHashSet());
+    }
+
+    /// <summary>Methods that begin and end anywhere in a long run, and some that go on until its end.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void A_long_run_counts_what_it_leaves_out_and_repeats_nothing(int seed)
+    {
+        var random = new Random(seed);
+        var log = new EventLog();
+        var running = new List<int>();
+        var added = 0;
+        void Add(params object[] entry) { log.Add(entry); added++; }
+        for (var frame = 1; added < 30_000; frame++)
+        {
+            Add("e", frame, 0);
+            running.Add(frame);
+            for (var times = random.Next(40); times > 0; times--)
+            {
+                var one = running[random.Next(running.Count)];
+                if (random.Next(5) == 0) Add("t", one, "text");
+                else if (random.Next(3) == 0) Add("v", one, "x" + random.Next(3), "int", "1");
+                else Add("l", one, times, 0);
+            }
+            if (running.Count > 20) { log.End(running[10]); running.RemoveAt(10); }
+        }
+        var taken = log.Take();
+        var skipped = (int)taken.Single(entry => (string)entry[0] == "skip")[1];
+        Assert.Equal(added, taken.Count - 1 + skipped);
+        Assert.Equal(taken.Count, taken.Distinct().Count());
+        var begun = taken.Where(entry => (string)entry[0] == "e").Select(entry => entry[1]).ToHashSet();
+        Assert.All(taken.Where(entry => (string)entry[0] is "t" or "l"), entry => Assert.Contains(entry[1], begun));
     }
 
     [Fact]

@@ -4,6 +4,20 @@ A Power Platform ToolBox (PPTB) tool that runs local plug-in code directly in a 
 decisions live in the concept (Claude Doc, German): https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3. Read it before larger changes. The approved mockups:
 https://claude.ai/artifact/Ji7fMw5Zy8yKtLLfVyZAbC.
 
+`npm run check` runs everything CI runs for the window, `dotnet test helper/Tests` the tests of the helper. `DATAVERSE_URL=… npm run test:contract:live` runs the
+contract against a real environment.
+
+## Layers of the window (enforced by eslint-plugin-boundaries)
+
+- `src/core/` pure TypeScript: talking to the helper, finding a build, reading a recording. No DOM, no host globals, no `fetch`. Reaches the outside only
+  through `src/core/ports.ts`.
+- `src/adapters/` port implementations. `pptb/` is the host, `fake/` a small company in memory for tests and `npm run dev`. Its recordings are written by the
+  helper (`helper/Tests/DemoTests.cs`). May import `core`.
+- `src/app/` framework-free stores (zustand vanilla). May import `core`.
+- `src/ui/` React window, texts (`i18n/`) and look (`theme/`, the only place for colours). May import `core` and `app`, never `adapters`.
+- `src/main.tsx` wires the adapters into the window: PPTB in the build, the demo in `npm run dev`.
+- `virtual:helper` (`scripts/helperFile.ts`) is the built helper with its version. `src/core/helperSolution.ts` packs it into the solution the tool installs.
+
 ## The helper (`helper/`, C#)
 
 - `Helper/` is the plug-in behind the Custom API `plugkit_Run`, one signed file for .NET Framework 4.6.2. It gets a build with the call, puts a call of the
@@ -12,12 +26,13 @@ https://claude.ai/artifact/Ji7fMw5Zy8yKtLLfVyZAbC.
 - `Samples/` are builds the way a user has them. A new kind of code gets a sample there first.
 - `Tests/` runs the sources of the helper under modern .NET, against a few rows in memory. `dotnet test helper/Tests` needs
   `dotnet build -c Release helper/Samples/Sales` once before.
-- Raise `Version` in `Helper.csproj` with every change of the helper. Environments keep the version they have until the user updates it.
+- Raise the last number of `Version` in `Helper.csproj` with every change of the helper. The window refuses any other version, and environments keep the one
+  they have until the user updates it.
 
 ## How we work
 
 - **Test first, meaningful tests only.** Write the failing test before the code, through public entry points. No tests that restate the implementation or mock
-  internals.
+  internals. UI tests use roles and visible text (German), never CSS classes. Every new query gets a contract assertion.
 - **KISS and clean code.** Nothing "for later". Code, comments and docs are English; UI texts come in German and English, and the tool starts in English.
 - Larger changes are planned in the concept first, UI changes as mockups. Every PR is reviewed by a fresh `code-reviewer` agent, which only reports.
 - **A PR that changes something the user sees in `npm run dev`, texts and errors included, is tried by a fresh `average-user` agent before the
