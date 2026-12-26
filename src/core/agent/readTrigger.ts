@@ -5,7 +5,7 @@ import type { Input } from "../helper";
 import { similarTo } from "../names";
 import type { DataverseClient } from "../ports";
 import { loadTable } from "../records";
-import { changesRecord, IMAGE_TYPES, loadMessage, missingImages, STAGES, targetOf, type PluginStep, type Stage, type StepImage } from "../steps";
+import { changesRecord, IMAGE_TYPES, imagesOf, loadMessage, namesRecord, STAGES, targetOf, type PluginStep, type Stage, type StepImage } from "../steps";
 import { idIn } from "../webApi";
 import { checkKeys, isObject, readInputs, type Json } from "./readInputs";
 
@@ -99,7 +99,7 @@ export async function readChange(client: DataverseClient, step: PluginStep, inpu
 /** Why Dataverse would not call the step like this, or would do more than the run. */
 export function warningsOfStep(step: PluginStep, inputs: Input[]): string[] {
     const { message, filter, isActive, stage } = step;
-    const missing = missingImages(step, inputs).map(({ alias, moment }) => `${alias} (${moment})`);
+    const missing = imagesOf(step, namesRecord(inputs)).flatMap(({ alias, moment, isMissing }) => (isMissing ? [`${alias} (${moment})`] : []));
     const changed = inputs[0]?.items?.map(({ name }) => name) ?? [];
     return [
         ...(isActive ? [] : ["This step is switched off in the environment. The run calls it all the same."]),

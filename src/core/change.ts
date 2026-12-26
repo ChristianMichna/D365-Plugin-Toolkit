@@ -4,9 +4,13 @@ import { problemOf, written, type Prepared, type TypedInput } from "./inputs";
 import type { DataverseClient } from "./ports";
 import { loadTable } from "./records";
 import { changesRecord, targetOf, type PluginStep } from "./steps";
+import { SHOWN_VALUE } from "./webApi";
 
 /** One whose change the tool can put together, because it knows the table. */
 export type ChangeStep = PluginStep & { table: string };
+
+/** The window does not know which one to take. */
+export const isForEveryTable = ({ message, table }: PluginStep): boolean => changesRecord(message) && !table;
 
 export const isChangeStep = (step: PluginStep | null): step is ChangeStep => step?.table != null && changesRecord(step.message);
 
@@ -20,7 +24,9 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
     const named = columns.flatMap((column, index) => {
         if (!column.name) return [];
         const { name, type, table: of } = column;
-        if (!column.value?.trim()) return [{ name, type, table: of, value: null }];
+        // Where there are several tables the user has chosen one, and still has to choose the record.
+        const isBegun = column.column?.tables && of;
+        if (!column.value?.trim() && !isBegun) return [{ name, type, table: of, value: null }];
         const problem = problemOf(column);
         if (problem) problems[index] = problem;
         return [{ name, type, table: of, value: problem ? null : written(column) }];
@@ -29,8 +35,6 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
     if (message !== "Delete" && !named.length) problems.columns = "columns";
     return { inputs: targetOf(message, table, record, named), problems };
 }
-
-const FORMATTED = "@OData.Community.Display.V1.FormattedValue";
 
 /** What a record holds, by the name of the column. Null for an empty one. */
 export type RecordValues = (column: Field) => string | null;
@@ -44,7 +48,7 @@ export async function loadValues(client: DataverseClient, table: string, id: str
         const key = type === "EntityReference" ? `_${name}_value` : name;
         const value = row[key] ?? null;
         if (value === null) return null;
-        const shown = row[key + FORMATTED];
+        const shown = row[`${key}@${SHOWN_VALUE}`];
         if (type === "EntityReference") return String(shown ?? value);
         return type === "Picklist" && shown ? `${value} (${shown})` : String(value);
     };

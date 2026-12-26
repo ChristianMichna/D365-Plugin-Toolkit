@@ -128,7 +128,8 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 // The known ones stay in view until the new ones are there.
                 if (before.status !== "ready") set({ callers: { status: "loading" } });
                 const callers = await loaded(QUERY_LIMIT_MS, loadCallers(client, build.value.assembly));
-                if (get().project === project) set({ callers });
+                // Nor are they lost when the environment does not answer once.
+                if (get().project === project && (before.status !== "ready" || callers.status === "ready")) set({ callers });
             },
         };
     });

@@ -3,6 +3,9 @@ import { INPUT_TYPES, type InputType } from "./helper";
 import type { DataverseClient } from "./ports";
 import { collectionUrl, getRows, textLiteral } from "./webApi";
 
+/** Of a date that is no moment: only a day, or the same time on the clock everywhere. */
+export type DateBehavior = "DateOnly" | "TimeZoneIndependent";
+
 export interface Field {
     name: string;
     label: string;
@@ -12,6 +15,7 @@ export interface Field {
     /** The ones to choose from, where they are known. */
     tables?: string[];
     isOptional: boolean;
+    behavior?: DateBehavior;
 }
 
 export interface CustomApi {

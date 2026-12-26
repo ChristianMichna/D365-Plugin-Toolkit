@@ -1,24 +1,32 @@
 /** What a step gets from Dataverse, and what a trial of it leaves out. */
-import { isChangeStep, listensTo } from "../../core/change";
-import { IMAGE_TYPES, STAGES, type PluginStep } from "../../core/steps";
+import { isChangeStep } from "../../core/change";
+import { imagesOf, namesRecord, STAGES, type PluginStep } from "../../core/steps";
 import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 
 export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
-    const m = useMessages().step;
-    const { message, stage, images, userId, isActive, isAsync, filter } = step;
-    const names = draft.inputs.flatMap(({ name }) => (name ? [name] : []));
-    const facts: Array<[string, string]> = [
+    const { step: m, types } = useMessages();
+    const { message, stage, userId, isAsync } = step;
+    const isChange = isChangeStep(step);
+    const named = draft.inputs.filter(({ name }) => name);
+    // The form asks for the record of a change before anything runs.
+    const images = imagesOf(step, isChange || namesRecord(named));
+    const missing = images.filter(({ isMissing }) => isMissing);
+    const countOf = (columns: string[] | null) => (columns ? m.count(columns.length) : m.allColumns);
+    const inputs = isChange
+        ? [["Target", message === "Delete" ? m.reference : m.count(named.length)] as const]
+        : named.map(({ name, type }) => [name, types[type]] as const);
+    const facts = [
         ["Message", message],
         ["Stage", `${STAGES[stage]}, ${stage}`],
-        ["Target", isChangeStep(step) && message !== "Delete" ? m.count(names.length) : m.reference],
-        ...images.map(({ alias, type, columns }): [string, string] => [`${IMAGE_TYPES[type]} "${alias}"`, columns ? m.count(columns.length) : m.allColumns]),
+        ...inputs,
+        ...images.map(({ alias, moment, columns, isMissing }) => [`${moment} "${alias}"`, isMissing ? m.missing : countOf(columns)] as const),
         [m.user, userId ? m.otherUser : m.me],
-    ];
-    const isChange = isChangeStep(step);
+    ] as const;
     const notes: Array<[string, string]> = [
         [m.nothingStays, !isChange ? m.operationMissing(message) : stage === "PostOperation" ? m.afterSaving : m.beforeSaving],
+        ...(missing.length ? [[m.missingImages, m.missingHint] as [string, string]] : []),
         ...(isAsync ? [[m.async, m.asyncHint] as [string, string]] : []),
         [m.alone, m.aloneHint],
     ];
@@ -27,16 +35,15 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
             <section className="stack">
                 <h2>{m.gets}</h2>
                 <dl className="facts">
-                    {facts.map(([name, value]) => (
-                        <div key={name}>
+                    {facts.map(([name, value], index) => (
+                        // The user may name two inputs the same.
+                        <div key={index}>
                             <dt>{name}</dt>
                             <dd>{value}</dd>
                         </div>
                     ))}
                 </dl>
             </section>
-            {!isActive && <p className="notice">{m.isOff}</p>}
-            {isChange && names.length > 0 && !listensTo(step, names) && <p className="notice">{m.notCalled(filter.join(", "))}</p>}
             <section className="stack">
                 <h2>{m.goodToKnow}</h2>
                 {notes.map(([title, text]) => (

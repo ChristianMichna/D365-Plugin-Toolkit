@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import type { FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { openProject, result } from "../support/openWindow";
@@ -89,11 +89,11 @@ test("says when Dataverse would not call the step", async () => {
     const { pickColumn } = await openStep((world) => {
         world.steps[0]!.statecode = 1;
     });
-    expect(gets().getByText(/ausgeschaltet/)).toBeVisible();
+    expect(screen.getByText(/ausgeschaltet/)).toBeVisible();
     await pickColumn(1, "revenue");
-    expect(gets().getByText(/würde Dataverse diesen Step nicht aufrufen. Er hört nur auf: name, telephone1/)).toBeVisible();
+    expect(screen.getByText(/würde Dataverse diesen Step nicht aufrufen. Er hört nur auf: name, telephone1/)).toBeVisible();
     await pickColumn(1, "name");
-    expect(gets().queryByText(/nicht aufrufen/)).toBeNull();
+    expect(screen.queryByText(/nicht aufrufen/)).toBeNull();
 });
 
 test("a new record has no id, and a deleted one no new values", async () => {
@@ -129,9 +129,13 @@ test("a step on another message gets inputs of the user", async () => {
     });
     await click(/^WatchAccount\s*Assign/);
     expect(gets().getByText(/Assign selbst führt das Tool nicht aus/)).toBeVisible();
+    // Only the inputs of the user, and no record means no image.
+    expect(gets().queryByText("Target")).toBeNull();
+    expect(gets().getByText('PreImage "before"').nextElementSibling).toHaveTextContent("Fehlt");
     await click("Eingabe hinzufügen");
     await user.type(screen.getByRole("textbox", { name: "Name 1" }), "Reason");
     await user.type(screen.getByRole("textbox", { name: "Reason" }), "Urlaub");
+    expect(gets().getByText("Reason").nextElementSibling).toHaveTextContent("Text");
     await click("Probelauf starten");
     await screen.findByRole("status");
     expect(world.asked).toMatchObject([{ message: "Assign", inputs: [{ name: "Reason", value: "Urlaub" }] }]);
@@ -143,4 +147,76 @@ test("a step for every table cannot be started", async () => {
     });
     expect(screen.getByText(/für alle Tabellen registriert/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Probelauf starten" })).toBeDisabled();
+});
+
+test.each([
+    ["DateOnly", "2027-01-31", "31.01.2027", "2027-06-30", "2027-06-30T00:00:00.000Z"],
+    ["TimeZoneIndependent", "2027-01-31T14:00:00Z", "31.01.2027, 14:00", "2027-06-30T10:30", "2027-06-30T10:30:00.000Z"],
+    // The tests run in Berlin.
+    ["UserLocal", "2027-01-31T14:00:00Z", "31.01.2027, 15:00", "2027-06-30T10:30", "2027-06-30T08:30:00.000Z"],
+])("a date of the kind %s stays the day the user means", async (behavior, now, shown, entered, sent) => {
+    const { click, world, pickRecord, pickColumn } = await openStep((each) => {
+        each.columns.account!.push("con_due");
+        each.types.con_due = "DateTime";
+        each.behaviors.con_due = behavior;
+        each.tables.account!.rows[0]!.con_due = now;
+    });
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await pickColumn(1, "con_due");
+    expect(await screen.findByRole("cell", { name: shown })).toBeVisible();
+    fireEvent.change(screen.getByLabelText("con_due"), { target: { value: entered } });
+    await click("Probelauf starten");
+    await screen.findByRole("status");
+    expect(world.asked).toMatchObject([{ inputs: [{ items: [{ name: "con_due", type: "DateTime", value: sent }] }] }]);
+});
+
+test("a table without a record is not taken for an empty value", async () => {
+    const { click, user, world, pickRecord, pickColumn } = await openStep();
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await pickColumn(1, "ownerid");
+    await user.selectOptions(screen.getByRole("combobox", { name: "ownerid: Tabelle wählen" }), "team");
+    await click("Probelauf starten");
+    expect(screen.getByText("Wähle einen Datensatz oder gib seine vollständige Id ein.")).toBeVisible();
+    // Where there is only one table, nobody has chosen it.
+    await pickColumn(1, "primarycontactid");
+    await click("Probelauf starten");
+    await screen.findByRole("status");
+    expect(world.asked).toMatchObject([{ inputs: [{ items: [{ name: "primarycontactid", value: null }] }] }]);
+});
+
+test("names the images the trial does not have", async () => {
+    await openStep((world) => {
+        world.steps[0]!.sdkmessageprocessingstepid_sdkmessageprocessingstepimage = [{ entityalias: "both", imagetype: 2, attributes: "name" }];
+    });
+    expect(gets().getByText('PreImage "both"').nextElementSibling).toHaveTextContent("1 Spalte");
+    expect(gets().getByText('PostImage "both"').nextElementSibling).toHaveTextContent("Fehlt");
+    expect(gets().getByText(/Dein Plugin findet sie nicht/)).toBeVisible();
+});
+
+test("a step that has changed since is known when the user comes back", async () => {
+    const { click, world, pickRecord, pickColumn } = await openStep();
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await pickColumn(1, "name");
+    await click("Probelauf starten");
+    await screen.findByRole("status");
+    world.steps[0]!.configuration = "Ring";
+    fireEvent.focus(window);
+    await waitFor(async () => {
+        await click("Erneut starten");
+        await waitFor(() => expect(world.asked.at(-1)).toMatchObject({ step: { configuration: "Ring" } }), { timeout: 200 });
+    });
+    // On another table the record and the columns of before mean nothing.
+    await click("Eingaben ändern");
+    world.steps[0]!.sdkmessagefilterid = { primaryobjecttypecode: "contact" };
+    fireEvent.focus(window);
+    expect(await screen.findByText("Update von contact, vor dem Speichern (PreOperation), synchron")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Datensatz: Datensatz wählen" })).toBeVisible();
+});
+
+test("two steps on the same change are told apart", async () => {
+    await openProject((world) => {
+        world.steps[1] = { ...world.steps[0]!, sdkmessageprocessingstepid: world.steps[1]!.sdkmessageprocessingstepid, filteringattributes: "revenue" };
+    });
+    const steps = within(screen.getByRole("group", { name: "Plugin-Steps" })).getAllByRole("button");
+    expect(steps.map((step) => /\((.*)\)$/.exec(step.textContent)?.[1])).toEqual(["name, telephone1", "revenue"]);
 });

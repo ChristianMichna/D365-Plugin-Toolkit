@@ -22,6 +22,12 @@ interface Props {
 export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow }: Props) {
     const m = useMessages();
     const { callers } = workspace;
+    /** Another step that would read the same. */
+    const hasTwin = ({ className, step }: Target) =>
+        targets.filter(
+            (each) =>
+                each.className === className && each.step?.message === step?.message && each.step?.table === step?.table && each.step?.stage === step?.stage,
+        ).length > 1;
     const group = (title: string, of: Target[]) =>
         of.length > 0 && (
             <div className="stack tight" role="group" aria-label={title}>
@@ -33,6 +39,7 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                             {target.step ? (
                                 <span className="secondary">
                                     {m.step.on(target.step.message, target.step.table)}, {target.step.stage}
+                                    {hasTwin(target) && `, ${target.step.name}${target.step.filter.length ? ` (${target.step.filter.join(", ")})` : ""}`}
                                 </span>
                             ) : (
                                 <span className="technical">{idOf(target)}</span>

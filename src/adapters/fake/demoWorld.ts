@@ -134,6 +134,7 @@ export function demoWorld() {
                     telephone1: "030 99",
                     revenue: 1500000,
                     statuscode: 1,
+                    "statuscode@OData.Community.Display.V1.FormattedValue": "Active",
                     _ownerid_value: ANNA,
                     "_ownerid_value@OData.Community.Display.V1.FormattedValue": "Anna Berger",
                 },
@@ -190,12 +191,16 @@ export function demoWorld() {
         /** By the name of the column. Every other one is a text. */
         types: {
             accountid: "Uniqueidentifier",
+            birthdate: "DateTime",
             createdon: "DateTime",
+            lastonholdtime: "DateTime",
             ownerid: "Owner",
             primarycontactid: "Lookup",
             revenue: "Money",
             statuscode: "Status",
         } as Record<string, string>,
+        /** How a date is kept. Every other one is a moment, shown in the time zone of the user. */
+        behaviors: { birthdate: "DateOnly" } as Record<string, string>,
         lookups: { ownerid: ["systemuser", "team"], primarycontactid: ["contact"] } as Record<string, string[]>,
         /** What the metadata says about the tables the code in `names` is for. */
         columns: {
@@ -213,7 +218,7 @@ export function demoWorld() {
                 "telephone1",
                 "versionnumber",
             ],
-            contact: ["contactid", "createdon", "emailaddress1", "fullname", "lastname", "parentcustomerid", "statecode"],
+            contact: ["birthdate", "contactid", "createdon", "emailaddress1", "fullname", "lastname", "lastonholdtime", "parentcustomerid", "statecode"],
             opportunity: ["opportunityid", "name", "estimatedvalue"],
             phonecall: ["activityid", "phonenumber", "subject"],
             task: ["activityid", "regardingobjectid", "subject", "subcategory"],

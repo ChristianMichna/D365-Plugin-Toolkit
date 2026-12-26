@@ -1,4 +1,5 @@
 import type { Messages } from "./en";
+import { shownMoment } from "./moment";
 
 const count = (number: number) => number.toLocaleString("de");
 
@@ -115,6 +116,7 @@ export const de: Messages = {
         changes: "Geänderte Spalten",
         columns: "Spalten des neuen Datensatzes",
         isTarget: "Das Plugin bekommt sie als Target.",
+        emptiesHint: "Ein leerer Wert leert die Spalte.",
         column: "Spalte",
         pickColumn: "Spalte wählen",
         listened: "Auf diese hört der Step",
@@ -127,6 +129,9 @@ export const de: Messages = {
         gets: "Was dein Plugin bekommt",
         count: (number) => (number === 1 ? "1 Spalte" : `${count(number)} Spalten`),
         allColumns: "Alle Spalten",
+        missing: "Fehlt",
+        missingImages: "Images fehlen",
+        missingHint: "Der Probelauf hat keinen Datensatz aus diesem Moment. Dein Plugin findet sie nicht.",
         reference: "Verweis auf den Datensatz",
         user: "Benutzer",
         me: "Du",
@@ -230,6 +235,6 @@ export const de: Messages = {
         table: "Aufrufe dieses Laufs",
     },
     ms: (number) => (number < 1000 ? `${number} ms` : `${(number / 1000).toFixed(1).replace(".", ",")} s`),
-    moment: (iso) => new Date(iso).toLocaleString("de", { dateStyle: "medium", timeStyle: "short" }),
+    moment: (iso, behavior) => shownMoment("de", iso, behavior),
     time: (at) => new Date(at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" }),
 };

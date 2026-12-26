@@ -7,6 +7,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DataverseActions, DataverseClient } from "../../src/core/ports";
+import { WITH_SHOWN_VALUES } from "../../src/core/webApi";
 
 /** Public client id of the Azure CLI, which every tenant trusts for an interactive Dataverse sign-in. */
 const CLIENT_ID = "04b07795-8ddb-461a-bbee-02f9e1bf7b46";
@@ -66,7 +67,13 @@ export async function createLiveEnvironment(url: string): Promise<LiveEnvironmen
     const send = async (method: string, path: string, body?: Record<string, unknown>) => {
         const response = await fetch(`${origin}/api/data/v9.2/${path}`, {
             method,
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json", "OData-Version": "4.0" },
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                "OData-Version": "4.0",
+                ...WITH_SHOWN_VALUES,
+            },
             ...(body && { body: JSON.stringify(body) }),
         });
         const text = await response.text();

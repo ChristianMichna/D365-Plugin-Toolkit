@@ -2,12 +2,11 @@
 import { useId, useState } from "react";
 import type { RunState } from "../../app/runStore";
 import type { Field } from "../../core/customApis";
-import { isChangeStep } from "../../core/change";
+import { isChangeStep, isForEveryTable, listensTo } from "../../core/change";
 import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
 import { nameOf, prepare, type Target } from "../../core/run";
 import type { Draft } from "../draft";
-import { changesRecord } from "../../core/steps";
 import { useMessages } from "../i18n";
 import { ChangeFields } from "./ChangeFields";
 import { Icon } from "./Icon";
@@ -59,8 +58,8 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
     const { api, step } = target;
     const { inputs, record, keep } = draft;
     const prepared = prepare(target, inputs, record?.id ?? null);
-    /** Only the step itself does not say which table it is for. */
-    const isForEvery = step !== null && changesRecord(step.message) && !isChangeStep(step);
+    const isForEvery = step !== null && isForEveryTable(step);
+    const columns = inputs.flatMap(({ name }) => (name ? [name] : []));
     const isWrong = Object.keys(prepared.problems).length > 0;
     const problems = isChecked ? prepared.problems : {};
     const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });
@@ -105,6 +104,7 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
                 </p>
             </div>
             {isForEvery && <p className="notice">{m.step.everyTable}</p>}
+            {step && !step.isActive && <p className="notice">{m.step.isOff}</p>}
             {isChangeStep(step) ? (
                 <ChangeFields client={client} step={step} draft={draft} problems={problems} onDraft={onDraft} />
             ) : api ? (
@@ -127,6 +127,7 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
             ) : isForEvery ? null : (
                 <OwnInputs client={client} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
             )}
+            {isChangeStep(step) && columns.length > 0 && !listensTo(step, columns) && <p className="notice">{m.step.notCalled(step.filter.join(", "))}</p>}
             {!step && (
                 <div className="stack tight" role="group" aria-label={m.form.data}>
                     <strong>{m.form.data}</strong>

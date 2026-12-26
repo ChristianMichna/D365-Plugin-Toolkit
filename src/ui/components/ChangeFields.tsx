@@ -38,7 +38,7 @@ interface RowProps extends Pick<Props, "client" | "problems"> {
 function ChangeRow({ client, index, input, columns, filter, before, problems, onChange, onRemove }: RowProps) {
     const m = useMessages();
     const id = useId();
-    const field = columns.find(({ name }) => name === input.name);
+    const { column: field } = input;
     return (
         <tr>
             <td>
@@ -48,10 +48,14 @@ function ChangeRow({ client, index, input, columns, filter, before, problems, on
                     filter={filter}
                     picked={input.name}
                     describedBy={id}
-                    onPick={({ name, type, table }) => onChange({ name, type, value: null, ...(table && { table }) })}
+                    onPick={(column) => onChange({ name: column.name, type: column.type, value: null, column, ...(column.table && { table: column.table }) })}
                 />
             </td>
-            {before !== null && <td className="before">{input.name && before}</td>}
+            {before !== null && (
+                <td className="before">
+                    <div>{before}</div>
+                </td>
+            )}
             <td>
                 {field && (
                     <InputField
@@ -96,12 +100,11 @@ export function ChangeFields({ client, step, draft, problems, onDraft }: Props) 
     const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });
     const rows = inputs.length ? inputs : [newInput()];
     const known = columns.status === "ready" ? columns.value : [];
-    const before = ({ name }: TypedInput) => {
-        const field = known.find((each) => each.name === name);
+    const before = ({ column: field }: TypedInput) => {
         if (values.status !== "ready" || !field) return "";
         const value = values.value(field);
         if (value === null) return m.form.empty;
-        if (field.type === "DateTime") return m.moment(value);
+        if (field.type === "DateTime") return m.moment(value, field.behavior);
         return field.type === "Boolean" ? (value === "true" ? m.form.yes : m.form.no) : value;
     };
     return (
@@ -125,7 +128,10 @@ export function ChangeFields({ client, step, draft, problems, onDraft }: Props) 
             {hasColumns && (
                 <div className="stack tight">
                     <span>
-                        <strong>{hasRecord ? m.step.changes : m.step.columns}</strong> <span className="hint">{m.step.isTarget}</span>
+                        <strong>{hasRecord ? m.step.changes : m.step.columns}</strong>{" "}
+                        <span className="hint">
+                            {m.step.isTarget} {hasRecord && m.step.emptiesHint}
+                        </span>
                     </span>
                     <LoadState of={columns} onRetry={() => void findColumns()} />
                     <LoadState of={values} onRetry={() => void readRecord(record?.id ?? null)} />

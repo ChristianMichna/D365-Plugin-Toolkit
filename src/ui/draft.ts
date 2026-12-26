@@ -1,7 +1,7 @@
 /** What the user has entered for a class, kept while the window is open. */
 import type { FoundRecord } from "../core/records";
 import type { TypedInput } from "../core/inputs";
-import type { Target } from "../core/run";
+import { idOf, type Target } from "../core/run";
 
 export interface Draft {
     /** For a step on a change of a record: the columns that change. */
@@ -10,6 +10,9 @@ export interface Draft {
     record: FoundRecord | null;
     keep: boolean;
 }
+
+/** What a draft belongs to. A step that has moved to another table starts anew. */
+export const keyOf = (target: Target): string => [idOf(target), target.step?.message, target.step?.table].join(" ");
 
 export const newInput = (): TypedInput => ({ name: "", type: "String", value: null });
 

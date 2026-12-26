@@ -1,5 +1,8 @@
 import { defineConfig } from "vitest/config";
 
+// Not UTC, so that a wrong time zone shows.
+process.env.TZ = "Europe/Berlin";
+
 export default defineConfig({
     test: {
         projects: [

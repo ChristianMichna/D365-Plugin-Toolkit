@@ -118,7 +118,15 @@ export function InputField(props: FieldProps) {
                 </select>
             );
         case "DateTime":
-            return <input {...shared} type="datetime-local" step={1} value={value} onChange={({ target }) => set(target.value)} />;
+            return (
+                <input
+                    {...shared}
+                    type={input.column?.behavior === "DateOnly" ? "date" : "datetime-local"}
+                    step={1}
+                    value={value}
+                    onChange={({ target }) => set(target.value)}
+                />
+            );
         case "StringArray":
             return (
                 <textarea

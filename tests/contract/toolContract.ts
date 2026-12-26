@@ -11,6 +11,7 @@ import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
 import { readSources, runTarget } from "../../src/core/run";
 import { loadMessage, loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
+import { idIn } from "../../src/core/webApi";
 
 export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files"> {
     /** Of the sample builds. */
@@ -96,6 +97,9 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             ["EntityReference", null],
             ["Picklist", null],
         ]);
+        const ofContact = await loadColumns(host.client, "contact", false);
+        const behaviorOf = (wanted: string) => ofContact.find(({ name }) => name === wanted)?.behavior;
+        expect(["birthdate", "lastonholdtime"].map(behaviorOf)).toEqual(["DateOnly", undefined]);
     });
 
     test("a record says what its columns hold", async () => {
@@ -103,8 +107,9 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         const valueOf = await loadValues(host.client, "account", id);
         const columns = new Map((await loadColumns(host.client, "account", false)).map((column) => [column.name, column]));
         expect(["name", "primarycontactid"].map((column) => valueOf(columns.get(column)!))).toEqual([name, null]);
-        expect(valueOf(columns.get("statuscode")!)).toMatch(/^1/);
-        expect(valueOf(columns.get("ownerid")!)).toMatch(/\w/);
+        expect(valueOf(columns.get("statuscode")!)).toMatch(/^1 \(.+\)$/);
+        // The name, and not the id.
+        expect(idIn(valueOf(columns.get("ownerid")!) ?? "")).toBeNull();
     });
 
     test("a record is found by its name and by its id", async () => {

@@ -1,8 +1,10 @@
 /** English, and the shape of every catalogue. */
+import type { DateBehavior } from "../../core/customApis";
 import type { Problem } from "../../core/errors";
 import type { InputType } from "../../core/helper";
 import type { InputProblem } from "../../core/inputs";
 import type { Stage } from "../../core/steps";
+import { shownMoment } from "./moment";
 
 const count = (number: number) => number.toLocaleString("en");
 
@@ -151,6 +153,7 @@ export const en = {
         changes: "Changed columns",
         columns: "Columns of the new record",
         isTarget: "The plug-in gets them as Target.",
+        emptiesHint: "An empty value empties the column.",
         column: "Column",
         pickColumn: "Pick a column",
         listened: "This step listens to",
@@ -163,6 +166,9 @@ export const en = {
         gets: "What your plug-in gets",
         count: (number: number) => (number === 1 ? "1 column" : `${count(number)} columns`),
         allColumns: "All columns",
+        missing: "Missing",
+        missingImages: "Images are missing",
+        missingHint: "The trial has no record from that moment. Your plug-in does not find them.",
         reference: "Reference to the record",
         user: "User",
         me: "You",
@@ -242,7 +248,7 @@ export const en = {
         table: "Calls of this run",
     },
     ms: (number: number) => (number < 1000 ? `${number} ms` : `${(number / 1000).toFixed(1)} s`),
-    moment: (iso: string) => new Date(iso).toLocaleString("en", { dateStyle: "medium", timeStyle: "short" }),
+    moment: (iso: string, behavior?: DateBehavior) => shownMoment("en", iso, behavior),
     time: (at: number) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }),
 };
 

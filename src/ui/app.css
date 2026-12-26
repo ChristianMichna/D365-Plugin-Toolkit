@@ -552,10 +552,14 @@ textarea.field {
 }
 
 .changes .before {
-    max-height: 60px;
     padding-top: 13px;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
+}
+
+.before div {
+    max-height: 60px;
+    overflow: auto;
 }
 
 .facts {

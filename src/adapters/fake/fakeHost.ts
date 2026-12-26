@@ -43,10 +43,15 @@ function createClient(world: FakeWorld): DataverseClient {
         if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
         if (set === "sdkmessages") return world.messages;
         if (set === "sdkmessageprocessingsteps") return world.steps;
-        const [, table, lookups] =
-            /^EntityDefinitions\(LogicalName='(\w+)'\)\/Attributes(\/Microsoft\.Dynamics\.CRM\.LookupAttributeMetadata)?$/.exec(set) ?? [];
+        const [, table, kind] =
+            /^EntityDefinitions\(LogicalName='(\w+)'\)\/Attributes(?:\/Microsoft\.Dynamics\.CRM\.(Lookup|DateTime)AttributeMetadata)?$/.exec(set) ?? [];
         const columns = table === undefined ? [] : (world.columns[table] ?? []);
-        if (lookups) return columns.flatMap((LogicalName) => (world.lookups[LogicalName] ? [{ LogicalName, Targets: world.lookups[LogicalName] }] : []));
+        if (kind === "Lookup")
+            return columns.flatMap((LogicalName) => (world.lookups[LogicalName] ? [{ LogicalName, Targets: world.lookups[LogicalName] }] : []));
+        if (kind)
+            return columns
+                .filter((name) => world.types[name] === "DateTime")
+                .map((LogicalName) => ({ LogicalName, DateTimeBehavior: { Value: world.behaviors[LogicalName] ?? "UserLocal" } }));
         if (table !== undefined)
             return columns.map((LogicalName) => ({
                 LogicalName,

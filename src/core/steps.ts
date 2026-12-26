@@ -120,13 +120,24 @@ export function targetOf(message: string, table: string, record: string | null, 
     return [message === "Delete" ? { ...target, type: "EntityReference" } : { ...target, type: "Entity", items: changes }];
 }
 
-/** The images a plug-in would look for and not find, because the run has no record from that moment. */
-export function missingImages({ message, images, stage }: PluginStep, inputs: Input[]): Array<{ alias: string; moment: "PreImage" | "PostImage" }> {
-    const hasRecord = inputs.some(({ name, value }) => (name === "Target" || name === "EntityMoniker") && value);
+/** The record the inputs name. SetState calls its record EntityMoniker. */
+export const namesRecord = (inputs: Array<Pick<Input, "name" | "value">>): boolean =>
+    inputs.some(({ name, value }) => (name === "Target" || name === "EntityMoniker") && Boolean(value));
+
+export interface ImageOfRun {
+    alias: string;
+    moment: "PreImage" | "PostImage";
+    columns: string[] | null;
+    /** The run has no record from that moment, so that the plug-in would look for it in vain. */
+    isMissing: boolean;
+}
+
+/** What a run makes of the images of a step. One for both moments is there twice. */
+export function imagesOf({ message, images, stage }: PluginStep, hasRecord: boolean): ImageOfRun[] {
     const hasBefore = hasRecord && message !== "Create";
     const hasAfter = changesRecord(message) && message !== "Delete" && stage === "PostOperation";
-    return images.flatMap(({ alias, type }) => [
-        ...(type !== 1 && !hasBefore ? [{ alias, moment: "PreImage" as const }] : []),
-        ...(type !== 0 && !hasAfter ? [{ alias, moment: "PostImage" as const }] : []),
+    return images.flatMap(({ alias, type, columns }): ImageOfRun[] => [
+        ...(type !== 1 ? [{ alias, moment: "PreImage" as const, columns, isMissing: !hasBefore }] : []),
+        ...(type !== 0 ? [{ alias, moment: "PostImage" as const, columns, isMissing: !hasAfter }] : []),
     ]);
 }

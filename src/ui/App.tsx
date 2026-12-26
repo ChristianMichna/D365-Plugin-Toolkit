@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
-import { createRunStore } from "../app/runStore";
+import { createRunStore, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
+import { isForEveryTable } from "../core/change";
 import { idOf, targetsOf, type Target } from "../core/run";
 import { Header } from "./components/Header";
 import { Icon } from "./components/Icon";
@@ -11,7 +12,7 @@ import { RunView } from "./components/RunView";
 import { Setup } from "./components/Setup";
 import { SideList } from "./components/SideList";
 import { StepPanel } from "./components/StepPanel";
-import { draftFor, type Draft } from "./draft";
+import { draftFor, keyOf, type Draft } from "./draft";
 import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
 
 export const LANGUAGE = "language";
@@ -67,10 +68,14 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const m = useMessages();
 
     useEffect(() => {
-        const { open, refresh } = stores.workspace.getState();
+        const { open, refresh, findCallers } = stores.workspace.getState();
         void open();
-        // The user has built in another window. Whether that worked shows at the next start.
-        const lookAgain = () => void (stores.workspace.getState().project && refresh().catch(() => {}));
+        // The user has built or registered something in another window. Whether that worked shows at the next start.
+        const lookAgain = () => {
+            if (!stores.workspace.getState().project) return;
+            void refresh().catch(() => {});
+            void findCallers();
+        };
         window.addEventListener("focus", lookAgain);
         return () => window.removeEventListener("focus", lookAgain);
     }, [stores]);
@@ -92,8 +97,10 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
         targets[0] ??
         null;
 
-    const draft = target && draftFor(target, drafts[idOf(target)] ?? (target.step ? undefined : drafts[target.className]));
+    const draft = target && draftFor(target, drafts[keyOf(target)] ?? (target.step ? undefined : drafts[keyOf({ ...target, api: null })]));
 
+    /** With the step or the Custom API as it is now. */
+    const again = (run: Run) => void runs.start({ ...run, target: targets.find((each) => keyOf(each) === keyOf(run.target)) ?? run.target });
     const select = (each: Target) => {
         setSelected(each);
         runs.show(null);
@@ -103,7 +110,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
             <Header environment={environment} build={isReady ? build : null} locale={locale} onLocale={onLocale} onChangeProject={() => setSetup(true)}>
                 {/* A run that changes data is only started from its form, where the user confirms it. */}
                 {isReady && shown && !shown.keep && (
-                    <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => void runs.start(shown)}>
+                    <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => again(shown)}>
                         <Icon name="play" />
                         {runs.current ? m.form.running : m.result.again}
                     </button>
@@ -127,7 +134,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             run={shown}
                             failure={runs.failure}
                             onChange={() => {
-                                setDrafts({ ...drafts, [idOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
+                                setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
                                 select(shown.target);
                             }}
                         />
@@ -138,16 +145,16 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             <>
                                 <main className="run">
                                     <RunForm
-                                        key={idOf(target)}
+                                        key={keyOf(target)}
                                         target={target}
                                         environment={environment?.name ?? ""}
                                         draft={draft}
-                                        onDraft={(changed) => setDrafts({ ...drafts, [idOf(target)]: changed })}
+                                        onDraft={(changed) => setDrafts({ ...drafts, [keyOf(target)]: changed })}
                                         client={stores.client}
                                         runs={runs}
                                     />
                                 </main>
-                                {target.step && <StepPanel step={target.step} draft={draft} />}
+                                {target.step && !isForEveryTable(target.step) && <StepPanel step={target.step} draft={draft} />}
                             </>
                         )
                     )}
