@@ -98,6 +98,7 @@ test("a failed run that kept its data has to be confirmed anew", async () => {
     await user.click(screen.getByRole("checkbox"));
     await click("Ausführen und Daten behalten");
     expect(await screen.findByText("no answer")).toBeVisible();
+    expect(screen.getByText(/können seine Daten in der Umgebung sein/)).toBeVisible();
     expect(screen.getByRole("checkbox")).not.toBeChecked();
 });
 
@@ -146,4 +147,34 @@ test("what was entered for a class stays with its name when it gets a Custom API
     expect(screen.getByRole("heading", { name: "Escalate starten" })).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "Comment" }), "!");
     expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("hi!");
+});
+
+test("each search for a record shows only what it has found itself", async () => {
+    const { click } = await openProject((world) =>
+        world.customApis[0]!.CustomAPIRequestParameters.push({
+            uniquename: "Customer",
+            displayname: "Customer",
+            type: 5,
+            isoptional: true,
+            logicalentityname: "account",
+        }),
+    );
+    await click(/^Target: Datensatz/);
+    await screen.findByRole("button", { name: /^Framework 2027/ });
+    await click(/^Customer: Datensatz/);
+    await screen.findByRole("button", { name: /^Fabrikam/ });
+    expect(screen.getByRole("button", { name: /^Framework 2027/ })).toBeVisible();
+});
+
+test("the inputs of an earlier run can be changed", async () => {
+    const { click, start } = await openProject();
+    await start("Framework 2027");
+    await click("Eingaben ändern");
+    await click(/^Target: Framework/);
+    await click(/^Service contract/);
+    await click("Probelauf starten");
+    await screen.findByText("Ohne Fehler durchgelaufen");
+    await click(/^ApproveOpportunity.*Zeile 16/);
+    await click("Eingaben ändern");
+    expect(screen.getByRole("button", { name: "Target: Framework 2027" })).toBeVisible();
 });

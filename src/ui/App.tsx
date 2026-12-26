@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
-import { createRecordStore } from "../app/recordStore";
 import { createRunStore } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import { idOf, targetsOf, type Target } from "../core/run";
@@ -21,7 +20,7 @@ function createStores(host: WorkspaceHost) {
     return {
         workspace,
         runs: createRunStore(host, () => workspace.getState().refresh()),
-        records: createRecordStore(host.client),
+        client: host.client,
         onConnectionChange: host.onConnectionChange,
     };
 }
@@ -61,7 +60,6 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const [stores] = useState(() => createStores(bindToEnvironment(host)));
     const workspace = useStore(stores.workspace);
     const runs = useStore(stores.runs);
-    const records = useStore(stores.records);
     const [selected, setSelected] = useState<Target | null>(null);
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
     const [isSetup, setSetup] = useState(false);
@@ -121,7 +119,15 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                         onShow={(run) => runs.show(run.id)}
                     />
                     {shown ? (
-                        <RunView key={shown.id} run={shown} failure={runs.failure} onChange={() => select(shown.target)} />
+                        <RunView
+                            key={shown.id}
+                            run={shown}
+                            failure={runs.failure}
+                            onChange={() => {
+                                setDrafts({ ...drafts, [idOf(shown.target)]: { inputs: shown.inputs, keep: shown.keep } });
+                                select(shown.target);
+                            }}
+                        />
                     ) : (
                         target &&
                         areApisKnown && (
@@ -132,7 +138,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                                     environment={environment?.name ?? ""}
                                     draft={draftFor(target, drafts[idOf(target)] ?? drafts[target.className])}
                                     onDraft={(draft) => setDrafts({ ...drafts, [idOf(target)]: draft })}
-                                    records={records}
+                                    client={stores.client}
                                     runs={runs}
                                 />
                             </main>

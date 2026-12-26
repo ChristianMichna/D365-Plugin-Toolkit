@@ -51,8 +51,12 @@ async function filesBelow(
     const entries = await files.list(folder);
     const here = entries.filter(({ name, isFolder }) => !isFolder && isWanted(name)).map(({ name }) => ({ folder, name }));
     if (depth === 0) return here;
+    // One folder nobody may read does not hide the others.
     const below = entries.filter(({ name, isFolder }) => isFolder && enters(name));
-    return [...here, ...(await Promise.all(below.map(({ name }) => filesBelow(files, join(folder, name), depth - 1, isWanted, enters)))).flat()];
+    return [
+        ...here,
+        ...(await Promise.all(below.map(({ name }) => filesBelow(files, join(folder, name), depth - 1, isWanted, enters).catch(() => [])))).flat(),
+    ];
 }
 
 const SDK = /Microsoft\.CrmSdk|Microsoft\.Xrm\.Sdk|Microsoft\.PowerApps\.MSBuild\.Plugin/i;
@@ -71,10 +75,24 @@ export async function findProjects(files: ProjectFiles, root: string): Promise<P
         found.map(async ({ folder, name }) => {
             const text = await files.readText(join(folder, name));
             const own = /<AssemblyName>([^<$]+)<\/AssemblyName>/.exec(text)?.[1]?.trim();
-            return { name: own ?? name.replace(/\.csproj$/i, ""), folder, isPlugin: SDK.test(text) && !TESTS.test(text) };
+            const references = [...text.matchAll(/<ProjectReference\s+Include="(?:[^"]*[\\/])?([^"\\/]+)"/gi)].map(([, file = ""]) => file.toLowerCase());
+            return {
+                name: own ?? name.replace(/\.csproj$/i, ""),
+                folder,
+                file: name.toLowerCase(),
+                references,
+                hasSdk: SDK.test(text),
+                isTest: TESTS.test(text),
+            };
         }),
     );
-    const plugins = projects.filter(({ isPlugin }) => isPlugin);
+    // A project also has the SDK of the ones it refers to.
+    const withSdk = new Set(projects.filter(({ hasSdk }) => hasSdk).map(({ file }) => file));
+    for (let before = -1; before < withSdk.size;) {
+        before = withSdk.size;
+        for (const { file, references } of projects) if (references.some((each) => withSdk.has(each))) withSdk.add(file);
+    }
+    const plugins = projects.filter(({ file, isTest }) => withSdk.has(file) && !isTest);
     return (plugins.length ? plugins : projects).map(({ name, folder }) => ({ name, folder })).sort((a, b) => a.name.localeCompare(b.name));
 }
 

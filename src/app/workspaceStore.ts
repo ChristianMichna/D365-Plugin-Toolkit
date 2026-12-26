@@ -49,12 +49,12 @@ const DEV = "dev";
 
 export function createWorkspaceStore({ client, actions, files, localStore, loadEnvironment }: WorkspaceHost): StoreApi<WorkspaceState> {
     return createStore<WorkspaceState>((set, get) => {
-        /** Of the helper. What is there afterwards is up to the environment to say. */
+        /** Of the helper. What is there afterwards is up to the environment to say, also after an error. */
         const change = async (work: Promise<void>) => {
             set({ installing: { status: "loading" } });
             const installing = await loaded(RUN_LIMIT_MS, work);
             set({ installing });
-            if (installing.status === "ready") await get().checkHelper();
+            await get().checkHelper();
         };
         /** The newest build, which the store then knows. */
         const readBuild = async (project: Project): Promise<KnownBuild> => {

@@ -3,6 +3,12 @@ import type { Field } from "./customApis";
 import type { Input } from "./helper";
 import { idIn } from "./webApi";
 
+/** An input as the user has entered it, with the name of the record behind the id. */
+export interface TypedInput extends Input {
+    recordName?: string;
+    items?: TypedInput[];
+}
+
 export type InputProblem = "required" | "number" | "ambiguous" | "whole" | "id" | "date" | "table" | "name";
 
 const WHOLE = /^-?\d+$/;
@@ -89,7 +95,9 @@ export function prepareInputs(inputs: Input[], fields: Definition[] = [], place 
         const columns = input.type === "Entity" ? prepareInputs(input.items ?? [], [], `${at}.`) : null;
         Object.assign(problems, columns?.problems);
         const { name, type, table, items } = input;
-        prepared.push({ name: name.trim(), type, value: written(input), table: table?.trim(), items: columns?.inputs ?? items });
+        // Who ends the last text with Enter has not begun another one.
+        const texts = items?.at(-1)?.value === "" ? items.slice(0, -1) : items;
+        prepared.push({ name: name.trim(), type, value: written(input), table: table?.trim(), items: columns?.inputs ?? texts });
     });
     return { inputs: prepared, problems };
 }

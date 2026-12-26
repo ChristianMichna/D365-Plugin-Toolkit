@@ -1,7 +1,7 @@
 /** The runs of this window. They hold real data, so they are gone when the window closes. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { KnownBuild } from "../core/build";
-import type { Input } from "../core/helper";
+import { prepareInputs, type TypedInput } from "../core/inputs";
 import type { DataverseActions, ProjectFiles } from "../core/ports";
 import type { Recording } from "../core/recording";
 import { readSources, runTarget, type Source, type Target } from "../core/run";
@@ -10,7 +10,8 @@ import { RUN_LIMIT_MS } from "./within";
 
 interface Order {
     target: Target;
-    inputs: Input[];
+    /** As the user has entered them. */
+    inputs: TypedInput[];
     /** The user wants to keep what the run writes. */
     keep: boolean;
 }
@@ -30,10 +31,13 @@ export interface RunState {
     /** On its way. */
     current: Order | null;
     /** Why the last one has no recording. */
-    failure: Failure | null;
+    failure: (Failure & { mayHaveWritten: boolean }) | null;
     start: (order: Order) => Promise<void>;
     show: (id: number | null) => void;
 }
+
+/** After these the run may have come to its end all the same. */
+const UNKNOWN_END = new Set<Failure["reason"]>(["error", "incomplete", "timeLimit"]);
 
 /** A recording takes some MB at most. */
 const MOST_RUNS = 20;
@@ -51,12 +55,19 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             const work = async (): Promise<Run> => {
                 const build = await refresh();
                 const at = Date.now();
-                const recording = await runTarget(files, actions, build, order.target, order.inputs, order.keep);
+                const recording = await runTarget(
+                    files,
+                    actions,
+                    build,
+                    order.target,
+                    prepareInputs(order.inputs, order.target.api?.fields).inputs,
+                    order.keep,
+                );
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
             };
             const run = await loaded(RUN_LIMIT_MS, work());
             if (run.status === "ready") set({ runs: [run.value, ...get().runs].slice(0, MOST_RUNS), shown: run.value.id });
-            if (run.status === "failed") set({ failure: run });
+            if (run.status === "failed") set({ failure: { ...run, mayHaveWritten: order.keep && UNKNOWN_END.has(run.reason) } });
             set({ current: null });
         },
         show: (id) => set({ shown: id, failure: null }),

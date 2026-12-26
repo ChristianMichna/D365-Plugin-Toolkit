@@ -1,6 +1,8 @@
 /** Picks a record by its name or its id. */
 import { useEffect, useRef, useState } from "react";
-import type { RecordState } from "../../app/recordStore";
+import { useStore } from "zustand";
+import { createRecordStore } from "../../app/recordStore";
+import type { DataverseClient } from "../../core/ports";
 import type { FoundRecord } from "../../core/records";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
@@ -10,7 +12,7 @@ import { LoadState } from "./LoadState";
 const PAUSE_MS = 250;
 
 interface Props {
-    records: RecordState;
+    client: DataverseClient;
     label: string;
     table: string;
     /** What the user has picked, with the name to show. */
@@ -20,15 +22,17 @@ interface Props {
 }
 
 function Search({
-    records,
+    client,
     table,
     label,
     onPick,
     onClose,
-}: Pick<Props, "records" | "table" | "label"> & { onPick: (record: FoundRecord) => void; onClose: () => void }) {
+}: Pick<Props, "client" | "table" | "label"> & { onPick: (record: FoundRecord) => void; onClose: () => void }) {
     const m = useMessages();
     const [text, setText] = useState("");
-    const { find, found } = records;
+    // Of its own, because several can be open.
+    const [store] = useState(() => createRecordStore(client));
+    const { find, found } = useStore(store);
     useEffect(() => {
         const timer = setTimeout(() => void find(table, text), text ? PAUSE_MS : 0);
         return () => clearTimeout(timer);
@@ -71,7 +75,7 @@ function Search({
     );
 }
 
-export function RecordField({ records, label, table, picked, describedBy, onPick }: Props) {
+export function RecordField({ client, label, table, picked, describedBy, onPick }: Props) {
     const m = useMessages();
     const [isOpen, setOpen] = useState(false);
     const opener = useRef<HTMLButtonElement>(null);
@@ -103,7 +107,7 @@ export function RecordField({ records, label, table, picked, describedBy, onPick
             </div>
             {isOpen && (
                 <Search
-                    records={records}
+                    client={client}
                     table={table.trim()}
                     label={label}
                     onClose={close}

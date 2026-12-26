@@ -1,17 +1,16 @@
 /** Fields for the inputs of a plug-in, by their type. */
 import { useId } from "react";
-import type { RecordState } from "../../app/recordStore";
 import { INPUT_TYPES, type InputType } from "../../core/helper";
-import type { InputProblem } from "../../core/inputs";
-import type { DraftInput } from "../draft";
+import type { InputProblem, TypedInput } from "../../core/inputs";
+import type { DataverseClient } from "../../core/ports";
 import { newInput } from "../draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { RecordField } from "./RecordField";
 
 interface FieldProps {
-    records: RecordState;
-    input: DraftInput;
+    client: DataverseClient;
+    input: TypedInput;
     label: string;
     /** Its place among the inputs, see `prepareInputs`. */
     place: string;
@@ -19,10 +18,10 @@ interface FieldProps {
     /** The definition of the Custom API names it. */
     isTableFixed?: boolean;
     describedBy: string;
-    onChange: (input: DraftInput) => void;
+    onChange: (input: TypedInput) => void;
 }
 
-function RecordInput({ records, input, label, isTableFixed, describedBy, onChange }: FieldProps) {
+function RecordInput({ client, input, label, isTableFixed, describedBy, onChange }: FieldProps) {
     const m = useMessages();
     return (
         <div className="stack tight">
@@ -36,7 +35,7 @@ function RecordInput({ records, input, label, isTableFixed, describedBy, onChang
                 />
             )}
             <RecordField
-                records={records}
+                client={client}
                 label={label}
                 table={input.table ?? ""}
                 picked={input.value ? { id: input.value, name: input.recordName ?? input.value } : null}
@@ -47,7 +46,7 @@ function RecordInput({ records, input, label, isTableFixed, describedBy, onChang
     );
 }
 
-function EntityInput({ records, input, label, place, problems, isTableFixed, describedBy, onChange }: FieldProps) {
+function EntityInput({ client, input, label, place, problems, isTableFixed, describedBy, onChange }: FieldProps) {
     const m = useMessages();
     return (
         <div className="stack nested">
@@ -69,7 +68,7 @@ function EntityInput({ records, input, label, place, problems, isTableFixed, des
                 onChange={({ target }) => onChange({ ...input, value: target.value })}
             />
             <OwnInputs
-                records={records}
+                client={client}
                 inputs={input.items ?? []}
                 add={m.form.addColumn}
                 place={`${place}.`}
@@ -169,17 +168,17 @@ function OwnInput({ index, onRemove, ...props }: Omit<FieldProps, "label" | "des
     );
 }
 
-interface OwnInputsProps extends Pick<FieldProps, "records" | "problems"> {
-    inputs: DraftInput[];
+interface OwnInputsProps extends Pick<FieldProps, "client" | "problems"> {
+    inputs: TypedInput[];
     /** What the button for one more says. */
     add: string;
     /** What comes before the number of an input. */
     place?: string;
-    onChange: (inputs: DraftInput[]) => void;
+    onChange: (inputs: TypedInput[]) => void;
 }
 
 /** Inputs, or columns of a record, that the user names. */
-export function OwnInputs({ records, inputs, add, place = "", problems, onChange }: OwnInputsProps) {
+export function OwnInputs({ client, inputs, add, place = "", problems, onChange }: OwnInputsProps) {
     return (
         <div className="stack">
             {inputs.length > 0 && (
@@ -189,7 +188,7 @@ export function OwnInputs({ records, inputs, add, place = "", problems, onChange
                             // They have no names of their own yet, and only the user changes their order by removing one.
                             key={index}
                             index={index}
-                            records={records}
+                            client={client}
                             input={input}
                             place={`${place}${index}`}
                             problems={problems}

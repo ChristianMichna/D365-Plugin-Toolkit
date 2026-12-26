@@ -163,9 +163,14 @@ export function readRecording(raw: RawRecording): Recording {
     return recording;
 }
 
+/** A step at which the variables were still read. */
+const stepWithValues = ({ steps, valuesUntil }: Recording, number: number): Step | undefined =>
+    valuesUntil !== null && number >= valuesUntil ? undefined : steps[number];
+
 /** The variables of the method before a step runs, the one changed last comes first. */
-export function variablesAt({ steps, events }: Recording, number: number): Variable[] {
-    const step = steps[number];
+export function variablesAt(recording: Recording, number: number): Variable[] {
+    const { events } = recording;
+    const step = stepWithValues(recording, number);
     if (!step) return [];
     const before = events.findLastIndex((event, at) => at < step.at && (event[0] === "skip" || (event[0] === "l" && event[1] === step.frame)));
     /** After a gap nobody knows which line has set them. */
@@ -182,9 +187,10 @@ export function variablesAt({ steps, events }: Recording, number: number): Varia
 }
 
 /** What each line of the method has last given a value, up to a step. */
-export function valuesByLine({ steps, events }: Recording, number: number): Map<number, Variable[]> {
+export function valuesByLine(recording: Recording, number: number): Map<number, Variable[]> {
+    const { events } = recording;
     const lines = new Map<number, Variable[]>();
-    const step = steps[number];
+    const step = stepWithValues(recording, number);
     let line: number | null = null;
     let changed: Variable[] = [];
     for (let at = 0; step && at <= step.at; at++) {

@@ -77,6 +77,16 @@ test("finds the plug-in project, its newest build and the Custom APIs that call 
     ]);
 });
 
+test("finds a project that has the SDK only through another one", async () => {
+    const { state } = await openProject((world) => {
+        world.files.set("C:\\Source\\Contoso\\Service\\Contoso.Service.csproj", {
+            text: `<ProjectReference Include="..\\Sales\\Contoso.Sales.csproj" />`,
+            changedAt: 1,
+        });
+    });
+    expect(state().projects).toMatchObject({ value: [{ name: "Contoso.Sales" }, { name: "Contoso.Service" }] });
+});
+
 test("a Custom API of a table gets the record it is called for", async () => {
     const { state } = await openProject((world) => {
         world.customApis = world.customApis

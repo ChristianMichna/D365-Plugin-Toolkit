@@ -45,6 +45,12 @@ test("leaves out what is empty, unless Dataverse asks for it", () => {
     expect(prepareInputs(inputs, [{ name: "Count", type: "Integer", table: null, isOptional: false }])).toEqual({ inputs: [], problems: { 2: "required" } });
 });
 
+test("a line that is only begun is no text of a list", () => {
+    const texts = ["a", "", "b", ""].map((value) => input("String", value));
+    const { inputs } = prepareInputs([input("StringArray", null, { items: texts })]);
+    expect(inputs[0]?.items?.map(({ value }) => value)).toEqual(["a", "", "b"]);
+});
+
 test("a table the definition names is not yet a value of the user", () => {
     const record = input("Entity", null, { table: "account", items: [] });
     const field = { name: "Value", type: "Entity" as const, table: "account" };

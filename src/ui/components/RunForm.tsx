@@ -1,11 +1,11 @@
 /** Asks for the inputs of a class and starts it. */
 import { useId, useState } from "react";
-import type { RecordState } from "../../app/recordStore";
 import type { RunState } from "../../app/runStore";
 import type { Field } from "../../core/customApis";
-import { prepareInputs, type InputProblem } from "../../core/inputs";
+import { prepareInputs, type InputProblem, type TypedInput } from "../../core/inputs";
+import type { DataverseClient } from "../../core/ports";
 import { nameOf, type Target } from "../../core/run";
-import type { Draft, DraftInput } from "../draft";
+import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { InputField, OwnInputs, ProblemNote } from "./InputFields";
@@ -16,17 +16,17 @@ interface Props {
     environment: string;
     draft: Draft;
     onDraft: (draft: Draft) => void;
-    records: RecordState;
+    client: DataverseClient;
     runs: RunState;
 }
 
 interface ApiInputProps {
-    records: RecordState;
+    client: DataverseClient;
     field: Field;
-    input: DraftInput;
+    input: TypedInput;
     place: string;
     problems: Record<string, InputProblem>;
-    onChange: (input: DraftInput) => void;
+    onChange: (input: TypedInput) => void;
 }
 
 function ApiInput({ field, place, problems, ...props }: ApiInputProps) {
@@ -48,7 +48,7 @@ function ApiInput({ field, place, problems, ...props }: ApiInputProps) {
     );
 }
 
-export function RunForm({ target, environment, draft, onDraft, records, runs }: Props) {
+export function RunForm({ target, environment, draft, onDraft, client, runs }: Props) {
     const m = useMessages();
     /** The user has tried to start, so that problems show from now on. */
     const [isChecked, setChecked] = useState(false);
@@ -58,7 +58,7 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
     const prepared = prepareInputs(inputs, api?.fields);
     const isWrong = Object.keys(prepared.problems).length > 0;
     const problems = isChecked ? prepared.problems : {};
-    const change = (changed: DraftInput[]) => onDraft({ ...draft, inputs: changed });
+    const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });
     const isRunning = runs.current !== null;
     const choice = (isKeep: boolean) => (
         <button
@@ -86,7 +86,7 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
                 if (isWrong || isRunning) return;
                 // For this one run only.
                 setConfirmed(false);
-                void runs.start({ target, inputs: prepared.inputs, keep });
+                void runs.start({ target, inputs, keep });
             }}
         >
             <div>
@@ -100,7 +100,7 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
                         field && (
                             <ApiInput
                                 key={field.name}
-                                records={records}
+                                client={client}
                                 field={field}
                                 input={input}
                                 place={String(index)}
@@ -111,7 +111,7 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
                     );
                 })
             ) : (
-                <OwnInputs records={records} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
+                <OwnInputs client={client} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
             )}
             <div className="stack tight" role="group" aria-label={m.form.data}>
                 <strong>{m.form.data}</strong>
@@ -128,6 +128,7 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
             </div>
             <div className="foot">
                 {runs.failure && <FailureNote of={runs.failure} title={m.form.failed} />}
+                {runs.failure?.mayHaveWritten && <p className="problem">{m.form.mayHaveWritten}</p>}
                 {isChecked && isWrong && <p className="problem">{m.form.checkInputs}</p>}
                 <button type="submit" className="button primary large" disabled={isRunning || (keep && !isConfirmed)}>
                     <Icon name="play" />

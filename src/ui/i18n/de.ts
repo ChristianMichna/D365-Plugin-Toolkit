@@ -96,6 +96,7 @@ export const de: Messages = {
         running: "Läuft in der Umgebung …",
         checkInputs: "Einige Eingaben stimmen noch nicht.",
         failed: "Der Lauf ist nicht gestartet oder hat keine Aufzeichnung.",
+        mayHaveWritten: "Falls der Code doch gelaufen ist, können seine Daten in der Umgebung sein. Sieh dort nach, bevor du ihn noch einmal startest.",
     },
     types: {
         Boolean: "Ja oder Nein",
@@ -161,7 +162,7 @@ export const de: Messages = {
         noSource: (file) => `Das Tool kann ${file} nicht lesen. Es öffnet nur Dateien in dem Ordner, den du gewählt hast.`,
         values: (line) => `Werte vor Zeile ${line}`,
         valuesHint: "Hervorgehoben: von der Zeile davor gesetzt.",
-        noVariables: "Noch keine Werte.",
+        noVariables: "Keine Werte.",
         here: "Diese Zeile",
         request: "Anfrage",
         answer: "Antwort",
