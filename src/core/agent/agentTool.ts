@@ -9,7 +9,7 @@ import { messageOf, ProblemError } from "../errors";
 import { loadHelperState } from "../helper";
 import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
 import { idOf, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
-import { readInputs } from "./readInputs";
+import { checkKeys, readInputs } from "./readInputs";
 import { callOf, MOST_STEPS, stepsOf, summaryOf, type AgentRun } from "./report";
 
 export type AgentAnswer = { status: "success"; result: unknown } | { status: "error"; error: string };
@@ -27,6 +27,7 @@ type Input = Record<string, unknown>;
 /** A recording takes some MB at most. */
 const MOST_RUNS = 20;
 const USUAL_STEPS = 20;
+const KEYS = ["action", "folder", "project", "target", "inputs", "keep", "run", "step", "count", "call"];
 
 function textIn(input: Input, name: string): string | null {
     const value = input[name] ?? null;
@@ -137,7 +138,19 @@ export function createAgentTool() {
         const sources = await readSources(files, recording, build.builtAt);
         // The code of a run can also come from beside the project, or change while it runs.
         const newer = Object.entries(sources).flatMap(([path, { isNewer }]) => (isNewer ? [path.replace(/.*[\\/]/, "")] : []));
-        const warnings = warningsOf(build, [...new Set([...changed, ...newer])]);
+        const unread = [...new Set(recording.steps.map(({ file }) => file))].filter((path) => !sources[path]);
+        const warnings = [
+            ...warningsOf(build, [...new Set([...changed, ...newer])]),
+            ...(unread.length
+                ? [
+                      `The tool could not read ${unread.join(", ")}, so it shows no code of it and cannot tell whether the build is older. Name a folder that holds it.`,
+                  ]
+                : []),
+            ...(recording.valuesUntil === null
+                ? []
+                : [`The variables were only recorded up to step ${recording.valuesUntil}, because reading them took too long.`]),
+            ...(recording.skipped ? [`${recording.skipped} steps in the middle of this long run were left out.`] : []),
+        ];
         const done: AgentRun = { id: ++last, environment, recording, sources, warnings, folder };
         runs.push(done);
         runs.splice(0, runs.length - MOST_RUNS);
@@ -168,7 +181,10 @@ export function createAgentTool() {
             try {
                 const action = actions[actionIn(input) ?? ""];
                 if (!action) throw new Error(`action must be one of ${Object.keys(actions).join(", ")}.`);
-                return { status: "success", result: await action(connect(), input as Input) };
+                // Its own additions PPTB marks with two underscores.
+                const given = Object.fromEntries(Object.entries(input as Input).filter(([key]) => !key.startsWith("__")));
+                checkKeys(given, KEYS, "A call");
+                return { status: "success", result: await action(connect(), given) };
             } catch (error) {
                 return { status: "error", error: explain(error) };
             }

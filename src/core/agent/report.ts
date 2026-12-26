@@ -83,7 +83,7 @@ function errorOf(run: AgentRun) {
 /** How a run ended, and the way to everything else. */
 export function summaryOf(run: AgentRun) {
     const { recording, warnings } = run;
-    const { calls, traces, exceptions, crash, steps, skipped } = recording;
+    const { calls, traces, exceptions, crash, steps } = recording;
     const caught = exceptions.filter((each) => each !== crash?.origin && each.message !== crash?.message);
     return compact({
         run: run.id,
@@ -103,7 +103,6 @@ export function summaryOf(run: AgentRun) {
         moreTraces: traces.length > MOST_TRACES ? traces.length - MOST_TRACES : null,
         caught: caught.slice(0, MOST_TRACES).map(({ step, type, message }) => ({ ...placeOf(run, step), type, message: cut(message, SHORT) })),
         steps: steps.length,
-        skipped: skipped || null,
     });
 }
 

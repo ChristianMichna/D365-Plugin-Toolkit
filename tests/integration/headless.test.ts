@@ -120,6 +120,20 @@ describe("run", () => {
         expect(await resultOf({ action: "recording", count: 1 })).toMatchObject({ warnings, shown: [{ line: 16 }] });
     });
 
+    test("says what is missing: code it cannot read, steps in the middle, and variables", async () => {
+        const { world, folder } = connect();
+        for (const run of world.runs) {
+            const recording = JSON.parse(run.recording.replaceAll(`${folder}/Sales/PluginBase`, "/elsewhere/PluginBase")) as { events: unknown[] };
+            recording.events.push(["skip", 900], ["novalues"]);
+            run.recording = JSON.stringify(recording);
+        }
+        const warnings = [/could not read \/elsewhere\/PluginBase\.cs,/, /only recorded up to step \d+/, /^900 steps/].map(
+            (each) => expect.stringMatching(each) as string,
+        );
+        expect(await resultOf(approve(SERVICE))).toMatchObject({ warnings });
+        expect(await resultOf({ action: "recording" })).toMatchObject({ warnings });
+    });
+
     test("never keeps what it writes", async () => {
         const { world } = connect();
         expect(await errorOf({ ...approve(SERVICE), keep: true })).toMatch(/Only the user/);
@@ -187,6 +201,14 @@ describe("run", () => {
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: 5 }] }, /At must be a date/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "Boolean", value: "yes" }] }, /At must be true or false/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "EntityReference", value: FRAMEWORK }] }, /At needs table/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-02-31T10:00:00Z" }] }, /there is no 2027-02-31/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "Entity", table: "account", id: FRAMEWORK }] }, /At has no "id", only .*value, columns/],
+        [
+            { target: "PlanVisitAgain", inputs: [{ name: "At", type: "Entity", table: "account", columns: [{ name: "x", type: "String", text: "" }] }] },
+            /x has no "text"/,
+        ],
+        [{ target: "PlanVisitAgain", input: [] }, /no "input", only .*inputs/],
+        [{ inputs: [1, 2].map(() => ({ name: "Target", value: FRAMEWORK })) }, /Target is there twice/],
         [{ inputs: "Target" }, /inputs must be a list/],
     ])("says what is wrong with %j", async (part, message) => {
         const { world } = connect(({ classes }) => classes["Contoso.Sales"]!.push("Contoso.Sales.PlanVisitAgain"));
@@ -279,7 +301,9 @@ test("the declared contract names what the entry takes", async () => {
         invocation: { prefill: { properties: Record<string, { enum?: string[]; description: string }> } };
         agents: { headlessEntry: string };
     };
-    const { action, inputs } = invocation.prefill.properties;
+    const { action, inputs, ...others } = invocation.prefill.properties;
+    for (const name of Object.keys(others))
+        expect(await call({ action: "list", [name]: null })).not.toMatchObject({ error: expect.stringContaining("has no") as string });
     expect(await call({})).toEqual({ status: "error", error: `action must be one of ${action!.enum!.join(", ")}.` });
     for (const type of INPUT_TYPES) expect(inputs!.description).toContain(type);
     expect(agents.headlessEntry).toBe("dist/headless.cjs");
