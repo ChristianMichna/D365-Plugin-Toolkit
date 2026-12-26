@@ -1,0 +1,121 @@
+import { expect, test } from "vitest";
+import { createFakeHost } from "../../src/adapters/fake/fakeHost";
+import { demoWorld, type FakeWorld } from "../../src/adapters/fake/demoWorld";
+import { createWorkspaceStore } from "../../src/app/workspaceStore";
+import { HELPER_VERSION } from "../../src/core/helper";
+import { nameOf, targetsOf } from "../../src/core/run";
+
+const BIN = "C:\\Source\\Contoso\\Sales\\bin";
+
+function open(change: (world: FakeWorld) => void = () => {}) {
+    const world = demoWorld();
+    world.helper = HELPER_VERSION;
+    change(world);
+    const host = createFakeHost(world);
+    const store = createWorkspaceStore(host);
+    return { world, host, store, state: () => store.getState() };
+}
+
+async function openProject(change?: (world: FakeWorld) => void) {
+    const opened = open(change);
+    await opened.state().open();
+    await opened.state().chooseFolder();
+    return opened;
+}
+
+test("brings the helper into an environment that has none, and knows it afterwards", async () => {
+    const { state } = open((world) => (world.helper = null));
+    await state().open();
+    expect(state().helper).toEqual({ status: "ready", value: { kind: "missing" } });
+    await state().install();
+    expect(state().helper).toEqual({ status: "ready", value: { kind: "ready" } });
+});
+
+test.each([
+    ["0.9.12.3", "older"],
+    ["1.0.10.0", "newer"],
+])("tells a helper of version %s from its own", async (version, kind) => {
+    const { state } = open((world) => (world.helper = version));
+    await state().open();
+    expect(state().helper).toEqual({ status: "ready", value: { kind, version } });
+});
+
+test("says that Dataverse is busy with another solution", async () => {
+    const { host, state } = open((world) => (world.helper = null));
+    host.actions.execute = () => Promise.reject(new Error("Cannot start the requested operation [Import]. 0x80071151"));
+    await state().install();
+    expect(state().installing).toMatchObject({ status: "failed", reason: "busy" });
+});
+
+test.each(["Production", "Test", "UAT"])("touches nothing in an environment called %s", async (stage) => {
+    const { host, state } = open((world) => (world.environment.stage = stage));
+    host.client.getJson = () => Promise.reject(new Error("must not be asked"));
+    await state().open();
+    expect(state().place).toMatchObject({ value: { isAllowed: false } });
+    expect(state().helper.status).toBe("idle");
+});
+
+test("finds the plug-in project, its newest build and the Custom APIs that call it", async () => {
+    const { state } = await openProject((world) => {
+        world.files[`${BIN}\\Release\\net462\\Contoso.Sales.dll`] = { text: "Contoso.Sales", changedAt: 1 };
+    });
+    // Neither the project of the tests nor a library without the SDK.
+    expect(state().projects).toMatchObject({ value: [{ name: "Contoso.Sales" }] });
+    const { build, apis } = state();
+    if (build.status !== "ready" || apis.status !== "ready") throw new Error("not ready");
+    expect(build.value).toMatchObject({ assembly: "Contoso.Sales", version: "1.5.0.0", dll: `${BIN}\\Debug\\net462\\Contoso.Sales.dll`, missing: [] });
+    // Sent along without being asked, because the helper has named it.
+    expect(build.value.dependencies).toEqual([`${BIN}\\Debug\\net462\\Contoso.Pricing.dll`]);
+    expect(targetsOf(build.value, apis.value).map((target) => [nameOf(target), target.api?.name])).toEqual([
+        ["ApproveOpportunity", "con_ApproveOpportunity"],
+        ["PlanVisit", "con_PlanVisit"],
+    ]);
+    expect(apis.value[0]?.fields).toEqual([
+        { name: "Target", label: "Opportunity", type: "EntityReference", table: "opportunity", isOptional: false },
+        { name: "Comment", label: "Comment", type: "String", table: null, isOptional: true },
+    ]);
+});
+
+test("a Custom API of a table gets the record it is called for", async () => {
+    const { state } = await openProject((world) => {
+        world.customApis = world.customApis
+            .slice(1)
+            .map((api) => ({ ...api, bindingtype: 1, boundentitylogicalname: "account", CustomAPIRequestParameters: [] }));
+    });
+    expect(state().apis).toMatchObject({ value: [{ fields: [{ name: "Target", type: "EntityReference", table: "account" }] }] });
+});
+
+test("names the files a build lacks", async () => {
+    const { state } = await openProject((world) => delete world.files[`${BIN}\\Debug\\net462\\Contoso.Pricing.dll`]);
+    expect(state().build).toMatchObject({ status: "ready", value: { missing: ["Contoso.Pricing"], dependencies: [] } });
+});
+
+test("says where it has looked when nothing is built", async () => {
+    const { state } = await openProject((world) => {
+        for (const path of Object.keys(world.files)) if (path.startsWith(BIN)) delete world.files[path];
+    });
+    expect(state().build).toEqual({ status: "failed", reason: "noBuild", message: BIN });
+});
+
+test("reads a build anew only when it has changed", async () => {
+    const { world, host, state } = await openProject();
+    const { execute } = host.actions;
+    let asked = 0;
+    host.actions.execute = (...call) => execute(...call).finally(() => asked++);
+    await state().refresh();
+    expect(asked).toBe(0);
+    world.files[`${BIN}\\Debug\\net462\\Contoso.Sales.dll`]!.changedAt += 1;
+    world.classes["Contoso.Sales"]!.push("Contoso.Sales.Escalate");
+    await state().refresh();
+    expect(state().build).toMatchObject({ value: { classes: expect.arrayContaining(["Contoso.Sales.Escalate"]) as string[] } });
+});
+
+test("suggests the folder of the last time", async () => {
+    const { host, state } = await openProject();
+    let suggested: string | null = null;
+    host.files.chooseFolder = (folder) => Promise.resolve(((suggested = folder), null));
+    await state().chooseFolder();
+    expect(suggested).toBe("C:\\Source\\Contoso");
+    // Nobody has chosen another one, so everything stays.
+    expect(state().project?.name).toBe("Contoso.Sales");
+});

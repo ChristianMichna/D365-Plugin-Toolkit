@@ -65,7 +65,7 @@ namespace PluginToolkit
                 case QueryExpression query: Query(text, query, depth, length); return;
                 case Entity record:
                     var id = RecordId?.GetValue(record);
-                    text.Append(record.LogicalName).Append(' ').Append(Equals(id, Guid.Empty) ? null : id);
+                    text.Append(record.LogicalName).Append(Equals(id, Guid.Empty) ? null : " " + id);
                     Pairs(text, record.Attributes, depth, length);
                     return;
                 case OrganizationRequest request: text.Append(request.RequestName); Pairs(text, request.Parameters, depth, length); return;
