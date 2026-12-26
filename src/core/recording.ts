@@ -103,6 +103,9 @@ export interface Variable {
     isNew: boolean;
 }
 
+/** .NET writes FaultException`1[[Some.Fault, Some.Assembly, Version=…]] for what the code calls FaultException<Some.Fault>. */
+const typeName = (type: string): string => type.replace(/`1\[\[([^,\]]+).*$/, "<$1>");
+
 export function readRecording(raw: RawRecording): Recording {
     const { events, error } = raw;
     const recording: Recording = {
@@ -145,9 +148,9 @@ export function readRecording(raw: RawRecording): Recording {
                 traces.push({ step: stepOf(event[1]), ms: now, text: event[2] });
                 break;
             case "x": {
-                const thrown: Thrown = { step: stepOf(event[1]), type: event[2], message: event[3] };
+                const thrown: Thrown = { step: stepOf(event[1]), type: typeName(event[2]), message: event[3] };
                 recording.exceptions.push(thrown);
-                if (error?.at === at) recording.crash = { message: error.message, type: error.type, origin: thrown };
+                if (error?.at === at) recording.crash = { message: error.message, type: typeName(error.type), origin: thrown };
                 break;
             }
             case "skip":
@@ -159,7 +162,11 @@ export function readRecording(raw: RawRecording): Recording {
                 recording.valuesUntil = steps.length;
         }
     });
-    if (error) recording.crash ??= { message: error.message, type: error.type, origin: { step: null, type: error.type, message: error.message } };
+    if (error && !recording.crash) {
+        const { message } = error;
+        const type = typeName(error.type);
+        recording.crash = { message, type, origin: { step: null, type, message } };
+    }
     return recording;
 }
 
