@@ -31,7 +31,8 @@ function matches(row: Row, filter: string): boolean {
     const equals = /^([\w/]+) eq (?:'(.*)'|([\w-]+))$/.exec(filter);
     if (!equals) throw new Error(`The demo does not know this filter: ${filter}`);
     const value = (equals[1] ?? "").split("/").reduce<unknown>((within, name) => (within as Row)[name], row);
-    return value === (equals[2]?.replaceAll("''", "'") ?? equals[3]);
+    const wanted = equals[2]?.replaceAll("''", "'") ?? equals[3];
+    return String(value).toLowerCase() === wanted?.toLowerCase();
 }
 
 function createClient(world: FakeWorld): DataverseClient {
@@ -39,6 +40,7 @@ function createClient(world: FakeWorld): DataverseClient {
         if (set === "solutions") return world.helper ? [{ solutionid: HELPER_ID, uniquename: "plugkit_helper", version: world.helper }] : [];
         if (set === "customapis") return world.customApis;
         if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
+        if (set === "sdkmessages") return world.messages;
         if (set === "sdkmessageprocessingsteps") return world.steps;
         const [, table, lookups] =
             /^EntityDefinitions\(LogicalName='(\w+)'\)\/Attributes(\/Microsoft\.Dynamics\.CRM\.LookupAttributeMetadata)?$/.exec(set) ?? [];
@@ -48,6 +50,8 @@ function createClient(world: FakeWorld): DataverseClient {
             return columns.map((LogicalName) => ({
                 LogicalName,
                 AttributeType: world.types[LogicalName] ?? "String",
+                IsValidForCreate: true,
+                IsValidForUpdate: !world.onlyForNew.includes(LogicalName),
                 DisplayName: { UserLocalizedLabel: null },
             }));
         const stored = Object.values(world.tables).find((each) => each.set === set);

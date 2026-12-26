@@ -49,7 +49,11 @@ namespace PluginToolkit
             Exception error = null;
             using (recorder.Start())
             {
-                try { Create(type, request.Step?.Configuration, secure).Execute(own); }
+                try
+                {
+                    context.Step?.Prepare(context.OutputParameters);
+                    Create(type, request.Step?.Configuration, secure).Execute(own);
+                }
                 catch (Exception thrown) { error = thrown; }
             }
             return recorder.Finish(context.OutputParameters, error, context.Step?.Changes(context.InputParameters), secure);

@@ -18,6 +18,12 @@ namespace Contoso.Sales
         protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
         {
             trace.Trace("{0} of {1} in stage {2}, secure configuration: {3}", context.MessageName, context.PrimaryEntityName, context.Stage, secret);
+            trace.Trace("{0} mode {1} in transaction {2}", context.PrimaryEntityId, context.Mode, context.IsInTransaction);
+            if (context.MessageName == "SetState")
+            {
+                context.OutputParameters["name"] = context.PreEntityImages["before"]["name"];
+                return;
+            }
             if (context.MessageName == "Delete")
             {
                 throw new InvalidPluginExecutionException(context.PreEntityImages["before"].GetAttributeValue<string>("name") + " must stay.");

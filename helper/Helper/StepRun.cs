@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
 
 namespace PluginToolkit
@@ -15,40 +16,53 @@ namespace PluginToolkit
     {
         const int AfterSaving = 40;
 
+        readonly IOrganizationServiceFactory factory;
+        readonly Guid caller;
+        readonly object target;
+        /// <summary>The columns of the target as Dataverse hands them over, to compare them later.</summary>
+        Dictionary<string, string> given = new Dictionary<string, string>();
+
         public Step Step { get; }
         public Guid Record { get; private set; }
         public Guid UserId { get; }
         public EntityImageCollection Before { get; } = new EntityImageCollection();
         public EntityImageCollection After { get; } = new EntityImageCollection();
-        public bool IsBeforeSaving => Step.Stage < AfterSaving;
-        /// <summary>The columns of the target as Dataverse hands them over, to compare them later.</summary>
-        readonly Dictionary<string, string> given;
+        bool IsBeforeSaving => Step.Stage < AfterSaving;
 
-        public StepRun(Step step, ParameterCollection inputs, ParameterCollection outputs, IPluginExecutionContext real, IOrganizationServiceFactory factory)
+        public StepRun(Step step, ParameterCollection inputs, Guid caller, IOrganizationServiceFactory factory)
         {
             Step = step;
-            UserId = string.IsNullOrEmpty(step.UserId) ? real.UserId : Guid.Parse(step.UserId);
-            inputs.TryGetValue("Target", out var target);
-            var record = target as Entity;
-            Record = record?.Id ?? (target as EntityReference)?.Id ?? Guid.Empty;
+            this.caller = caller;
+            this.factory = factory;
+            UserId = string.IsNullOrEmpty(step.UserId) ? caller : Guid.Parse(step.UserId);
+            // SetState calls its record so.
+            target = new[] { "Target", "EntityMoniker" }.Select(name => inputs.TryGetValue(name, out var value) ? value : null).FirstOrDefault(value => value != null);
+            Record = (target as Entity)?.Id ?? (target as EntityReference)?.Id ?? Guid.Empty;
+        }
+
+        /// <summary>Everything up to the moment Dataverse calls the plug-in.</summary>
+        public void Prepare(ParameterCollection outputs)
+        {
             // Images show every column, whatever the user may see.
             var system = factory.CreateOrganizationService(null);
+            var table = Step.Table == null ? null : ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Step.Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;
+            var record = target as Entity;
             if (Record != Guid.Empty)
             {
-                if (record != null && step.Key != null) record[step.Key] = Record;
+                if (record != null && table != null) record[table.PrimaryIdAttribute] = Record;
                 Take(system, Before, image => image.Type != 1);
             }
-            if (!IsBeforeSaving && Save(step.Message, target) is OrganizationRequest request)
+            if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
             {
+                if (table == null || table.DataProviderId != null || (table.TableType ?? "Standard") != "Standard")
+                    throw new InvalidPluginExecutionException("The run would have to change the record itself, and Dataverse cannot take that back in an elastic or virtual table like " + Step.Table + ".");
                 request["BypassBusinessLogicExecution"] = "CustomSync";
                 OrganizationResponse saved;
-                try { saved = factory.CreateOrganizationService(real.UserId).Execute(request); }
+                try { saved = factory.CreateOrganizationService(caller).Execute(request); }
                 catch (Exception refused) { throw new InvalidPluginExecutionException("Dataverse refuses the change itself, before the plug-in runs: " + refused.Message, refused); }
                 if (saved is CreateResponse created)
                 {
-                    Record = record.Id = created.id;
-                    if (step.Key != null) record[step.Key] = Record;
-                    outputs["id"] = Record;
+                    record[table.PrimaryIdAttribute] = outputs["id"] = Record = record.Id = created.id;
                 }
                 if (!(request is DeleteRequest)) Take(system, After, image => image.Type != 0);
             }
@@ -81,7 +95,7 @@ namespace PluginToolkit
         }
 
         static Dictionary<string, string> Columns(Entity record) =>
-            record?.Attributes.ToDictionary(column => column.Key, column => ValueText.Of(column.Value, ValueText.Long)) ?? new Dictionary<string, string>();
+            record?.Attributes.ToDictionary(column => column.Key, column => Recorder.Quietly(() => ValueText.Of(column.Value, int.MaxValue))) ?? new Dictionary<string, string>();
 
         /// <summary>What the plug-in has made of the target. After saving that has no effect any more.</summary>
         public List<Output> Changes(ParameterCollection inputs)
@@ -89,7 +103,7 @@ namespace PluginToolkit
             if (!IsBeforeSaving || !inputs.TryGetValue("Target", out var target) || !(target is Entity record)) return new List<Output>();
             var now = Columns(record);
             return now.Where(column => !given.TryGetValue(column.Key, out var before) || before != column.Value)
-                .Select(column => new Output { Name = column.Key, Type = TypeName.Of(record[column.Key]?.GetType()), Text = column.Value })
+                .Select(column => new Output { Name = column.Key, Type = TypeName.Of(record[column.Key]?.GetType()), Text = ValueText.Cut(column.Value, ValueText.Long) })
                 .Concat(given.Keys.Where(name => !now.ContainsKey(name)).Select(name => new Output { Name = name })).ToList();
         }
 

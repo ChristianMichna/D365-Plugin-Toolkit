@@ -63,7 +63,6 @@ interface Opened {
     files: FileReader;
     project: Project;
     build: KnownBuild;
-    targets: Target[];
     /** Source files that are newer than the build. */
     changed: string[];
 }
@@ -83,10 +82,13 @@ async function open(host: AgentHost, input: Input): Promise<Opened> {
     const files = host.openFolder(folder);
     const project = pickProject(await findProjects(files, folder), textIn(input, "project"));
     const build = await describeBuild(files, host.actions, await findBuild(files, project));
-    const [apis, steps] = await Promise.all([loadCustomApis(host.client, build.assembly), loadSteps(host.client, build.assembly)]);
-    const targets = targetsOf(build, apis, steps);
     const changed = await changedSince(files, project, build.builtAt);
-    return { environment: environment.name, folder, files, project, build, targets, changed };
+    return { environment: environment.name, folder, files, project, build, changed };
+}
+
+async function loadTargets({ client }: AgentHost, build: KnownBuild): Promise<Target[]> {
+    const [apis, steps] = await Promise.all([loadCustomApis(client, build.assembly), loadSteps(client, build.assembly)]);
+    return targetsOf(build, apis, steps);
 }
 
 /** What to know before trusting an answer. */
@@ -115,7 +117,8 @@ const describeStep = ({ message, table, stage, isAsync, filter, images, isActive
 });
 
 async function list(host: AgentHost, input: Input) {
-    const { environment, project, build, targets, changed } = await open(host, input);
+    const { environment, project, build, changed } = await open(host, input);
+    const targets = await loadTargets(host, build);
     const warnings = warningsOf(build, changed);
     return {
         environment,
@@ -150,16 +153,16 @@ function pickTarget(targets: Target[], wanted: string | null): Target {
 }
 
 /** What to run. A step the AI describes itself takes the place of what the environment knows of the class. */
-async function targetIn({ client }: AgentHost, { build, targets }: Opened, input: Input): Promise<Target> {
+async function targetIn(host: AgentHost, { build }: Opened, input: Input): Promise<Target> {
     const wanted = textIn(input, "target");
-    if ((input.trigger ?? null) === null) return pickTarget(targets, wanted);
+    if ((input.trigger ?? null) === null) return pickTarget(await loadTargets(host, build), wanted);
     const { className } = pickTarget(targetsOf(build, []), wanted);
-    return { className, api: null, step: await readTrigger(client, input.trigger, className) };
+    return { className, api: null, step: await readTrigger(host.client, input.trigger, className) };
 }
 
 function inputsFor({ client }: AgentHost, { api, step }: Target, input: Input) {
     if (step) return readChange(client, step, input);
-    if (input.record !== undefined || input.changes !== undefined) throw new Error("record and changes are for steps. This target takes inputs.");
+    if ((input.record ?? input.changes ?? null) !== null) throw new Error("record and changes are for steps. This target takes inputs.");
     return readInputs(input.inputs, api?.fields ?? null);
 }
 

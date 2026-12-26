@@ -27,12 +27,11 @@ export function targetsOf({ classes }: KnownBuild, apis: CustomApi[], steps: Plu
     return [...called, ...others.map((className): Target => ({ className, api: null, step: null }))];
 }
 
-const forHelper = ({ id, name, message, table, key, stage, isAsync, configuration, userId, images }: PluginStep): HelperStep => ({
+const forHelper = ({ id, name, message, table, stage, isAsync, configuration, userId, images }: PluginStep): HelperStep => ({
     id,
     name,
     message,
     table,
-    key,
     stage: STAGES[stage],
     mode: isAsync ? 1 : 0,
     configuration,

@@ -83,7 +83,6 @@ export interface HelperStep {
     name: string;
     message: string;
     table: string | null;
-    key: string | null;
     stage: number;
     mode: 0 | 1;
     configuration: string | null;

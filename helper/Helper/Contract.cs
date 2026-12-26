@@ -40,13 +40,11 @@ namespace PluginToolkit
         [DataMember(Name = "name")] public string Name { get; set; }
         [DataMember(Name = "message")] public string Message { get; set; }
         [DataMember(Name = "table")] public string Table { get; set; }
-        /// <summary>The column with the id of the table.</summary>
-        [DataMember(Name = "key")] public string Key { get; set; }
         /// <summary>10 and 20 are before saving, 40 is after it.</summary>
         [DataMember(Name = "stage")] public int Stage { get; set; }
         /// <summary>0 runs with the change, 1 later on its own.</summary>
         [DataMember(Name = "mode")] public int Mode { get; set; }
-        /// <summary>The one everybody may read. The helper gets the secure one itself, so that it never leaves the environment.</summary>
+        /// <summary>The one everybody may read. The helper gets the secure one itself, so that it does not travel. In the recording it is hidden as a whole.</summary>
         [DataMember(Name = "configuration")] public string Configuration { get; set; }
         /// <summary>The user the step runs as. Null for the one who has made the change.</summary>
         [DataMember(Name = "userId")] public string UserId { get; set; }

@@ -4,7 +4,9 @@ using System.Runtime.CompilerServices;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
 using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
+using Xunit;
 
 namespace PluginToolkit.Tests;
 
@@ -20,14 +22,15 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public static readonly Guid Account = new("6f1c2a40-0000-4000-8000-00000000acc0");
 
     public static readonly Guid StepId = new("6f1c2a40-0000-4000-8000-0000000057e9");
-    public const string Secret = "pass-4711";
+    /// <summary>The secure configuration of the step.</summary>
+    public string Secret { set => Row("sdkmessageprocessingstepsecureconfig")["secureconfig"] = value; }
 
     readonly List<Entity> rows =
     [
         new("opportunity", Opportunity) { ["name"] = "Framework 2027", ["ownerid"] = new EntityReference("systemuser", Guid.Parse("11111111-0000-4000-8000-000000000001")) { Name = "Anna Berger" } },
         new("account", Account) { ["name"] = "Contoso", ["telephone1"] = "030 99" },
         new("sdkmessageprocessingstep", StepId) { ["sdkmessageprocessingstepsecureconfigid"] = new EntityReference("sdkmessageprocessingstepsecureconfig", StepId) },
-        new("sdkmessageprocessingstepsecureconfig", StepId) { ["secureconfig"] = Secret },
+        new("sdkmessageprocessingstepsecureconfig", StepId) { ["secureconfig"] = "pass-4711" },
         new("con_setting", Guid.NewGuid()) { ["con_name"] = "ApprovalLimit", ["con_value"] = "50000" },
     ];
     public static readonly string Version = typeof(RunApi).Assembly.GetName().Version!.ToString();
@@ -36,6 +39,10 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public List<Entity> Created { get; } = [];
     /// <summary>What was saved with a parameter that leaves other plug-ins out.</summary>
     public List<string> Saved { get; } = [];
+    /// <summary>The users the helper and the plug-in have asked for a service of. Null is the system.</summary>
+    public List<Guid?> Users { get; } = [];
+    public static readonly Guid Caller = new("11111111-0000-4000-8000-000000000002");
+    public string TableType { get; set; } = "Standard";
 
     public Entity Row(string table) => rows.First(row => row.LogicalName == table);
 
@@ -94,7 +101,11 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
     object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : null;
-    IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId) => this;
+    IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId)
+    {
+        Users.Add(userId);
+        return this;
+    }
 
     Guid IOrganizationService.Create(Entity entity)
     {
@@ -118,13 +129,21 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
     OrganizationResponse IOrganizationService.Execute(OrganizationRequest request)
     {
+        if (request is RetrieveEntityRequest { LogicalName: var name })
+        {
+            var table = new EntityMetadata { LogicalName = name, TableType = TableType };
+            typeof(EntityMetadata).GetProperty("PrimaryIdAttribute")!.SetValue(table, name + "id");
+            return new RetrieveEntityResponse { ["EntityMetadata"] = table };
+        }
+        // Only what the helper saves itself comes in as a request, for the user who makes the change.
+        Assert.Equal(Caller, Users.Last());
         Saved.Add($"{request.RequestName} {request["BypassBusinessLogicExecution"]}");
         if (request is DeleteRequest) return new DeleteResponse();
         var target = (Entity)request["Target"];
         if (target.Contains("nothing")) throw new InvalidOperationException("'account' entity doesn't contain attribute with Name = 'nothing'");
         if (request is UpdateRequest)
         {
-            foreach (var (name, value) in target.Attributes) Find(target.LogicalName, target.Id)[name] = value;
+            foreach (var (column, value) in target.Attributes) Find(target.LogicalName, target.Id)[column] = value;
             return new UpdateResponse();
         }
         var id = Guid.NewGuid();
@@ -148,8 +167,8 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         public ParameterCollection InputParameters { get; } = [];
         public ParameterCollection OutputParameters { get; } = [];
         public ParameterCollection SharedVariables { get; } = [];
-        public Guid UserId => Guid.Empty;
-        public Guid InitiatingUserId => Guid.Empty;
+        public Guid UserId => Caller;
+        public Guid InitiatingUserId => Caller;
         public Guid BusinessUnitId => Guid.Empty;
         public Guid OrganizationId => Guid.Empty;
         public string OrganizationName => "contoso";

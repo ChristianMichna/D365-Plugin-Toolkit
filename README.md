@@ -35,10 +35,12 @@ The helper (`helper/`) is a small Custom API. It gets a build with the call and
 
 For a step on Create, Update or Delete, the helper plays the part of Dataverse: it takes the images from the record, and hands over `Target`, stage, user and
 configurations. Before a step in PostOperation it really makes the change, inside the transaction that is rolled back, so that the code finds it. Other plug-ins
-stay out of that, and your user needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). The secure configuration never leaves the
-environment: where a recording would show it as a whole, it says "(secure configuration)".
+stay out of that, and your user needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). The secure configuration is never in the
+request or the recording as a whole: there it says "(secure configuration)". A part of it that the plug-in takes out can still show. A new record can use up a
+number of an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` cannot be run, because a list of records cannot be entered yet.
 
-What it cannot do: roll back a call of another service, and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a
+What it cannot do: roll back a call of another service or what the code writes to an elastic or virtual table (Dataverse has no transaction there, and the helper
+refuses to make the change of a step in one), and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a
 variable without a value yet can show as 0 or null, like in the debugger of Visual Studio.
 
 ## For AI agents

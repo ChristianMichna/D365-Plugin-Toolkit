@@ -9,7 +9,7 @@ import { checkNames } from "../../src/core/names";
 import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
 import { readSources, runTarget } from "../../src/core/run";
-import { loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
+import { loadMessage, loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
 
 export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files"> {
     /** Of the sample builds. */
@@ -34,7 +34,6 @@ export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage
         className: "Contoso.Sales.WatchAccount",
         message: "Update",
         table: "account",
-        key: "accountid",
         stage,
         isAsync: false,
         filter: [],
@@ -79,13 +78,16 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         const step = steps.find(({ images }) => images.length)!;
         expect(step.className).toContain(".");
         expect(step.message).toMatch(/^[A-Z]/);
-        expect(step.key).toBe(`${step.table}id`);
         expect(step.images[0]).toMatchObject({ alias: expect.stringMatching(/\w/) as string, type: expect.any(Number) as number });
         expect(await loadSteps(host.client, "Nobody's.Assembly")).toEqual([]);
+        expect(await Promise.all(["update", "Updaet"].map((name) => loadMessage(host.client, name)))).toEqual(["Update", null]);
     });
 
     test("the columns of a table have a type, and a lookup its table", async () => {
-        const columns = new Map((await loadColumns(host.client, "account")).map(({ name, type, table }) => [name, [type, table]]));
+        const [first, later] = await Promise.all([true, false].map((isNew) => loadColumns(host.client, "account", isNew)));
+        expect(first!.map(({ name }) => name)).toContain("accountid");
+        expect(later!.map(({ name }) => name)).not.toContain("accountid");
+        const columns = new Map(later!.map(({ name, type, table }) => [name, [type, table]]));
         expect(["name", "revenue", "primarycontactid", "ownerid", "statuscode"].map((name) => columns.get(name))).toEqual([
             ["String", null],
             ["Money", null],

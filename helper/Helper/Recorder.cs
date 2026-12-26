@@ -68,20 +68,18 @@ namespace PluginToolkit
         /// <param name="secret">Stands in no recording, because an AI may read it.</param>
         internal Recording Finish(ParameterCollection outputs, Exception error, List<Output> target = null, string secret = null)
         {
-            string Hide(string text) => string.IsNullOrEmpty(secret) ? text : text?.Replace(secret, "(secure configuration)");
+            var hidden = new SecretText(secret);
             lock (log)
             {
                 error = stopped ?? error;
                 var events = log.Take();
-                foreach (var entry in events)
-                    for (var i = 1; i < entry.Length; i++)
-                        if (entry[i] is string text) entry[i] = Hide(text);
+                foreach (var entry in events) hidden.Hide(entry);
                 return new Recording
                 {
                     DurationMs = clock.ElapsedMilliseconds,
-                    Outputs = outputs.Select(output => new Output { Name = output.Key, Type = TypeName.Of(output.Value?.GetType()), Text = Hide(Quietly(() => ValueText.Of(output.Value, ValueText.Long))) }).ToList(),
-                    Target = target?.Select(column => new Output { Name = column.Name, Type = column.Type, Text = Hide(column.Text) }).ToList() ?? new List<Output>(),
-                    Error = error == null ? null : new Failure { Type = error.GetType().FullName, Message = Hide(Quietly(() => ValueText.Cut(error.Message, ValueText.Long))), At = PlaceOf(error, events) },
+                    Outputs = outputs.Select(output => new Output { Name = output.Key, Type = TypeName.Of(output.Value?.GetType()), Text = hidden.Hide(Quietly(() => ValueText.Of(output.Value, ValueText.Long))) }).ToList(),
+                    Target = target?.Select(column => new Output { Name = column.Name, Type = column.Type, Text = hidden.Hide(column.Text) }).ToList() ?? new List<Output>(),
+                    Error = error == null ? null : new Failure { Type = error.GetType().FullName, Message = hidden.Hide(Quietly(() => ValueText.Cut(error.Message, ValueText.Long))), At = PlaceOf(error, events) },
                     Methods = methods,
                     Events = events,
                 };
@@ -226,7 +224,7 @@ namespace PluginToolkit
             return -1;
         }
 
-        static string Quietly(Func<string> work)
+        internal static string Quietly(Func<string> work)
         {
             var before = busy;
             busy = true;

@@ -7,6 +7,7 @@ namespace PluginToolkit
     sealed class RunContext : IPluginExecutionContext7
     {
         readonly IPluginExecutionContext real;
+        readonly Guid primaryEntityId;
 
         /// <summary>Null for a Custom API.</summary>
         public StepRun Step { get; }
@@ -17,16 +18,15 @@ namespace PluginToolkit
             var inputs = InputParameters = Inputs.Read(request.Inputs);
             if (request.Step != null)
             {
-                Step = new StepRun(request.Step, inputs, OutputParameters, real, factory);
+                Step = new StepRun(request.Step, inputs, real.UserId, factory);
                 MessageName = request.Step.Message;
-                PrimaryEntityName = request.Step.Table;
-                PrimaryEntityId = Step.Record;
+                PrimaryEntityName = request.Step.Table ?? "none";
                 return;
             }
             MessageName = request.Message;
             var target = inputs.TryGetValue("Target", out var value) ? value as EntityReference ?? (value as Entity)?.ToEntityReference() : null;
             PrimaryEntityName = target?.LogicalName ?? real.PrimaryEntityName;
-            PrimaryEntityId = target?.Id ?? real.PrimaryEntityId;
+            primaryEntityId = target?.Id ?? real.PrimaryEntityId;
         }
 
         public string MessageName { get; }
@@ -34,7 +34,7 @@ namespace PluginToolkit
         public ParameterCollection OutputParameters { get; } = new ParameterCollection();
         public ParameterCollection SharedVariables { get; } = new ParameterCollection();
         public string PrimaryEntityName { get; }
-        public Guid PrimaryEntityId { get; }
+        public Guid PrimaryEntityId => Step?.Record ?? primaryEntityId;
 
         public int Stage => Step?.Step.Stage ?? real.Stage;
         public IPluginExecutionContext ParentContext => real.ParentContext;

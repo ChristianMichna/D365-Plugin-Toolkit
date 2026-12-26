@@ -1,8 +1,7 @@
 /** The steps of the environment that call the classes of a build. */
 import type { Input } from "./helper";
 import type { DataverseClient } from "./ports";
-import { loadTable } from "./records";
-import { atOnce, collectionUrl, getRows, textLiteral } from "./webApi";
+import { collectionUrl, getRows, textLiteral } from "./webApi";
 
 export const STAGES = { PreValidation: 10, PreOperation: 20, PostOperation: 40 } as const;
 export type Stage = keyof typeof STAGES;
@@ -23,8 +22,6 @@ export interface PluginStep {
     message: string;
     /** Null where the message has none. */
     table: string | null;
-    /** The column with the id of the table. */
-    key: string | null;
     stage: Stage;
     isAsync: boolean;
     /** Dataverse calls it only when one of these columns is among the changed ones. Empty for every change. */
@@ -55,8 +52,6 @@ const namesIn = (list: string | null): string[] => list?.split(",").filter(Boole
 
 const stageOf = (number: number) => (Object.keys(STAGES) as Stage[]).find((name) => STAGES[name] === number);
 
-const TABLES_AT_ONCE = 8;
-
 export async function loadSteps(client: DataverseClient, assembly: string): Promise<PluginStep[]> {
     const rows = await getRows<StepRow>(
         client,
@@ -75,8 +70,6 @@ export async function loadSteps(client: DataverseClient, assembly: string): Prom
         const table = sdkmessagefilterid?.primaryobjecttypecode;
         return table && table !== "none" ? table : null;
     };
-    const tables = [...new Set(rows.flatMap((row) => tableOf(row) ?? []))];
-    const keys = new Map(await atOnce(TABLES_AT_ONCE, tables, async (table) => [table, (await loadTable(client, table)).PrimaryIdAttribute] as const));
     return rows
         .flatMap((row): PluginStep[] => {
             // The one step Dataverse makes itself for a Custom API is in no stage of these.
@@ -90,7 +83,6 @@ export async function loadSteps(client: DataverseClient, assembly: string): Prom
                 className,
                 message,
                 table,
-                key: (table && keys.get(table)) ?? null,
                 isAsync: row.mode === 1,
                 filter: namesIn(row.filteringattributes),
                 configuration: row.configuration,
@@ -107,8 +99,14 @@ export async function loadSteps(client: DataverseClient, assembly: string): Prom
         .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The messages whose change the helper can make itself. */
-export const isChange = ({ message, table }: PluginStep): boolean => table !== null && ["Create", "Update", "Delete"].includes(message);
+/** The message the way the environment spells it. */
+export async function loadMessage(client: DataverseClient, name: string): Promise<string | null> {
+    const url = collectionUrl("sdkmessages", { select: ["name"], filter: `name eq ${textLiteral(name)}` });
+    return (await getRows<{ name: string }>(client, url))[0]?.name ?? null;
+}
+
+/** The messages whose change the helper can make itself. They are always about one table. */
+export const changesRecord = (message: string): boolean => ["Create", "Update", "Delete"].includes(message);
 
 /**
  * What Dataverse hands over for a change.

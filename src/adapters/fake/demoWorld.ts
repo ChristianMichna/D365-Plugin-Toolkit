@@ -124,7 +124,7 @@ export function demoWorld() {
             record: SERVICE,
             recording: forOther(approveRecording, [FRAMEWORK, "Framework 2027"], [SERVICE, "Service contract"]),
         },
-        { className: "Contoso.Sales.WatchAccount", record: CONTOSO, recording: watchAccountRecording },
+        { className: "Contoso.Sales.WatchAccount", record: null, recording: watchAccountRecording },
         { className: "Contoso.Sales.PlanVisit", record: CONTOSO, recording: planVisitRecording },
         { className: "Contoso.Sales.PlanVisit", record: FABRIKAM, recording: forOther(planVisitRecording, [CONTOSO, "Contoso"], [FABRIKAM, "Fabrikam"]) },
     ];
@@ -150,6 +150,9 @@ export function demoWorld() {
                 sdkmessageprocessingstepid_sdkmessageprocessingstepimage: [{ entityalias: "before", imagetype: 0, attributes: null }],
             }),
         ],
+        messages: ["Assign", "Create", "Delete", "SetState", "Update"].map((name) => ({ name })),
+        /** Columns no later change can set. */
+        onlyForNew: ["accountid", "createdon"],
         /** By the name of the column. Every other one is a text. */
         types: {
             accountid: "Uniqueidentifier",

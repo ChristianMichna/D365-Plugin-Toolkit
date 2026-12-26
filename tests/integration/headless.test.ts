@@ -118,7 +118,7 @@ describe("steps", () => {
                 inputs: [
                     { name: "Target", type: "Entity", table: "account", value: CONTOSO, items: [{ name: "telephone1", type: "String", value: "030 12 34" }] },
                 ],
-                step: { stage: 20, mode: 0, table: "account", key: "accountid", images: [{ alias: "before", type: 0, columns: ["name", "telephone1"] }] },
+                step: { stage: 20, mode: 0, table: "account", images: [{ alias: "before", type: 0, columns: ["name", "telephone1"] }] },
             },
         ]);
     });
@@ -159,8 +159,32 @@ describe("steps", () => {
         const trigger = { message: "Update", table: "account", stage: "PostOperation", async: true, images, configuration: "Ring" };
         await resultOf({ ...update, target: "WatchAccount", trigger });
         expect(world.asked).toMatchObject([
-            { step: { id: null, stage: 40, mode: 1, key: "accountid", configuration: "Ring", images: [{ alias: "after", type: 1, columns: ["name"] }] } },
+            { step: { id: null, stage: 40, mode: 1, configuration: "Ring", images: [{ alias: "after", type: 1, columns: ["name"] }] } },
         ]);
+    });
+
+    test("say which images they cannot have", async () => {
+        const { world } = connect(withSteps);
+        const images = [
+            { alias: "before", type: "PreImage" },
+            { alias: "after", type: "PostImage" },
+        ];
+        const warningsFor = async (trigger: object, others: object) => {
+            const { warnings } = (await resultOf({ action: "run", target: "WatchAccount", trigger: { images, ...trigger }, ...others })) as {
+                warnings: string[];
+            };
+            return warnings.join();
+        };
+        const changes = [{ name: "name", value: "Fabrikam" }];
+        const inputs = [{ name: "EntityMoniker", type: "EntityReference", table: "account", value: CONTOSO }];
+        expect(await warningsFor({ message: "create", table: "account", stage: "PostOperation" }, { record: null, changes })).toMatch(/none: before\./);
+        expect(await warningsFor({ message: "Update", table: "account", stage: "PreOperation" }, { record: CONTOSO, changes })).toMatch(/none: after\./);
+        expect(await warningsFor({ message: "Delete", table: "account", stage: "PostOperation" }, { record: CONTOSO })).toMatch(/none: after\./);
+        expect(await warningsFor({ message: "SetState", table: "account", stage: "PostOperation" }, { inputs })).toMatch(
+            /none: after\..*does not carry out|does not carry out SetState/s,
+        );
+        expect(await warningsFor({ message: "SetState", table: "account", stage: "PreOperation" }, {})).toMatch(/none: before, after\./);
+        expect(world.asked.map((each) => (each as { message: string }).message)).toEqual(["Create", "Update", "Delete", "SetState", "SetState"]);
     });
 
     test("with the same name are told apart by their ids", async () => {
@@ -186,6 +210,9 @@ describe("steps", () => {
         [{ trigger: { message: "Update", table: "account" }, target: "WatchAccount" }, /stage must be one of PreValidation, PreOperation, PostOperation/],
         [{ trigger: { message: "Update", table: "accountx", stage: "PreOperation" }, target: "WatchAccount" }, /no table "accountx"/],
         [{ trigger: { message: "Create", table: "account", stage: "PreOperation" }, target: "WatchAccount" }, /has no id yet/],
+        [{ trigger: { message: "Update", stage: "PreOperation" }, target: "WatchAccount" }, /trigger needs table for Update/],
+        [{ trigger: { message: "Updaet", stage: "PreOperation" }, target: "WatchAccount" }, /no message "Updaet"/],
+        [{ changes: [{ name: "createdon", value: "2026-01-31T10:00:00Z" }] }, /"createdon" that can be set here/],
         [{ trigger: { message: "Update", table: "account", stage: "PreOperation", async: true }, target: "WatchAccount" }, /only a step in PostOperation/],
         [{ trigger: { message: "Assign", table: "account", stage: "PreOperation" }, target: "WatchAccount" }, /parameters of Assign in inputs/],
     ])("say what is wrong with %j", async (part, message) => {
