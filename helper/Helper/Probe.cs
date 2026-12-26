@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Text.RegularExpressions;
+
+namespace PluginToolkit
+{
+    /// <summary>The calls the weaver puts into the build. They do nothing outside a run.</summary>
+    public static class Probe
+    {
+        static readonly ConcurrentDictionary<Type, List<Field>> Known = new ConcurrentDictionary<Type, List<Field>>();
+
+        public static int Enter(int method) => Recorder.Current?.Enter(method) ?? 0;
+
+        public static void Line(int frame, int line) => Recorder.Current?.Line(frame, line);
+
+        public static void Value(int frame, string name, object value, RuntimeTypeHandle type) => Recorder.Current?.Value(frame, name, value, Type.GetTypeFromHandle(type));
+
+        /// <summary>
+        /// Variables a lambda, an iterator or an async method uses live in an object the compiler has made. For the user they
+        /// are still plain variables.
+        /// </summary>
+        public static void Hoisted(int frame, object holder)
+        {
+            if (holder == null || Recorder.Current == null) return;
+            foreach (var field in Known.GetOrAdd(holder.GetType(), FieldsOf))
+            {
+                var value = field.Info.GetValue(holder);
+                if (field.Name == null) Hoisted(frame, value);
+                else Recorder.Current?.Value(frame, field.Name, value, field.Info.FieldType);
+            }
+        }
+
+        internal static bool IsHolder(string typeName) => typeName.StartsWith("<>c__DisplayClass", StringComparison.Ordinal);
+
+        static List<Field> FieldsOf(Type type)
+        {
+            var fields = new List<Field>();
+            foreach (var info in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                var local = Regex.Match(info.Name, @"^<([^<>]+)>5__\d+$");
+                if (IsHolder(info.FieldType.Name)) fields.Add(new Field(info, null));
+                else if (local.Success) fields.Add(new Field(info, local.Groups[1].Value));
+                else if (info.Name == "<>4__this") fields.Add(new Field(info, "this"));
+                else if (info.Name[0] != '<') fields.Add(new Field(info, info.Name));
+            }
+            return fields;
+        }
+
+        sealed class Field
+        {
+            public readonly FieldInfo Info;
+            /// <summary>Null for another holder inside this one.</summary>
+            public readonly string Name;
+            public Field(FieldInfo info, string name) { Info = info; Name = name; }
+        }
+    }
+}
