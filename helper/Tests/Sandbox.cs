@@ -1,0 +1,169 @@
+#nullable enable
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
+using Microsoft.Xrm.Sdk.Query;
+
+namespace PluginToolkit.Tests;
+
+/// <summary>Calls the helper the way Dataverse does, with a few rows in memory instead of an environment.</summary>
+sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyTypesAssemblyProvider, IOrganizationService
+{
+    /// <summary>Where Dataverse looks for early-bound classes.</summary>
+    public Assembly? ProxyTypesAssembly { get; set; }
+
+    static readonly string Build = Path.Combine(Here(), "../Samples/Sales/bin/{0}/net462/");
+    public static readonly Guid Opportunity = new("6f1c2a40-0000-4000-8000-000000009be2");
+
+    public static readonly Guid Account = new("6f1c2a40-0000-4000-8000-00000000acc0");
+
+    readonly List<Entity> rows =
+    [
+        new("opportunity", Opportunity) { ["name"] = "Framework 2027", ["ownerid"] = new EntityReference("systemuser", Guid.Parse("11111111-0000-4000-8000-000000000001")) { Name = "Anna Berger" } },
+        new("account", Account) { ["name"] = "Contoso" },
+        new("con_setting", Guid.NewGuid()) { ["con_name"] = "ApprovalLimit", ["con_value"] = "50000" },
+    ];
+    public static readonly string Version = typeof(RunApi).Assembly.GetName().Version!.ToString();
+    readonly FakeContext context = new();
+
+    public List<Entity> Created { get; } = [];
+
+    public Sandbox WithValue(decimal value)
+    {
+        rows[0]["estimatedvalue"] = new Money(value);
+        return this;
+    }
+
+    public static string File(string name, string configuration = "Debug") => Convert.ToBase64String(System.IO.File.ReadAllBytes(Path.Combine(string.Format(Build, configuration), name)));
+
+    public static Request Run(string className, params Input[] inputs) => new()
+    {
+        Do = "run",
+        Assembly = File("Contoso.Sales.dll"),
+        Symbols = File("Contoso.Sales.pdb"),
+        Dependencies = [File("Contoso.Pricing.dll"), File("Newtonsoft.Json.dll")],
+        ClassName = "Contoso.Sales." + className,
+        Message = "con_" + className,
+        Inputs = [.. inputs],
+    };
+
+    public static Input Target => new() { Name = "Target", Type = "EntityReference", Table = "opportunity", Value = Opportunity.ToString() };
+
+    /// <summary>The raw answer: the text of the error, or of the output parameter when nothing is rolled back.</summary>
+    public (bool RolledBack, string Text) Send(Request request)
+    {
+        request.Helper ??= Version;
+        context.InputParameters["Request"] = Pack(request);
+        try { new RunApi().Execute(this); }
+        catch (InvalidPluginExecutionException refused) { return (true, refused.Message); }
+        return (false, (string)context.OutputParameters["Answer"]);
+    }
+
+    public Recorded Record(Request request)
+    {
+        var (_, text) = Send(request);
+        return new Recorded(Read<Recording>(text));
+    }
+
+    public static T Read<T>(string text)
+    {
+        var plain = text.Replace(Wire.Mark, "").Replace('-', '+').Replace('_', '/');
+        using var unzipped = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(plain.PadRight((plain.Length + 3) / 4 * 4, '='))), System.IO.Compression.CompressionMode.Decompress);
+        return (T)new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(T)).ReadObject(unzipped)!;
+    }
+
+    static string Pack(Request request)
+    {
+        var bytes = new MemoryStream();
+        using (var zip = new System.IO.Compression.GZipStream(bytes, System.IO.Compression.CompressionLevel.Fastest))
+            new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(Request)).WriteObject(zip, request);
+        return Convert.ToBase64String(bytes.ToArray());
+    }
+
+    static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+
+    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : null;
+    IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId) => this;
+
+    Guid IOrganizationService.Create(Entity entity)
+    {
+        Created.Add(entity);
+        return Guid.NewGuid();
+    }
+    Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet) =>
+        Typed(rows.FirstOrDefault(row => row.LogicalName == entityName && row.Id == id) ?? throw new InvalidOperationException($"{entityName} With Id = {id} Does Not Exist"));
+
+    Entity Typed(Entity row)
+    {
+        var own = ProxyTypesAssembly?.GetTypes().SingleOrDefault(type => type.GetCustomAttribute<EntityLogicalNameAttribute>()?.LogicalName == row.LogicalName);
+        return own == null ? row : (Entity)typeof(Entity).GetMethod("ToEntity")!.MakeGenericMethod(own).Invoke(row, null)!;
+    }
+
+    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName))]);
+    void IOrganizationService.Update(Entity entity) => throw new NotSupportedException();
+    void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
+    OrganizationResponse IOrganizationService.Execute(OrganizationRequest request) => throw new NotSupportedException();
+    void IOrganizationService.Associate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
+    void IOrganizationService.Disassociate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
+
+    sealed class FakeContext : IPluginExecutionContext
+    {
+        public int Stage => 30;
+        public IPluginExecutionContext ParentContext => null!;
+        public int Mode => 0;
+        public int IsolationMode => 2;
+        public int Depth => 1;
+        public string MessageName => "plugkit_Run";
+        public string PrimaryEntityName => "none";
+        public Guid? RequestId => null;
+        public string SecondaryEntityName => "none";
+        public ParameterCollection InputParameters { get; } = [];
+        public ParameterCollection OutputParameters { get; } = [];
+        public ParameterCollection SharedVariables { get; } = [];
+        public Guid UserId => Guid.Empty;
+        public Guid InitiatingUserId => Guid.Empty;
+        public Guid BusinessUnitId => Guid.Empty;
+        public Guid OrganizationId => Guid.Empty;
+        public string OrganizationName => "contoso";
+        public Guid PrimaryEntityId => Guid.Empty;
+        public EntityImageCollection PreEntityImages { get; } = [];
+        public EntityImageCollection PostEntityImages { get; } = [];
+        public EntityReference OwningExtension => null!;
+        public Guid CorrelationId => Guid.Empty;
+        public bool IsExecutingOffline => false;
+        public bool IsOfflinePlayback => false;
+        public bool IsInTransaction => true;
+        public Guid OperationId => Guid.Empty;
+        public DateTime OperationCreatedOn => DateTime.UnixEpoch;
+    }
+}
+
+/// <summary>A recording with the questions a test asks.</summary>
+sealed class Recorded(Recording recording)
+{
+    public Recording Raw => recording;
+    public string? Error => recording.Error?.Message;
+    public string? Output(string name) => recording.Outputs.SingleOrDefault(output => output.Name == name)?.Text;
+    public IEnumerable<object[]> Events(string kind) => recording.Events.Where(entry => (string)entry[0] == kind);
+
+    /// <summary>The lines of a method in the order they ran.</summary>
+    public List<int> Lines(string method)
+    {
+        var frames = Frames(method);
+        return Events("l").Where(entry => frames.Contains(Number(entry[1]))).Select(entry => Number(entry[2])).ToList();
+    }
+
+    /// <summary>Every value a variable had, one after the other.</summary>
+    public List<string> Values(string method, string variable)
+    {
+        var frames = Frames(method);
+        return Events("v").Where(entry => frames.Contains(Number(entry[1])) && (string)entry[2] == variable).Select(entry => (string)entry[4]).ToList();
+    }
+
+    /// <summary>The line that was running when the exception behind the error was thrown.</summary>
+    public int CrashLine => Number(recording.Events.Take(recording.Error.At).Last(entry => (string)entry[0] == "l" && Equals(entry[1], recording.Events[recording.Error.At][1]))[2]);
+
+    HashSet<int> Frames(string method) => Events("e").Where(entry => recording.Methods[Number(entry[2])].Name == method).Select(entry => Number(entry[1])).ToHashSet();
+    static int Number(object value) => Convert.ToInt32(value);
+}

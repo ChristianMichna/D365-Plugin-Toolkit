@@ -1,0 +1,114 @@
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Text;
+
+namespace PluginToolkit
+{
+    /// <summary>What the tool sends. Everything travels in one text, so the Custom API stays the same when the helper learns something new.</summary>
+    [DataContract]
+    public sealed class Request
+    {
+        /// <summary>
+        /// The version of the helper the tool counts on. After an update, some servers of Dataverse still answer with the version
+        /// before for a while. That one refuses, so that the tool can ask again.
+        /// </summary>
+        [DataMember(Name = "helper")] public string Helper { get; set; }
+        /// <summary>"describe" lists the plug-in classes of the build, "run" runs one of them.</summary>
+        [DataMember(Name = "do")] public string Do { get; set; }
+        [DataMember(Name = "assembly")] public string Assembly { get; set; }
+        [DataMember(Name = "symbols")] public string Symbols { get; set; }
+        /// <summary>Other files of the build that the plug-in needs.</summary>
+        [DataMember(Name = "dependencies")] public List<string> Dependencies { get; set; }
+        [DataMember(Name = "className")] public string ClassName { get; set; }
+        [DataMember(Name = "message")] public string Message { get; set; }
+        [DataMember(Name = "inputs")] public List<Input> Inputs { get; set; }
+        /// <summary>True keeps the data of the run. Otherwise everything is rolled back.</summary>
+        [DataMember(Name = "keep")] public bool Keep { get; set; }
+    }
+
+    /// <summary>One value for the plug-in. Type is a name of the parameter types of Custom APIs.</summary>
+    [DataContract]
+    public sealed class Input
+    {
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "type")] public string Type { get; set; }
+        /// <summary>Written the same in every language: 1.5, true, 2026-12-31T10:00:00Z. For a record its id.</summary>
+        [DataMember(Name = "value")] public string Value { get; set; }
+        [DataMember(Name = "table")] public string Table { get; set; }
+        /// <summary>The columns of a record, the records of a collection or the texts of a list.</summary>
+        [DataMember(Name = "items")] public List<Input> Items { get; set; }
+    }
+
+    [DataContract]
+    public sealed class Description
+    {
+        [DataMember(Name = "assembly")] public string Assembly { get; set; }
+        [DataMember(Name = "version")] public string Version { get; set; }
+        [DataMember(Name = "classes")] public List<string> Classes { get; set; }
+        /// <summary>Names of assemblies the build needs and the sandbox does not have.</summary>
+        [DataMember(Name = "missing")] public List<string> Missing { get; set; }
+    }
+
+    [DataContract]
+    public sealed class Recording
+    {
+        [DataMember(Name = "durationMs")] public long DurationMs { get; set; }
+        [DataMember(Name = "outputs")] public List<Output> Outputs { get; set; }
+        [DataMember(Name = "error")] public Failure Error { get; set; }
+        [DataMember(Name = "methods")] public List<Method> Methods { get; set; }
+        /// <summary>Each starts with its kind, see <see cref="Recorder"/>.</summary>
+        [DataMember(Name = "events")] public List<object[]> Events { get; set; }
+    }
+
+    [DataContract]
+    public sealed class Output
+    {
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "type")] public string Type { get; set; }
+        [DataMember(Name = "text")] public string Text { get; set; }
+    }
+
+    [DataContract]
+    public sealed class Failure
+    {
+        [DataMember(Name = "type")] public string Type { get; set; }
+        [DataMember(Name = "message")] public string Message { get; set; }
+        /// <summary>Place of the exception in the events that started it, or -1.</summary>
+        [DataMember(Name = "at")] public int At { get; set; }
+    }
+
+    [DataContract]
+    public sealed class Method
+    {
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "file")] public string File { get; set; }
+    }
+
+    static class Wire
+    {
+        /// <summary>
+        /// Stands before an answer that travels as an error text. The rest has only letters, digits, - and _, so logs and
+        /// telemetry on the way take it for one long token and never show data of the environment.
+        /// </summary>
+        public const string Mark = "PTK1:";
+        /// <summary>Before the version of a helper the tool did not ask for.</summary>
+        public const string OtherVersion = "PTK1-VERSION:";
+
+        public static Request Read(string packed)
+        {
+            using (var zipped = new GZipStream(new MemoryStream(System.Convert.FromBase64String(packed)), CompressionMode.Decompress))
+                return (Request)new DataContractJsonSerializer(typeof(Request)).ReadObject(zipped);
+        }
+
+        public static string Write<T>(T answer)
+        {
+            var bytes = new MemoryStream();
+            using (var zip = new GZipStream(bytes, CompressionLevel.Optimal, true))
+                new DataContractJsonSerializer(typeof(T)).WriteObject(zip, answer);
+            return System.Convert.ToBase64String(bytes.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
+    }
+}

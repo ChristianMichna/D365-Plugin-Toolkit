@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <!-- The sources of the helper run here under modern .NET, so the tests need no Windows. -->
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <RootNamespace>PluginToolkit.Tests</RootNamespace>
+        <NoWarn>CS8002</NoWarn>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../Helper/*.cs" LinkBase="Helper" />
+        <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+        <PackageReference Include="Microsoft.PowerPlatform.Dataverse.Client" Version="1.2.3" />
+        <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+        <PackageReference Include="xunit" Version="2.9.3" />
+        <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+        <!-- Built on Windows with a PDB in its old format, which nothing on Linux can write. -->
+        <PackageDownload Include="Polly" Version="[4.3.0]" />
+        <AssemblyMetadata Include="Polly" Value="$(NuGetPackageRoot)polly/4.3.0/lib/net45/Polly" />
+        <ProjectReference Include="../Samples/Sales/Contoso.Sales.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
+    </ItemGroup>
+</Project>

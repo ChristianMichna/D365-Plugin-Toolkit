@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net462</TargetFramework>
+        <AssemblyName>PluginToolkit.Helper</AssemblyName>
+        <RootNamespace>PluginToolkit</RootNamespace>
+        <!-- Raise it with every change of the helper: the tool offers the update by this number. -->
+        <Version>1.0.0.0</Version>
+        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+        <DebugType>none</DebugType>
+        <!-- Dataverse takes only signed assemblies. The key is no secret, it only gives the assembly its name. -->
+        <SignAssembly>true</SignAssembly>
+        <AssemblyOriginatorKeyFile>PluginToolkit.snk</AssemblyOriginatorKeyFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.56" ExcludeAssets="runtime" />
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+        <PackageReference Include="Mono.Cecil" Version="0.11.6" GeneratePathProperty="true" ExcludeAssets="runtime" />
+        <Reference Include="System.Runtime.Serialization" />
+    </ItemGroup>
+    <!-- Dataverse stores one file, so Mono.Cecil (MIT) travels inside. -->
+    <Target Name="PackCecil" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolvePackageAssets">
+        <ItemGroup>
+            <EmbeddedResource Include="$(PkgMono_Cecil)/lib/net40/Mono.Cecil.dll" LogicalName="Mono.Cecil" />
+            <EmbeddedResource Include="$(PkgMono_Cecil)/lib/net40/Mono.Cecil.Pdb.dll" LogicalName="Mono.Cecil.Pdb" />
+            <EmbeddedResource Include="$(PkgMono_Cecil)/lib/net40/Mono.Cecil.Rocks.dll" LogicalName="Mono.Cecil.Rocks" />
+        </ItemGroup>
+    </Target>
+</Project>

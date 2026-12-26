@@ -1,0 +1,81 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
+
+namespace PluginToolkit
+{
+    static class Runner
+    {
+        public static Description Describe(Request request)
+        {
+            var assembly = Load(request, null);
+            var missing = Assemblies.Missing(assembly);
+            Type[] types;
+            // A type whose base class is missing cannot be loaded, but the others can.
+            try { types = assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException some) { types = some.Types; }
+            return new Description
+            {
+                Assembly = assembly.GetName().Name,
+                Version = assembly.GetName().Version.ToString(),
+                Classes = types.Where(type => type != null && !type.IsAbstract && !type.ContainsGenericParameters && typeof(IPlugin).IsAssignableFrom(type))
+                    .Select(type => type.FullName).OrderBy(name => name, StringComparer.Ordinal).ToList(),
+                Missing = missing,
+            };
+        }
+
+        public static Recording Run(Request request, IServiceProvider services)
+        {
+            var clock = Stopwatch.StartNew();
+            var methods = new List<Method>();
+            var assembly = Load(request, methods);
+            var type = assembly.GetType(request.ClassName)
+                ?? throw new InvalidPluginExecutionException("The build has no class " + request.ClassName + ".");
+            var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request.Message, Inputs.Read(request.Inputs));
+            var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
+            var own = new RunServices(services, context, recorder);
+            // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
+            if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
+            Exception error = null;
+            using (recorder.Start())
+            {
+                try { Create(type).Execute(own); }
+                catch (Exception thrown) { error = thrown; }
+            }
+            return recorder.Finish(context.OutputParameters, error);
+        }
+
+        static Assembly Load(Request request, List<Method> methods)
+        {
+            // Without its PDB a build still runs, only its lines stay unknown.
+            var symbols = methods == null || string.IsNullOrEmpty(request.Symbols) ? null : Convert.FromBase64String(request.Symbols);
+            return Assemblies.Load(Convert.FromBase64String(request.Assembly), symbols, (request.Dependencies ?? new List<string>()).Select(Convert.FromBase64String), methods);
+        }
+
+        static object Construct(ConstructorInfo constructor, object[] configurations)
+        {
+            try { return constructor.Invoke(configurations); }
+            catch (TargetInvocationException wrapped)
+            {
+                ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
+                throw;
+            }
+        }
+
+        /// <summary>The way Dataverse makes a plug-in: with its two configurations when it asks for them. A Custom API has none.</summary>
+        static IPlugin Create(Type type)
+        {
+            foreach (var count in new[] { 2, 1 })
+            {
+                var constructor = type.GetConstructor(Enumerable.Repeat(typeof(string), count).ToArray());
+                if (constructor != null) return (IPlugin)Construct(constructor, new object[count]);
+            }
+            return (IPlugin)Construct(type.GetConstructor(Type.EmptyTypes) ?? throw new InvalidPluginExecutionException(type.Name + " has no public constructor Dataverse could call."), new object[0]);
+        }
+    }
+}
