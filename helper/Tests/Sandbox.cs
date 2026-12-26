@@ -112,7 +112,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         public int Mode => 0;
         public int IsolationMode => 2;
         public int Depth => 1;
-        public string MessageName => "ptk_Run";
+        public string MessageName => "plugkit_Run";
         public string PrimaryEntityName => "none";
         public Guid? RequestId => null;
         public string SecondaryEntityName => "none";

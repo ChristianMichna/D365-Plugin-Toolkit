@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
 
@@ -29,12 +31,13 @@ namespace PluginToolkit
 
         public static Recording Run(Request request, IServiceProvider services)
         {
+            var clock = Stopwatch.StartNew();
             var methods = new List<Method>();
             var assembly = Load(request, methods);
             var type = assembly.GetType(request.ClassName)
                 ?? throw new InvalidPluginExecutionException("The build has no class " + request.ClassName + ".");
             var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request.Message, Inputs.Read(request.Inputs));
-            var recorder = new Recorder(methods);
+            var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
             var own = new RunServices(services, context, recorder);
             // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
             if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
@@ -42,7 +45,6 @@ namespace PluginToolkit
             using (recorder.Start())
             {
                 try { Create(type).Execute(own); }
-                catch (TargetInvocationException wrapped) when (wrapped.InnerException != null) { error = wrapped.InnerException; }
                 catch (Exception thrown) { error = thrown; }
             }
             return recorder.Finish(context.OutputParameters, error);
@@ -56,15 +58,25 @@ namespace PluginToolkit
             return Assemblies.Load(main, (request.Dependencies ?? new List<string>()).Select(Convert.FromBase64String));
         }
 
+        static object Construct(ConstructorInfo constructor, object[] configurations)
+        {
+            try { return constructor.Invoke(configurations); }
+            catch (TargetInvocationException wrapped)
+            {
+                ExceptionDispatchInfo.Capture(wrapped.InnerException).Throw();
+                throw;
+            }
+        }
+
         /// <summary>The way Dataverse makes a plug-in: with its two configurations when it asks for them. A Custom API has none.</summary>
         static IPlugin Create(Type type)
         {
             foreach (var count in new[] { 2, 1 })
             {
                 var constructor = type.GetConstructor(Enumerable.Repeat(typeof(string), count).ToArray());
-                if (constructor != null) return (IPlugin)constructor.Invoke(new object[count]);
+                if (constructor != null) return (IPlugin)Construct(constructor, new object[count]);
             }
-            return (IPlugin)Activator.CreateInstance(type);
+            return (IPlugin)Construct(type.GetConstructor(Type.EmptyTypes) ?? throw new InvalidPluginExecutionException(type.Name + " has no public constructor Dataverse could call."), new object[0]);
         }
     }
 }

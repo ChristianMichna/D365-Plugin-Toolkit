@@ -25,8 +25,8 @@ namespace PluginToolkit
         internal static Recorder Current => !busy && Active.Value is Recorder recorder && !recorder.ended ? recorder : null;
 
         /// <summary>Dataverse stops a call after two minutes and would throw the recording away. An endless loop ends here instead.</summary>
-        static readonly TimeSpan Longest = TimeSpan.FromSeconds(100);
-        static readonly TimeSpan LongestReading = TimeSpan.FromSeconds(20);
+        internal static readonly TimeSpan Longest = TimeSpan.FromSeconds(100);
+        internal static readonly TimeSpan LongestReading = TimeSpan.FromSeconds(20);
 
         readonly EventLog log = new EventLog();
         readonly Stopwatch clock = new Stopwatch();
@@ -39,6 +39,8 @@ namespace PluginToolkit
         readonly List<Method> methods;
         readonly TimeSpan longest;
         volatile bool ended;
+        /// <summary>The error of a run that was stopped, even when the code has made nothing of it.</summary>
+        volatile Exception stopped;
         int frames;
 
         internal Recorder(List<Method> methods, TimeSpan? longest = null)
@@ -59,11 +61,12 @@ namespace PluginToolkit
         {
             lock (log)
             {
+                error = stopped ?? error;
                 var events = log.Take();
                 return new Recording
                 {
                     DurationMs = clock.ElapsedMilliseconds,
-                    Outputs = outputs.Select(output => new Output { Name = output.Key, Type = TypeName.Of(output.Value?.GetType()), Text = ValueText.Of(output.Value, ValueText.Long) }).ToList(),
+                    Outputs = outputs.Select(output => new Output { Name = output.Key, Type = TypeName.Of(output.Value?.GetType()), Text = Quietly(() => ValueText.Of(output.Value, ValueText.Long)) }).ToList(),
                     Error = error == null ? null : new Failure { Type = error.GetType().FullName, Message = Quietly(() => error.Message), At = PlaceOf(error, events) },
                     Methods = methods,
                     Events = events,
@@ -99,12 +102,12 @@ namespace PluginToolkit
             }
         }
 
-        internal void Line(int frame, int line)
+        internal void Line(int frame, int line, bool endsCalls = true)
         {
-            if (clock.Elapsed > longest) throw new TimeoutException("The run was stopped after " + longest.TotalSeconds + " seconds.");
+            if (clock.Elapsed > longest) throw stopped = new TimeoutException("The run was stopped because it took too long. Dataverse allows two minutes.");
             lock (log)
             {
-                Close(frame + 1);
+                if (endsCalls) Close(frame + 1);
                 log.Add(new object[] { "l", frame, line, clock.ElapsedMilliseconds });
             }
         }

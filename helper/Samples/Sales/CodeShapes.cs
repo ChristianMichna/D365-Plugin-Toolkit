@@ -36,6 +36,9 @@ namespace Contoso.Sales
                 case "collection": answer = Collection(); break;
                 case "lazy": answer = Lazy(); break;
                 case "friend": answer = Pricing.Friends.Price(100m); break;
+                case "in": answer = ((IPriced)new Priced()).Total(9m); break;
+                case "words": answer = Words().GetAwaiter().GetResult(); break;
+                case "filter": answer = Filtered(); break;
                 case "ref": answer = ByReference(); break;
                 case "inputs": answer = string.Join("|", context.InputParameters.Select(pair => pair.Key + ":" + pair.Value?.GetType().Name)); break;
                 default: throw new InvalidPluginExecutionException("Unknown shape " + shape + ", " + unsecure);
@@ -114,6 +117,46 @@ namespace Contoso.Sales
             return doubled;
         }
 
+        static async Task<int> Words()
+        {
+            var length = 0;
+            foreach (var word in new[] { "a", "bb" })
+            {
+                length += word.Length;
+                await Task.Delay(5).ConfigureAwait(false);
+                length += 1;
+            }
+            return length;
+        }
+
+        /// <summary>The filter runs before the finally block of the method that throws.</summary>
+        static int Filtered()
+        {
+            try
+            {
+                return Cleaned();
+            }
+            catch (Exception problem) when (problem is FormatException)
+            {
+                return problem.Message.Length;
+            }
+        }
+
+        static int Cleaned()
+        {
+            var left = 1;
+            try
+            {
+                left = 2;
+                throw new FormatException("left");
+            }
+            finally
+            {
+                left = 77;
+                left = left + 1;
+            }
+        }
+
         static IEnumerable<int> Squares(int count)
         {
             for (var i = 1; i <= count; i++)
@@ -185,6 +228,9 @@ namespace Contoso.Sales
             }
             return rounds;
         }
+
+        /// <summary>A task swallows the exception that stops the run, and no line of the build notices.</summary>
+        public static void Swallowed() => Task.Run(() => Endless()).ContinueWith(ended => ended.Exception).Wait();
 
         static int Next(int rounds)
         {

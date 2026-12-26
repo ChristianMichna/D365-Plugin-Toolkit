@@ -52,17 +52,17 @@ namespace PluginToolkit
             this.recorder = recorder;
         }
 
-        public Guid Create(Entity entity) => recorder.Call("Create", entity.LogicalName, entity, () => real.Create(entity));
+        public Guid Create(Entity entity) => recorder.Call("Create", entity?.LogicalName, entity, () => real.Create(entity));
 
         public Entity Retrieve(string entityName, Guid id, ColumnSet columnSet) =>
             recorder.Call("Retrieve", entityName, new ParameterCollection { ["id"] = id, ["columns"] = columnSet }, () => real.Retrieve(entityName, id, columnSet));
 
-        public void Update(Entity entity) => Call("Update", entity.LogicalName, entity, () => real.Update(entity));
+        public void Update(Entity entity) => Call("Update", entity?.LogicalName, entity, () => real.Update(entity));
 
         public void Delete(string entityName, Guid id) => Call("Delete", entityName, new ParameterCollection { ["id"] = id }, () => real.Delete(entityName, id));
 
         public OrganizationResponse Execute(OrganizationRequest request) =>
-            recorder.Call(request.RequestName, TableOf(request), request.Parameters, () => real.Execute(request));
+            recorder.Call(request?.RequestName, TableOf(request), request?.Parameters, () => real.Execute(request));
 
         public void Associate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) =>
             Call("Associate", entityName, Link(entityId, relationship, relatedEntities), () => real.Associate(entityName, entityId, relationship, relatedEntities));
@@ -76,16 +76,16 @@ namespace PluginToolkit
         void Call(string message, string table, object request, Action work) => recorder.Call<object>(message, table, request, () => { work(); return null; });
 
         static ParameterCollection Link(Guid id, Relationship relationship, EntityReferenceCollection related) =>
-            new ParameterCollection { ["id"] = id, ["relationship"] = relationship.SchemaName, ["related"] = related };
+            new ParameterCollection { ["id"] = id, ["relationship"] = relationship?.SchemaName, ["related"] = related };
 
         static string TableOf(QueryBase query)
         {
             if (!(query is FetchExpression fetch)) return (query as QueryExpression)?.EntityName ?? (query as QueryByAttribute)?.EntityName;
-            var entity = Regex.Match(fetch.Query, "<entity\\s[^>]*?name\\s*=\\s*[\"']([^\"']+)");
+            var entity = Regex.Match(fetch.Query ?? "", "<entity\\s[^>]*?name\\s*=\\s*[\"']([^\"']+)");
             return entity.Success ? entity.Groups[1].Value : null;
         }
 
         static string TableOf(OrganizationRequest request) =>
-            request.Parameters.TryGetValue("Target", out var target) ? (target as Entity)?.LogicalName ?? (target as EntityReference)?.LogicalName : null;
+            request != null && request.Parameters.TryGetValue("Target", out var target) ? (target as Entity)?.LogicalName ?? (target as EntityReference)?.LogicalName : null;
     }
 }

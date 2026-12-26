@@ -6,6 +6,8 @@ namespace PluginToolkit.Tests;
 
 public class RunTests
 {
+    static RunTests() => Assemblies.Install();
+
     static Recorded Shape(string shape, string configuration = "Debug", bool symbols = true)
     {
         var request = Sandbox.Run("CodeShapes", new Input { Name = "Shape", Type = "String", Value = shape }, new Input { Name = "Target", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() });
@@ -113,6 +115,9 @@ public class RunTests
     [InlineData("dependency", "0.1")]
     [InlineData("friend", "75.00")]
     [InlineData("ref", "3")]
+    [InlineData("in", "18")]
+    [InlineData("words", "5")]
+    [InlineData("filter", "4")]
     [InlineData("earlybound", "Contoso!")]
     [InlineData("ownerror", "11")]
     [InlineData("collection", "4")]
@@ -155,6 +160,17 @@ public class RunTests
     }
 
     [Fact]
+    public void Leaves_out_a_variable_that_an_async_method_has_lost_while_it_waited() =>
+        Assert.Equal(["\"a\"", "\"bb\""], Shape("words", "Release").Values("CodeShapes.Words", "word"));
+
+    [Fact]
+    public void Shows_the_variables_of_a_finally_block_that_runs_after_the_filter_of_a_caller()
+    {
+        var run = Shape("filter");
+        Assert.Equal(["1", "2", "77", "78"], run.Values("CodeShapes.Cleaned", "left"));
+    }
+
+    [Fact]
     public void Follows_an_exception_the_code_has_caught_itself()
     {
         var run = Shape("caught");
@@ -187,13 +203,15 @@ public class RunTests
     [Theory]
     [InlineData("Endless")]
     [InlineData("EndlessCalls")]
+    // The run is over although the code has made nothing of the exception. Its data must not stay.
+    [InlineData("Swallowed")]
     public void Ends_an_endless_loop_and_keeps_the_recording(string method)
     {
         var methods = new List<Method>();
         var main = Weaver.Weave(Convert.FromBase64String(Sandbox.File("Contoso.Sales.dll")), Convert.FromBase64String(Sandbox.File("Contoso.Sales.pdb")), methods);
         var build = Assemblies.Load(main, []);
         var recorder = new Recorder(methods, TimeSpan.FromSeconds(3));
-        var endless = build.GetType("Contoso.Sales.CodeShapes")!.GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!;
+        var endless = build.GetType("Contoso.Sales.CodeShapes")!.GetMethod(method, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
         Exception? error = null;
         using (recorder.Start())
         {
@@ -202,9 +220,9 @@ public class RunTests
         }
         // Dataverse stops a sandbox that takes too much memory, and the recording would be lost.
         Assert.InRange(GC.GetTotalMemory(true), 0, 60_000_000);
-        Assert.IsType<TimeoutException>(error);
         var run = new Recorded(recorder.Finish([], error));
-        Assert.NotEmpty(run.Lines("CodeShapes." + method));
+        Assert.Equal("System.TimeoutException", run.Raw.Error.Type);
+        Assert.NotEmpty(run.Lines("CodeShapes." + (method == "Swallowed" ? "Endless" : method)));
         var begun = run.Events("e").Select(entry => entry[1]).ToHashSet();
         Assert.All(run.Events("l"), line => Assert.Contains(line[1], begun));
     }

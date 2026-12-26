@@ -66,6 +66,20 @@ namespace Contoso.Sales
         }
     }
 
+    public interface IPriced
+    {
+        decimal Total(in decimal amount);
+    }
+
+    public class Priced : IPriced
+    {
+        public virtual decimal Total(in decimal amount)
+        {
+            var total = amount * 2;
+            return total;
+        }
+    }
+
     /// <summary>A list that counts how often somebody asks it.</summary>
     public class Basket : ICollection
     {

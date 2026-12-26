@@ -37,12 +37,31 @@ namespace PluginToolkit
                     methods.Add(new Method { Name = NameOf(method), File = lines[0].Document.Url });
                 }
                 foreach (var reference in module.AssemblyReferences.Where(reference => reference.Name == typeof(Probe).Assembly.GetName().Name)) reference.Name = Assemblies.SelfName;
-                // The code is no longer what was signed. The key stays, because it is part of the name others know the build by.
-                module.Attributes &= ~ModuleAttributes.StrongNameSigned;
-                var woven = new MemoryStream();
-                assembly.Write(woven);
-                return woven.ToArray();
+                return Write(assembly);
             }
+        }
+
+        /// <summary>Changes the names by which files of a build refer to each other.</summary>
+        public static List<byte[]> Relink(List<byte[]> files, string suffix)
+        {
+            var assemblies = files.Select(file => AssemblyDefinition.ReadAssembly(new MemoryStream(file))).ToList();
+            var names = new HashSet<string>(assemblies.Select(assembly => assembly.Name.Name), StringComparer.OrdinalIgnoreCase);
+            return assemblies.Select((assembly, index) =>
+            {
+                var references = assembly.MainModule.AssemblyReferences.Where(reference => names.Contains(reference.Name)).ToList();
+                if (references.Count == 0) return files[index];
+                foreach (var reference in references) reference.Name += suffix;
+                return Write(assembly);
+            }).ToList();
+        }
+
+        /// <summary>The code is no longer what was signed. The key stays, because it is part of the name others know the build by.</summary>
+        static byte[] Write(AssemblyDefinition assembly)
+        {
+            assembly.MainModule.Attributes &= ~ModuleAttributes.StrongNameSigned;
+            var written = new MemoryStream();
+            assembly.Write(written);
+            return written.ToArray();
         }
 
         static AssemblyDefinition Read(byte[] build, ReaderParameters reading)
@@ -59,7 +78,8 @@ namespace PluginToolkit
             var scopes = method.DebugInformation.GetScopes().Where(scope => scope.HasVariables).ToList();
             var first = body.Instructions[0];
             body.SimplifyMacros();
-            var written = FirstWrites(body);
+            var written = Writes(body);
+            var resumes = Resumes(method);
             var fields = FirstFieldWrites(method);
             var stateScopes = method.CustomDebugInformations.OfType<StateMachineScopeDebugInformation>().SelectMany(found => found.Scopes).ToList();
             var il = body.GetILProcessor();
@@ -72,15 +92,16 @@ namespace PluginToolkit
             {
                 if (!starts.TryGetValue(point.Offset, out var at)) continue;
                 var added = new List<Instruction>();
+                var resumed = resumes.Where(offset => offset <= point.Offset).DefaultIfEmpty(-1).Max();
                 var unset = string.Concat(fields.Where(field => field.Value >= point.Offset || !IsInScope(field.Key, point.Offset, stateScopes)).Select(field => field.Key));
                 if (method.HasThis && (IsHolder(method.DeclaringType) || IsStateMachine(method))) added.AddRange(Holder(il, method, frame, unset, probe));
                 foreach (var scope in scopes.Where(scope => scope.Start.Offset < point.Offset && (scope.End.IsEndOfMethod || scope.End.Offset > point.Offset)))
                     // Before it has got a value, a variable only holds nonsense.
-                    foreach (var variable in scope.Variables.Where(variable => written.TryGetValue(variable.Index, out var offset) && offset < point.Offset))
+                    foreach (var variable in scope.Variables.Where(variable => written.Any(write => write.Key == variable.Index && write.Value < point.Offset && write.Value > resumed)))
                         added.AddRange(Read(il, body.Variables[variable.Index], variable, frame, unset, probe));
                 added.Add(il.Create(OpCodes.Ldloc, frame));
                 added.Add(il.Create(OpCodes.Ldc_I4, point.StartLine));
-                added.Add(il.Create(OpCodes.Call, probe.Line));
+                added.Add(il.Create(OpCodes.Call, IsInFilter(body, point.Offset) ? probe.Filter : probe.Line));
                 foreach (var instruction in added) il.InsertBefore(at, instruction);
                 moved[at] = added[0];
             }
@@ -107,13 +128,29 @@ namespace PluginToolkit
             body.OptimizeMacros();
         }
 
-        /// <summary>Where the code first writes each variable, by the number of the variable.</summary>
-        static Dictionary<int, int> FirstWrites(MethodBody body) =>
+        /// <summary>
+        /// Where a state machine goes on after it has waited: there it takes its state back. That is a new call of the method,
+        /// so the variables that are not kept in fields are empty again.
+        /// </summary>
+        static List<int> Resumes(MethodDefinition method) =>
+            !IsStateMachine(method) ? new List<int>() : method.Body.Instructions
+                .Where(instruction => instruction.OpCode == OpCodes.Stfld && ((FieldReference)instruction.Operand).Name == "<>1__state" && IsMinusOne(instruction.Previous))
+                .Select(instruction => instruction.Offset).ToList();
+
+        /// <summary>An async method keeps the state in a variable too.</summary>
+        static bool IsMinusOne(Instruction value)
+        {
+            while (value.OpCode == OpCodes.Stloc || value.OpCode == OpCodes.Dup) value = value.Previous;
+            return value.OpCode == OpCodes.Ldc_I4 && (int)value.Operand == -1;
+        }
+
+        /// <summary>The numbers of the variables, and where the code writes them.</summary>
+        static List<KeyValuePair<int, int>> Writes(MethodBody body) =>
             body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Stloc || instruction.OpCode == OpCodes.Ldloca)
-                .GroupBy(instruction => ((VariableDefinition)instruction.Operand).Index).ToDictionary(writes => writes.Key, writes => writes.Min(instruction => instruction.Offset));
+                .Select(instruction => new KeyValuePair<int, int>(((VariableDefinition)instruction.Operand).Index, instruction.Offset)).ToList();
 
         /// <summary>
-        /// The same for variables that live in an object of the compiler, by the key of their field. What is there before the
+        /// Where the code first writes the variables that live in an object of the compiler, by the key of their field. What is there before the
         /// method begins is left out: the parameters of a state machine, and all that a lambda shares with its method.
         /// </summary>
         static Dictionary<string, int> FirstFieldWrites(MethodDefinition method) =>
@@ -131,6 +168,9 @@ namespace PluginToolkit
             var scope = scopes[int.Parse(number.Groups[1].Value) - 1];
             return scope.Start.Offset <= offset && (scope.End.IsEndOfMethod || offset < scope.End.Offset);
         }
+
+        static bool IsInFilter(MethodBody body, int offset) =>
+            body.ExceptionHandlers.Any(handler => handler.FilterStart != null && handler.FilterStart.Offset <= offset && handler.HandlerStart.Offset > offset);
 
         /// <summary>A branch to a line, or the edge of a try block, now has to come before the call that was put there.</summary>
         static void Redirect(MethodBody body, Dictionary<Instruction, Instruction> moved)
@@ -199,6 +239,8 @@ namespace PluginToolkit
         /// <summary>References, pointers and types that only live on the stack cannot become an object.</summary>
         static bool CanBox(TypeReference type)
         {
+            // An "in" parameter of an interface is such a reference with a note on it.
+            if (type is IModifierType noted) return CanBox(noted.ElementType);
             if (type.IsByReference || type.IsPointer || type.IsPinned || type.IsFunctionPointer) return false;
             if (!type.IsValueType) return true;
             if (type.FullName.StartsWith("System.Span`1", StringComparison.Ordinal) || type.FullName.StartsWith("System.ReadOnlySpan`1", StringComparison.Ordinal)) return false;
@@ -221,7 +263,7 @@ namespace PluginToolkit
 
         sealed class Calls
         {
-            public readonly MethodReference Enter, Leave, Line, Value, Hoisted;
+            public readonly MethodReference Enter, Leave, Line, Filter, Value, Hoisted;
 
             public Calls(ModuleDefinition module)
             {
@@ -229,6 +271,7 @@ namespace PluginToolkit
                 Enter = Import(nameof(Probe.Enter));
                 Leave = Import(nameof(Probe.Leave));
                 Line = Import(nameof(Probe.Line));
+                Filter = Import(nameof(Probe.Filter));
                 Value = Import(nameof(Probe.Value));
                 Hoisted = Import(nameof(Probe.Hoisted));
             }

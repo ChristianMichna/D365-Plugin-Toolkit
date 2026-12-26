@@ -19,6 +19,11 @@ namespace PluginToolkit
         static readonly ConcurrentDictionary<string, Assembly> Packed = new ConcurrentDictionary<string, Assembly>();
         /// <summary>The sandbox runs several builds in one process, so each assembly only sees what came with it.</summary>
         static readonly ConditionalWeakTable<Assembly, Dictionary<string, Assembly>> Builds = new ConditionalWeakTable<Assembly, Dictionary<string, Assembly>>();
+        /// <summary>
+        /// The runtime asks only once for a name and keeps the answer, so a build would get the dependency of the run before.
+        /// That is why the files of a build know each other by names that are new in every run.
+        /// </summary>
+        const char RunMark = '~';
         static int installed;
 
         public static void Install()
@@ -30,8 +35,14 @@ namespace PluginToolkit
         public static Assembly Load(byte[] main, IEnumerable<byte[]> dependencies)
         {
             var build = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
-            foreach (var bytes in dependencies) Add(build, Assembly.Load(bytes));
-            return Add(build, Assembly.Load(main));
+            Assembly assembly = null;
+            foreach (var file in Weaver.Relink(dependencies.Concat(new[] { main }).ToList(), RunMark + Guid.NewGuid().ToString("N")))
+            {
+                assembly = Assembly.Load(file);
+                build[assembly.GetName().Name] = assembly;
+                Builds.Add(assembly, build);
+            }
+            return assembly;
         }
 
         /// <summary>Whether it came with a build of the user.</summary>
@@ -42,16 +53,12 @@ namespace PluginToolkit
         {
             Builds.TryGetValue(main, out var build);
             return build.Values.SelectMany(assembly => assembly.GetReferencedAssemblies())
-                .Where(name => !build.ContainsKey(name.Name) && !CanLoad(name))
+                .Where(name => !build.ContainsKey(PlainName(name)) && !CanLoad(name))
                 .Select(name => name.Name).Distinct().OrderBy(name => name, StringComparer.Ordinal).ToList();
         }
 
-        static Assembly Add(Dictionary<string, Assembly> build, Assembly assembly)
-        {
-            build[assembly.GetName().Name] = assembly;
-            Builds.Add(assembly, build);
-            return assembly;
-        }
+        /// <summary>Without what a build calls it in this run.</summary>
+        static string PlainName(AssemblyName name) => name.Name.Split(RunMark)[0];
 
         static bool CanLoad(AssemblyName name)
         {
@@ -61,7 +68,7 @@ namespace PluginToolkit
 
         static Assembly Find(ResolveEventArgs wanted)
         {
-            var name = new AssemblyName(wanted.Name).Name;
+            var name = PlainName(new AssemblyName(wanted.Name));
             if (name == SelfName) return Self;
             if (wanted.RequestingAssembly != null && Builds.TryGetValue(wanted.RequestingAssembly, out var build) && build.TryGetValue(name, out var found)) return found;
             return name.StartsWith("Mono.Cecil", StringComparison.Ordinal) ? Packed.GetOrAdd(name, Unpack) : null;

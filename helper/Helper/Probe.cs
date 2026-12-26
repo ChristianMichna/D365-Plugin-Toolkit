@@ -17,6 +17,12 @@ namespace PluginToolkit
 
         public static void Line(int frame, int line) => Recorder.Current?.Line(frame, line);
 
+        /// <summary>
+        /// A line of an exception filter. It runs before the finally blocks of the methods the exception comes from, so those
+        /// are not over yet.
+        /// </summary>
+        public static void Filter(int frame, int line) => Recorder.Current?.Line(frame, line, false);
+
         public static void Value(int frame, string name, object value, RuntimeTypeHandle type) => Recorder.Current?.Value(frame, name, value, Type.GetTypeFromHandle(type));
 
         /// <summary>

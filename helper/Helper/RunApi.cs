@@ -44,7 +44,7 @@ namespace PluginToolkit
         static string Pack(Recording recording)
         {
             var packed = Wire.Write(recording);
-            for (var length = 500; packed.Length > Longest; length /= 5)
+            for (var length = 500; packed.Length > Longest && length > 0; length /= 5)
             {
                 recording.Events = Recorder.Shorten(recording.Events, recording.Error, length);
                 packed = Wire.Write(recording);
