@@ -11,6 +11,11 @@ namespace PluginToolkit
     [DataContract]
     public sealed class Request
     {
+        /// <summary>
+        /// The version of the helper the tool counts on. After an update, some servers of Dataverse still answer with the version
+        /// before for a while. That one refuses, so that the tool can ask again.
+        /// </summary>
+        [DataMember(Name = "helper")] public string Helper { get; set; }
         /// <summary>"describe" lists the plug-in classes of the build, "run" runs one of them.</summary>
         [DataMember(Name = "do")] public string Do { get; set; }
         [DataMember(Name = "assembly")] public string Assembly { get; set; }
@@ -89,6 +94,8 @@ namespace PluginToolkit
         /// telemetry on the way take it for one long token and never show data of the environment.
         /// </summary>
         public const string Mark = "PTK1:";
+        /// <summary>Before the version of a helper the tool did not ask for.</summary>
+        public const string OtherVersion = "PTK1-VERSION:";
 
         public static Request Read(string packed)
         {

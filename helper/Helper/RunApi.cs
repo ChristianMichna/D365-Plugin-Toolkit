@@ -23,9 +23,12 @@ namespace PluginToolkit
 
     static class Work
     {
+        static readonly string Version = typeof(Work).Assembly.GetName().Version.ToString();
+
         public static string Do(string packed, IServiceProvider services, out bool keep)
         {
             var request = Wire.Read(packed);
+            if (request.Helper != Version) throw new InvalidPluginExecutionException(Wire.OtherVersion + Version);
             if (request.Do == "describe")
             {
                 keep = true;

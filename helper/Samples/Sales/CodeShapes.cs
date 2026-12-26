@@ -40,6 +40,8 @@ namespace Contoso.Sales
                 case "words": answer = Words().GetAwaiter().GetResult(); break;
                 case "filter": answer = Filtered(); break;
                 case "late": answer = Late(); break;
+                case "attribute": answer = Newtonsoft.Json.JsonConvert.SerializeObject(new Approval { Level = Level.High }); break;
+                case "sets": answer = Sets(service); break;
                 case "latecrash": answer = LateRule.Limit(); break;
                 case "yield": answer = string.Join("|", Lengths(new List<string> { "a", "bb" })); break;
                 case "wrapped": answer = Wrapped(); break;
@@ -187,6 +189,16 @@ namespace Contoso.Sales
             var view = new System.Collections.ObjectModel.ReadOnlyCollection<int>(basket);
             var names = new List<string> { "a" }.AsReadOnly();
             return basket.Asked + names.Count;
+        }
+
+        static int Sets(IOrganizationService service)
+        {
+            var names = new HashSet<string> { "a" };
+            var pair = (Level: 2, Name: "b");
+            var query = new QueryByAttribute("con_setting") { ColumnSet = new ColumnSet("con_value") };
+            query.AddAttributeValue("con_name", "ApprovalLimit");
+            var found = service.RetrieveMultiple(query).Entities.Count;
+            return names.Count + pair.Level + found;
         }
 
         static int Long()

@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Converters;
 
 [assembly: ProxyTypesAssembly]
 
@@ -67,23 +69,23 @@ namespace Contoso.Sales
         }
     }
 
-    /// <summary>Its static fields get their values late, and one of them fails.</summary>
+    public enum Level { Low, High }
+
+    /// <summary>The attribute names a class of another file of the build.</summary>
+    public class Approval
+    {
+        [JsonConverter(typeof(StringEnumConverter))]
+        public Level Level { get; set; }
+    }
+
     public class LateRule
     {
+        /// <summary>What ran, in this order.</summary>
         public static string Order = "";
-        readonly string name;
-
-        public LateRule(string name) { this.name = name; }
-
-        public string Name()
-        {
-            Order += "own,";
-            var asked = name;
-            return asked;
-        }
 
         public static int Limit() => Late.Limit;
 
+        /// <summary>Its static field fails.</summary>
         class Late
         {
             readonly int unused = 1;
@@ -91,12 +93,12 @@ namespace Contoso.Sales
 
             static int Read()
             {
-                Order += "limit" + new Late().unused;
-                return int.Parse("no number");
+                return int.Parse("no number" + new Late().unused);
             }
         }
     }
 
+    /// <summary>Its static field gets its value when somebody first asks for it.</summary>
     public class LateOrder
     {
         readonly int own = 1;

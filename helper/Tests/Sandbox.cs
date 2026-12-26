@@ -24,6 +24,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         new("account", Account) { ["name"] = "Contoso" },
         new("con_setting", Guid.NewGuid()) { ["con_name"] = "ApprovalLimit", ["con_value"] = "50000" },
     ];
+    public static readonly string Version = typeof(RunApi).Assembly.GetName().Version!.ToString();
     readonly FakeContext context = new();
 
     public List<Entity> Created { get; } = [];
@@ -41,7 +42,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         Do = "run",
         Assembly = File("Contoso.Sales.dll"),
         Symbols = File("Contoso.Sales.pdb"),
-        Dependencies = [File("Contoso.Pricing.dll")],
+        Dependencies = [File("Contoso.Pricing.dll"), File("Newtonsoft.Json.dll")],
         ClassName = "Contoso.Sales." + className,
         Message = "con_" + className,
         Inputs = [.. inputs],
@@ -52,6 +53,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     /// <summary>The raw answer: the text of the error, or of the output parameter when nothing is rolled back.</summary>
     public (bool RolledBack, string Text) Send(Request request)
     {
+        request.Helper ??= Version;
         context.InputParameters["Request"] = Pack(request);
         try { new RunApi().Execute(this); }
         catch (InvalidPluginExecutionException refused) { return (true, refused.Message); }
@@ -98,7 +100,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return own == null ? row : (Entity)typeof(Entity).GetMethod("ToEntity")!.MakeGenericMethod(own).Invoke(row, null)!;
     }
 
-    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((QueryExpression)query).EntityName)]);
+    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName))]);
     void IOrganizationService.Update(Entity entity) => throw new NotSupportedException();
     void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
     OrganizationResponse IOrganizationService.Execute(OrganizationRequest request) => throw new NotSupportedException();
@@ -160,7 +162,7 @@ sealed class Recorded(Recording recording)
     }
 
     /// <summary>The line that was running when the exception behind the error was thrown.</summary>
-    public int CrashLine => Number(recording.Events.Take(recording.Error.At).Last(entry => (string)entry[0] == "l")[2]);
+    public int CrashLine => Number(recording.Events.Take(recording.Error.At).Last(entry => (string)entry[0] == "l" && Equals(entry[1], recording.Events[recording.Error.At][1]))[2]);
 
     HashSet<int> Frames(string method) => Events("e").Where(entry => recording.Methods[Number(entry[2])].Name == method).Select(entry => Number(entry[1])).ToHashSet();
     static int Number(object value) => Convert.ToInt32(value);

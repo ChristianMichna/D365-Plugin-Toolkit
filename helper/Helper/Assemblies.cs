@@ -24,6 +24,7 @@ namespace PluginToolkit
         /// That is why the files of a build know each other by names that are new in every run.
         /// </summary>
         const char RunMark = '~';
+        static readonly ConcurrentDictionary<string, Assembly> Linked = new ConcurrentDictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
         static int installed;
 
         public static void Install()
@@ -36,9 +37,11 @@ namespace PluginToolkit
         {
             var build = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
             Assembly assembly = null;
-            foreach (var file in Weaver.Relink(dependencies.Concat(new[] { main }).ToList(), RunMark + Guid.NewGuid().ToString("N")))
+            var run = RunMark + Guid.NewGuid().ToString("N");
+            foreach (var file in Linker.Relink(dependencies.Concat(new[] { main }).ToList(), run))
             {
                 assembly = Assembly.Load(file);
+                Linked[assembly.GetName().Name + run] = assembly;
                 build[assembly.GetName().Name] = assembly;
                 Builds.Add(assembly, build);
             }
@@ -68,8 +71,9 @@ namespace PluginToolkit
 
         static Assembly Find(ResolveEventArgs wanted)
         {
-            var name = PlainName(new AssemblyName(wanted.Name));
+            var name = new AssemblyName(wanted.Name).Name;
             if (name == SelfName) return Self;
+            if (Linked.TryGetValue(name, out var linked)) return linked;
             if (wanted.RequestingAssembly != null && Builds.TryGetValue(wanted.RequestingAssembly, out var build) && build.TryGetValue(name, out var found)) return found;
             return name.StartsWith("Mono.Cecil", StringComparison.Ordinal) ? Packed.GetOrAdd(name, Unpack) : null;
         }

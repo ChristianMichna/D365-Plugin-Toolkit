@@ -12,8 +12,8 @@ namespace PluginToolkit
     /// <summary>
     /// Writes down one run. An event is a list that starts with its kind:
     /// "e" a method begins: frame, method. "l" a line is next: frame, line, ms. "v" a variable has a new value: frame, name, type, text.
-    /// "c" a call of the environment: message, table, request, answer, error, start in ms, duration in ms. "t" a trace: text.
-    /// "x" an exception is thrown: type, message. "skip" events are left out here: how many. "novalues" from here on variables are not read any more.
+    /// "c" a call of the environment: frame, message, table, request, answer, error, start in ms, duration in ms. "t" a trace: frame, text.
+    /// "x" an exception is thrown: frame, type, message. The frame is 0 where no code of the build is running. "skip" events are left out here: how many. "novalues" from here on variables are not read any more.
     /// </summary>
     public sealed class Recorder
     {
@@ -73,6 +73,9 @@ namespace PluginToolkit
                 };
             }
         }
+
+        /// <summary>The frame this thread is in.</summary>
+        int Inside => open.Value.Count == 0 ? 0 : open.Value.Peek();
 
         internal int Enter(int method)
         {
@@ -134,7 +137,7 @@ namespace PluginToolkit
 
         internal void Trace(string text)
         {
-            Add(new object[] { "t", ValueText.Cut(text ?? "", ValueText.Long) });
+            Add(new object[] { "t", Inside, ValueText.Cut(text ?? "", ValueText.Long) });
         }
 
         /// <summary>Services still work after the run, for a task that goes on.</summary>
@@ -148,6 +151,7 @@ namespace PluginToolkit
         {
             // The plug-in may change the record later, so it is read before.
             var sent = Quietly(() => ValueText.Of(request, ValueText.Long));
+            var inside = Inside;
             var start = clock.ElapsedMilliseconds;
             string answer = null, error = null;
             try
@@ -163,7 +167,7 @@ namespace PluginToolkit
             }
             finally
             {
-                Add(new object[] { "c", message, table, sent, answer, error, start, clock.ElapsedMilliseconds - start });
+                Add(new object[] { "c", inside, message, table, sent, answer, error, start, clock.ElapsedMilliseconds - start });
             }
         }
 
@@ -191,7 +195,7 @@ namespace PluginToolkit
             {
                 // Thrown again on its way up, it is still the same one.
                 if (thrown.TryGetValue(args.Exception, out _)) return;
-                var entry = new object[] { "x", args.Exception.GetType().FullName, Quietly(() => ValueText.Cut(ValueText.MessageOf(args.Exception) ?? "", ValueText.Long)) };
+                var entry = new object[] { "x", Inside, args.Exception.GetType().FullName, Quietly(() => ValueText.Cut(ValueText.MessageOf(args.Exception) ?? "", ValueText.Long)) };
                 thrown.Add(args.Exception, entry);
                 log.Add(entry);
             }

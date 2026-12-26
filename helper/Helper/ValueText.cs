@@ -70,6 +70,12 @@ namespace PluginToolkit
                     return;
                 case OrganizationRequest request: text.Append(request.RequestName); Pairs(text, request.Parameters, depth, length); return;
                 case OrganizationResponse response: Lines(text, response.Results, depth, length); return;
+                case QueryByAttribute simple:
+                    text.Append(simple.EntityName);
+                    NewLine(text, depth + 1).Append("columns: ");
+                    Write(text, simple.ColumnSet, depth + 1, length);
+                    Pairs(text, simple.Attributes.Zip(simple.Values, (name, wanted) => new KeyValuePair<string, object>(name, wanted)), depth, length);
+                    return;
                 case Exception problem:
                     text.Append(problem.GetType().Name);
                     if (MessageOf(problem) is string message) text.Append(": ").Append(message);
@@ -93,6 +99,8 @@ namespace PluginToolkit
             var type = value.GetType();
             if (type.IsPrimitive) text.Append(Convert.ToString(value, CultureInfo.InvariantCulture));
             else if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(KeyValuePair<,>)) Pair(text, value, depth, length);
+            else if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(HashSet<>)) Items(text, (IEnumerable)value, (int)type.GetProperty("Count").GetValue(value), depth, length);
+            else if (type.FullName.StartsWith("System.ValueTuple`", StringComparison.Ordinal)) Tuple(text, value, depth, length);
             else text.Append(TypeName.Of(type));
         }
 
@@ -139,6 +147,18 @@ namespace PluginToolkit
             Write(text, pair.GetType().GetProperty("Key").GetValue(pair), depth, length);
             text.Append(": ");
             Write(text, pair.GetType().GetProperty("Value").GetValue(pair), depth, length);
+        }
+
+        static void Tuple(StringBuilder text, object tuple, int depth, int length)
+        {
+            var first = true;
+            foreach (var field in tuple.GetType().GetFields())
+            {
+                text.Append(first ? "(" : ", ");
+                first = false;
+                Write(text, field.GetValue(tuple), Deepest, length);
+            }
+            text.Append(')');
         }
 
         /// <summary>The fields a value has from the build, not those of a class it extends.</summary>

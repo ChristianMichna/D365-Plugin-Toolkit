@@ -28,6 +28,15 @@ public class RunTests
     }
 
     [Fact]
+    public void Refuses_a_tool_that_counts_on_another_version()
+    {
+        var request = Sandbox.Run("ApproveOpportunity", Sandbox.Target);
+        request.Helper = "0.9.0.0";
+        var (rolledBack, text) = new Sandbox().Send(request);
+        Assert.Equal((true, "PTK1-VERSION:" + Sandbox.Version), (rolledBack, text));
+    }
+
+    [Fact]
     public void Names_the_assemblies_a_build_needs_and_did_not_bring()
     {
         var (_, text) = new Sandbox().Send(new Request { Do = "describe", Assembly = Sandbox.File("Contoso.Sales.dll") });
@@ -42,7 +51,7 @@ public class RunTests
         Assert.Null(run.Error);
         Assert.Equal("2", run.Output("ApprovalCount"));
         Assert.Equal(["Approval 1: Framework 2027", "Approval 2: Framework 2027"], sandbox.Created.Select(row => row["subject"]));
-        Assert.Equal(["2 approvals"], run.Events("t").Select(entry => entry[1]));
+        Assert.Equal(["2 approvals"], run.Events("t").Select(entry => entry[2]));
     }
 
     [Fact]
@@ -67,7 +76,7 @@ public class RunTests
     {
         var run = new Sandbox().Record(Sandbox.Run("ApproveOpportunity", Sandbox.Target));
         Assert.StartsWith("The operation failed", run.Error);
-        Assert.Equal("System.NullReferenceException", run.Raw.Events[run.Raw.Error.At][1]);
+        Assert.Equal("System.NullReferenceException", run.Raw.Events[run.Raw.Error.At][2]);
         Assert.Equal(16, run.CrashLine);
         Assert.Equal([10, 11, 14, 15, 16], run.Lines("ApproveOpportunity.Run").Where(line => line > 9));
         Assert.Equal(["null"], run.Values("ApproveOpportunity.Run", "value"));
@@ -89,10 +98,10 @@ public class RunTests
     public void Writes_down_what_was_asked_and_answered()
     {
         var calls = new Sandbox().Record(Sandbox.Run("ApproveOpportunity", Sandbox.Target)).Events("c").ToList();
-        Assert.Equal([("Retrieve", "opportunity"), ("RetrieveMultiple", "con_setting")], calls.Select(call => ((string)call[1], (string)call[2])));
-        Assert.Equal($"id: {Sandbox.Opportunity}\ncolumns: name, estimatedvalue, ownerid", calls[0][3]);
-        Assert.Contains("ownerid: systemuser 11111111-0000-4000-8000-000000000001 (Anna Berger)", (string)calls[0][4]);
-        Assert.Equal("con_setting\n  columns: con_value\n  and\n    con_name Equal \"ApprovalLimit\"", calls[1][3]);
+        Assert.Equal([("Retrieve", "opportunity"), ("RetrieveMultiple", "con_setting")], calls.Select(call => ((string)call[2], (string)call[3])));
+        Assert.Equal($"id: {Sandbox.Opportunity}\ncolumns: name, estimatedvalue, ownerid", calls[0][4]);
+        Assert.Contains("ownerid: systemuser 11111111-0000-4000-8000-000000000001 (Anna Berger)", (string)calls[0][5]);
+        Assert.Equal("con_setting\n  columns: con_value\n  and\n    con_name Equal \"ApprovalLimit\"", calls[1][4]);
     }
 
     [Fact]
@@ -101,7 +110,7 @@ public class RunTests
         var target = Sandbox.Target;
         target.Value = "00000000-0000-4000-8000-000000000000";
         var run = new Sandbox().Record(Sandbox.Run("ApproveOpportunity", target));
-        Assert.Contains("Does Not Exist", (string)run.Events("c").Single()[5]);
+        Assert.Contains("Does Not Exist", (string)run.Events("c").Single()[6]);
         Assert.Equal(11, run.CrashLine);
     }
 
@@ -120,6 +129,8 @@ public class RunTests
     [InlineData("filter", "4")]
     [InlineData("yield", "1|2")]
     [InlineData("wrapped", "1")]
+    [InlineData("attribute", "{\"Level\":\"High\"}")]
+    [InlineData("sets", "4")]
     [InlineData("earlybound", "Contoso!")]
     [InlineData("ownerror", "11")]
     [InlineData("collection", "4")]
@@ -172,7 +183,7 @@ public class RunTests
     public void Shows_the_line_of_a_crash_in_a_static_field()
     {
         var run = Shape("latecrash");
-        Assert.Equal("System.FormatException", run.Raw.Events[run.Raw.Error.At][1]);
+        Assert.Equal("System.FormatException", run.Raw.Events[run.Raw.Error.At][2]);
         Assert.Contains(run.CrashLine, run.Lines("Late.Read"));
     }
 
@@ -181,6 +192,15 @@ public class RunTests
     {
         Assert.Equal(["\"a\"", "\"bb\""], Shape("words", "Release").Values("CodeShapes.Words", "word"));
         Assert.Equal(["1", "2"], Shape("yield", "Release").Values("CodeShapes.Lengths", "length"));
+    }
+
+    [Fact]
+    public void Shows_sets_pairs_and_simple_queries()
+    {
+        var run = Shape("sets");
+        Assert.Equal(["[1]\n  \"a\""], run.Values("CodeShapes.Sets", "names"));
+        Assert.Equal(["(2, \"b\")"], run.Values("CodeShapes.Sets", "pair"));
+        Assert.Equal("con_setting\n  columns: con_value\n  con_name: \"ApprovalLimit\"", run.Events("c").Single()[4]);
     }
 
     [Fact]
@@ -202,7 +222,7 @@ public class RunTests
     {
         var run = Shape("caught");
         Assert.Null(run.Error);
-        Assert.Contains("System.FormatException", run.Events("x").Select(entry => entry[1]));
+        Assert.Contains("System.FormatException", run.Events("x").Select(entry => entry[2]));
         Assert.Equal(["-1", "0", "1"], run.Values("CodeShapes.Caught", "result"));
     }
 
@@ -223,7 +243,7 @@ public class RunTests
         Assert.InRange(text.Length, 1, 4_000_000);
         var run = new Recorded(Sandbox.Read<Recording>(text));
         Assert.Equal(1001, run.Events("t").Count());
-        Assert.Equal("System.NullReferenceException", run.Raw.Events[run.Raw.Error.At][1]);
+        Assert.Equal("System.NullReferenceException", run.Raw.Events[run.Raw.Error.At][2]);
         Assert.Contains("null", run.Values("CodeShapes.Noise", "nothing"));
     }
 

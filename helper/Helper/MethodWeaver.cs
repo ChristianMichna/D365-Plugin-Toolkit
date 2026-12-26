@@ -23,7 +23,7 @@ namespace PluginToolkit
         readonly List<ScopeDebugInformation> scopes;
         readonly List<StateMachineScope> stateScopes;
         /// <summary>The numbers of the variables, and where the code writes them.</summary>
-        readonly List<KeyValuePair<int, int>> writes;
+        readonly ILookup<int, int> writes;
         readonly Dictionary<string, int> fieldWrites;
         readonly List<int> resumes;
 
@@ -39,7 +39,7 @@ namespace PluginToolkit
             scopes = method.DebugInformation.GetScopes().Where(scope => scope.HasVariables).ToList();
             stateScopes = method.CustomDebugInformations.OfType<StateMachineScopeDebugInformation>().SelectMany(found => found.Scopes).ToList();
             writes = body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Stloc || instruction.OpCode == OpCodes.Ldloca)
-                .Select(instruction => new KeyValuePair<int, int>(((VariableDefinition)instruction.Operand).Index, instruction.Offset)).ToList();
+                .ToLookup(instruction => ((VariableDefinition)instruction.Operand).Index, instruction => instruction.Offset);
             fieldWrites = FirstFieldWrites(method);
             resumes = isStateMachine ? Resumes(body) : new List<int>();
         }
@@ -105,11 +105,14 @@ namespace PluginToolkit
             return added;
         }
 
-        /// <summary>Whether the code has written to the variable on its way here. Before that it only holds nonsense.</summary>
+        /// <summary>
+        /// Before the first line that writes to it, a variable only holds nonsense. This goes by the order in the file, so in the
+        /// second branch of an "if" it can still do.
+        /// </summary>
         bool HasValue(int variable, int offset)
         {
             var resumed = resumes.Where(resume => resume <= offset).DefaultIfEmpty(-1).Max();
-            return writes.Any(write => write.Key == variable && write.Value < offset && write.Value > resumed);
+            return writes[variable].Any(write => write < offset && write > resumed);
         }
 
         /// <summary>

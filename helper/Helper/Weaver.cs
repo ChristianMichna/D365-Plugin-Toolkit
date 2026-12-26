@@ -40,22 +40,8 @@ namespace PluginToolkit
             }
         }
 
-        /// <summary>Changes the names by which files of a build refer to each other.</summary>
-        public static List<byte[]> Relink(List<byte[]> files, string suffix)
-        {
-            var assemblies = files.Select(file => AssemblyDefinition.ReadAssembly(new MemoryStream(file))).ToList();
-            var names = new HashSet<string>(assemblies.Select(assembly => assembly.Name.Name), StringComparer.OrdinalIgnoreCase);
-            return assemblies.Select((assembly, index) =>
-            {
-                var references = assembly.MainModule.AssemblyReferences.Where(reference => names.Contains(reference.Name)).ToList();
-                if (references.Count == 0) return files[index];
-                foreach (var reference in references) reference.Name += suffix;
-                return Write(assembly);
-            }).ToList();
-        }
-
         /// <summary>The code is no longer what was signed. The key stays, because it is part of the name others know the build by.</summary>
-        static byte[] Write(AssemblyDefinition assembly)
+        public static byte[] Write(AssemblyDefinition assembly)
         {
             assembly.MainModule.Attributes &= ~ModuleAttributes.StrongNameSigned;
             var written = new MemoryStream();
