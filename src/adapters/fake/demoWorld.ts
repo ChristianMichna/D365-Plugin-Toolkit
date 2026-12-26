@@ -89,28 +89,24 @@ const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 const written = ({ type, value, table }: Input): string =>
     value === null ? "null" : type === "String" ? JSON.stringify(value) : type === "EntityReference" ? `${table} ${value}` : value;
 
-/** The recording with the columns the user has entered in place of the one it was made with, which stands before the id in every Target. */
-const withChanges = (recording: string, inputs: Input[]): string =>
-    recording.replace(/\\n( +)(?:telephone1|name): \\"[^"]*"(?=\\n +accountid: )/g, (_, indent: string) =>
-        (inputs[0]?.items ?? []).map((column) => inJson(`\n${indent}${column.name}: ${written(column)}`)).join(""),
-    );
+/** Where a recording has the column it was made with: before the id in every Target, and the phone number everywhere. */
+const RECORDED = /\\n( +)(?:telephone1|name): \\"([^"\\]*)\\"(?=\\n +accountid: )|030 12 34|0301234/g;
 
-/** Before the plug-in has tidied up the phone number, and after it. */
-function withPhone(recording: string, inputs: Input[]): string {
+/** The recording with what the user has entered in that place. */
+function withChanges(recording: string, inputs: Input[]): string {
     const phone = phoneIn(inputs) ?? "";
     const tidy = phone.replaceAll(" ", "");
-    const [change] = inputs;
-    const items = change?.items?.map((column) => (column.name === "telephone1" ? { ...column, value: tidy } : column));
-    return (
-        recording
-            .split("\n")
-            .map((line) => withChanges(line, line.includes("0301234") && change ? [{ ...change, items }] : inputs))
-            .join("\n")
-            // One that was tidy already is no change of the plug-in.
-            .replace(tidy === phone ? /\{"name":"telephone1"[^}]*\}, / : /^$/, "")
-            .replaceAll("030 12 34", () => inJson(inJson(phone)))
-            .replaceAll("0301234", () => inJson(inJson(tidy)))
-    );
+    const changed = recording.replace(RECORDED, (found, indent?: string, value?: string) => {
+        const isTidy = (value ?? found) === "0301234";
+        if (indent === undefined) return inJson(inJson(isTidy ? tidy : phone));
+        const columns = inputs[0]?.items ?? [];
+        return columns
+            .map((column) => `\n${indent}${column.name}: ${written(isTidy && column.name === "telephone1" ? { ...column, value: tidy } : column)}`)
+            .map(inJson)
+            .join("");
+    });
+    // A number that was tidy already is no change of the plug-in.
+    return tidy === phone ? changed.replace(/\{"name":"telephone1"[^}]*\}, /, "") : changed;
 }
 
 export function demoWorld() {
@@ -180,7 +176,7 @@ export function demoWorld() {
         const run = { className: "Contoso.Sales.WatchAccount", record };
         return [
             { ...run, recording: own(watchDelete), fits: (message) => message === "Delete" },
-            { ...run, recording: own(watchPhone), fits: (_, inputs) => Boolean(phoneIn(inputs)), adapt: withPhone },
+            { ...run, recording: own(watchPhone), fits: (_, inputs) => Boolean(phoneIn(inputs)), adapt: withChanges },
             { ...run, recording: own(watchName), adapt: withChanges },
         ];
     };

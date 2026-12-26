@@ -26,9 +26,9 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
     /** What tells a step from others that stand for the same change: the first of these that none of them shares. */
     const differenceOf = (step: PluginStep): string | null => {
         const steps = targets.flatMap((target) => target.step ?? []);
-        const twins = steps.filter((each) => (["className", "message", "table", "stage"] as const).every((key) => each[key] === step[key]));
+        const twins = steps.filter((each) => nameOf(each) === nameOf(step) && (["message", "table", "stage"] as const).every((key) => each[key] === step[key]));
         if (twins.length < 2) return null;
-        const facts = (of: PluginStep) => [of.filter.join(", ") || m.step.everyChange, of.name, of.id];
+        const facts = (of: PluginStep) => [of.filter.join(", ") || m.step.everyChange, of.className, of.name, of.id];
         return facts(step).find((fact, index) => twins.filter((each) => facts(each)[index] === fact).length === 1) ?? null;
     };
     const group = (title: string, of: Target[]) =>
@@ -46,7 +46,7 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                             ) : (
                                 <span className="technical">{idOf(target)}</span>
                             )}
-                            {target.step && differenceOf(target.step) && <span className="secondary whole">{differenceOf(target.step)}</span>}
+                            {target.step && <span className="secondary whole">{differenceOf(target.step)}</span>}
                         </span>
                     </button>
                 ))}

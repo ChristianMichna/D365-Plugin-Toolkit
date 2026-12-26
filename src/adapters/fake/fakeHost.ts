@@ -86,7 +86,8 @@ function createClient(world: FakeWorld): DataverseClient {
                 const { key, rows } = Object.values(world.tables).find((table) => table.set === set) ?? { key: "", rows: [] };
                 const row = rows.find((each) => each[key] === id);
                 if (!row) throw new Error(`${set} With Id = ${id} Does Not Exist`);
-                return row;
+                // As it is now. What changes later only another query knows.
+                return { ...row };
             }
             const filter = options.get("$filter");
             const rows = rowsOf(path).filter((row) => !filter || matches(row, filter));

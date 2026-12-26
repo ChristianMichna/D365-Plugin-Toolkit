@@ -174,6 +174,13 @@ test("an old answer about the steps does not take the place of a newer one", asy
     expect(state().callers).toMatchObject({ value: { steps: [{ configuration: null }, { configuration: "Ring" }] } });
 });
 
+test("the known steps stay when the environment does not answer once", async () => {
+    const { host, state } = await openProject();
+    host.client.getJson = () => Promise.reject(new Error("503"));
+    await state().findCallers();
+    expect(state().callers).toMatchObject({ status: "ready", value: { steps: [{}, {}] } });
+});
+
 test("the time limit of a second try takes nothing away that the first one has brought", async () => {
     vi.useFakeTimers();
     try {

@@ -75,6 +75,17 @@ test("an empty value empties the column", async () => {
     expect(world.asked).toMatchObject([{ inputs: [{ items: [{ name: "name", value: null }] }] }]);
 });
 
+test("the demo shows the number the user has entered, whatever it looks like", async () => {
+    const { click, user, pickRecord, pickColumn } = await openStep();
+    await pickRecord("Datensatz", "Fabrikam");
+    await pickColumn(1, "telephone1");
+    await user.type(screen.getByRole("textbox", { name: "telephone1" }), "030 12 34 56");
+    await click("Probelauf starten");
+    await screen.findByRole("status");
+    expect(value("context")).toMatch(/telephone1: "030 12 34 56"\n/);
+    expect(result()).toHaveTextContent('telephone1"030123456"description"Phone was 089 55"');
+});
+
 test("asks for the record and a column before anything is sent", async () => {
     const { click, user, world, pickColumn } = await openStep();
     await screen.findByRole("button", { name: /^Spalte 1/ });
