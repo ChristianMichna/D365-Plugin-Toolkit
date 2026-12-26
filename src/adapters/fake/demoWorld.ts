@@ -19,7 +19,7 @@ export interface FakeFile {
     changedAt: number;
 }
 
-export interface FakeTable {
+interface FakeTable {
     set: string;
     key: string;
     name: string;
@@ -27,7 +27,7 @@ export interface FakeTable {
 }
 
 /** The parts of an answer that differ: the class, and the record it is for. */
-export interface FakeRun {
+interface FakeRun {
     className: string;
     record: string | null;
     recording: string;
@@ -59,22 +59,24 @@ export function demoWorld() {
     built.setMinutes(built.getMinutes() - 4, 0, 0);
     const old = { changedAt: built.getTime() - 3_600_000 };
     const fresh = { changedAt: built.getTime() };
-    const files: Record<string, FakeFile> = {
-        [`${ROOT}\\Contoso.sln`]: { text: "", ...old },
-        [`${ROOT}\\Sales\\Contoso.Sales.csproj`]: { text: project, ...old },
-        [`${ROOT}\\Sales\\ApproveOpportunity.cs`]: { text: approve, ...old },
-        [`${ROOT}\\Sales\\PlanVisit.cs`]: { text: planVisit, ...old },
-        [`${ROOT}\\Sales\\PluginBase.cs`]: { text: pluginBase, ...old },
-        [`${BIN}\\Contoso.Sales.dll`]: { text: "Contoso.Sales", ...fresh },
-        [`${BIN}\\Contoso.Sales.pdb`]: { text: "symbols", ...fresh },
-        [`${BIN}\\Contoso.Pricing.dll`]: { text: "Contoso.Pricing", ...fresh },
-        [`${BIN}\\Newtonsoft.Json.dll`]: { text: "Newtonsoft.Json", ...old },
-        [`${ROOT}\\Pricing\\Contoso.Pricing.csproj`]: { text: `<Project Sdk="Microsoft.NET.Sdk"></Project>`, ...old },
-        [`${ROOT}\\Tests\\Contoso.Sales.Tests.csproj`]: {
-            text: `<PackageReference Include="xunit" /><PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" />`,
-            ...old,
-        },
-    };
+    const files = new Map<string, FakeFile>(
+        Object.entries({
+            [`${ROOT}\\Contoso.sln`]: { text: "", ...old },
+            [`${ROOT}\\Sales\\Contoso.Sales.csproj`]: { text: project, ...old },
+            [`${ROOT}\\Sales\\ApproveOpportunity.cs`]: { text: approve, ...old },
+            [`${ROOT}\\Sales\\PlanVisit.cs`]: { text: planVisit, ...old },
+            [`${ROOT}\\Sales\\PluginBase.cs`]: { text: pluginBase, ...old },
+            [`${BIN}\\Contoso.Sales.dll`]: { text: "Contoso.Sales", ...fresh },
+            [`${BIN}\\Contoso.Sales.pdb`]: { text: "symbols", ...fresh },
+            [`${BIN}\\Contoso.Pricing.dll`]: { text: "Contoso.Pricing", ...fresh },
+            [`${BIN}\\Newtonsoft.Json.dll`]: { text: "Newtonsoft.Json", ...old },
+            [`${ROOT}\\Pricing\\Contoso.Pricing.csproj`]: { text: `<Project Sdk="Microsoft.NET.Sdk"></Project>`, ...old },
+            [`${ROOT}\\Tests\\Contoso.Sales.Tests.csproj`]: {
+                text: `<PackageReference Include="xunit" /><PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" />`,
+                ...old,
+            },
+        }),
+    );
     const tables: Record<string, FakeTable> = {
         opportunity: {
             set: "opportunities",

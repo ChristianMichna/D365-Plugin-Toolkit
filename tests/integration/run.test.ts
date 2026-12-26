@@ -109,18 +109,18 @@ test("the data stays only when the user wants it to", async () => {
 
 test("runs what is built last, and says that the code has changed since", async () => {
     const { world, start } = await openRuns();
-    const dll = world.files["C:\\Source\\Contoso\\Sales\\bin\\Debug\\net462\\Contoso.Sales.dll"]!;
+    const dll = world.files.get("C:\\Source\\Contoso\\Sales\\bin\\Debug\\net462\\Contoso.Sales.dll")!;
     dll.changedAt += 60_000;
     const first = await start(CRASHING);
     expect(first.build.builtAt).toBe(dll.changedAt);
     expect(first.sources[SOURCE]?.isNewer).toBe(false);
-    world.files[SOURCE]!.changedAt = dll.changedAt + 1;
+    world.files.get(SOURCE)!.changedAt = dll.changedAt + 1;
     expect((await start(CRASHING)).sources[SOURCE]?.isNewer).toBe(true);
 });
 
 test("has a recording without the code when the tool cannot read it", async () => {
     const { world, start } = await openRuns();
-    delete world.files[SOURCE];
+    world.files.delete(SOURCE);
     const run = await start(CRASHING);
     expect(Object.keys(run.sources)).toEqual(["C:\\Source\\Contoso\\Sales\\PluginBase.cs"]);
     expect(run.recording.steps.length).toBeGreaterThan(5);

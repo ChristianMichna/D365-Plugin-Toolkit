@@ -16,7 +16,7 @@ export interface WorkspaceHost {
 }
 
 /** The environment as the tool sees it. Only one the user calls "Dev" in PPTB may be used. */
-export interface Place {
+interface Place {
     environment: Environment | null;
     isAllowed: boolean;
 }
@@ -35,8 +35,8 @@ export interface WorkspaceState {
     install: () => Promise<void>;
     chooseFolder: () => Promise<void>;
     selectProject: (project: Project | null) => Promise<void>;
-    /** Takes over what has been built since, and says what is there now. */
-    refresh: () => Promise<KnownBuild | null>;
+    /** Takes over what has been built since. Rejects when there is nothing to run now, and the build from before stays in view. */
+    refresh: () => Promise<KnownBuild>;
     loadApis: () => Promise<void>;
 }
 
@@ -87,22 +87,22 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             }
         },
         async selectProject(project) {
-            set({ project, build: { status: "idle" }, apis: { status: "idle" } });
-            if (project && (await get().refresh())) await get().loadApis();
+            set({ project, build: { status: project ? "loading" : "idle" }, apis: { status: "idle" } });
+            if (!project) return;
+            const build = await loaded(QUERY_LIMIT_MS, get().refresh());
+            if (get().project !== project) return;
+            set({ build });
+            await get().loadApis();
         },
         async refresh() {
             const { project, build } = get();
-            if (!project) return null;
+            if (!project) throw new Error("No project is open.");
+            const newest = await findBuild(files, project);
             const known = build.status === "ready" ? build.value : null;
-            if (!known) set({ build: { status: "loading" } });
-            const work = async (): Promise<KnownBuild> => {
-                const newest = await findBuild(files, project);
-                return known?.dll === newest.dll && known.builtAt === newest.builtAt ? known : describeBuild(files, actions, newest);
-            };
-            const now = await loaded(QUERY_LIMIT_MS, work());
-            if (get().project !== project) return null;
-            set({ build: now });
-            return now.status === "ready" ? now.value : null;
+            if (known?.dll === newest.dll && known.builtAt === newest.builtAt) return known;
+            const value = await describeBuild(files, actions, newest);
+            if (get().project === project) set({ build: { status: "ready", value } });
+            return value;
         },
         async loadApis() {
             const { build } = get();

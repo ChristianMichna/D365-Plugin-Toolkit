@@ -57,7 +57,7 @@ test.each(["Production", "Test", "UAT"])("touches nothing in an environment call
 
 test("finds the plug-in project, its newest build and the Custom APIs that call it", async () => {
     const { state } = await openProject((world) => {
-        world.files[`${BIN}\\Release\\net462\\Contoso.Sales.dll`] = { text: "Contoso.Sales", changedAt: 1 };
+        world.files.set(`${BIN}\\Release\\net462\\Contoso.Sales.dll`, { text: "Contoso.Sales", changedAt: 1 });
     });
     // Neither the project of the tests nor a library without the SDK.
     expect(state().projects).toMatchObject({ value: [{ name: "Contoso.Sales" }] });
@@ -86,13 +86,13 @@ test("a Custom API of a table gets the record it is called for", async () => {
 });
 
 test("names the files a build lacks", async () => {
-    const { state } = await openProject((world) => delete world.files[`${BIN}\\Debug\\net462\\Contoso.Pricing.dll`]);
+    const { state } = await openProject((world) => world.files.delete(`${BIN}\\Debug\\net462\\Contoso.Pricing.dll`));
     expect(state().build).toMatchObject({ status: "ready", value: { missing: ["Contoso.Pricing"], dependencies: [] } });
 });
 
 test("says where it has looked when nothing is built", async () => {
     const { state } = await openProject((world) => {
-        for (const path of Object.keys(world.files)) if (path.startsWith(BIN)) delete world.files[path];
+        for (const path of [...world.files.keys()]) if (path.startsWith(BIN)) world.files.delete(path);
     });
     expect(state().build).toEqual({ status: "failed", reason: "noBuild", message: BIN });
 });
@@ -104,10 +104,17 @@ test("reads a build anew only when it has changed", async () => {
     host.actions.execute = (...call) => execute(...call).finally(() => asked++);
     await state().refresh();
     expect(asked).toBe(0);
-    world.files[`${BIN}\\Debug\\net462\\Contoso.Sales.dll`]!.changedAt += 1;
+    world.files.get(`${BIN}\\Debug\\net462\\Contoso.Sales.dll`)!.changedAt += 1;
     world.classes["Contoso.Sales"]!.push("Contoso.Sales.Escalate");
     await state().refresh();
     expect(state().build).toMatchObject({ value: { classes: expect.arrayContaining(["Contoso.Sales.Escalate"]) as string[] } });
+});
+
+test("keeps the build in view while a new one is being written", async () => {
+    const { world, state } = await openProject();
+    world.files.delete(`${BIN}\\Debug\\net462\\Contoso.Sales.dll`);
+    await expect(state().refresh()).rejects.toMatchObject({ problem: "noBuild" });
+    expect(state().build).toMatchObject({ status: "ready", value: { assembly: "Contoso.Sales" } });
 });
 
 test("suggests the folder of the last time", async () => {

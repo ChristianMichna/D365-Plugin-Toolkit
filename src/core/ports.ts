@@ -7,7 +7,7 @@ export interface DataverseClient {
 
 /** Calls an action of the Web API by its name. Rejects with the error of Dataverse, whose text may stand anywhere in the message. */
 export interface DataverseActions {
-    execute(name: string, parameters: Record<string, unknown>): Promise<unknown>;
+    execute: (name: string, parameters: Record<string, unknown>) => Promise<unknown>;
 }
 
 /** The files of the project the user has chosen. The host lets the tool read only inside that folder, and only while the window is open. */

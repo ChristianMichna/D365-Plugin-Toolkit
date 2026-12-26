@@ -32,29 +32,30 @@ function problemOf({ type, value, table }: Input): InputProblem | null {
     }
 }
 
-function written(input: Input): Input {
-    const text = input.value?.trim() ?? "";
-    switch (input.type) {
+/** The value the way the helper reads it, whatever the language of the user is. */
+function written({ type, value }: Input): string | null {
+    const text = value?.trim() ?? "";
+    switch (type) {
         case "Decimal":
         case "Float":
         case "Money":
-            return { ...input, value: text.replace(",", ".") };
+            return text.replace(",", ".");
         case "DateTime":
-            return { ...input, value: new Date(text).toISOString() };
+            return new Date(text).toISOString();
         case "Guid":
         case "EntityReference":
         case "Entity":
-            return { ...input, value: ID.exec(text)?.[1] ?? null };
+            return ID.exec(text)?.[1] ?? null;
         case "Integer":
         case "Picklist":
-            return { ...input, value: text };
+            return text;
         default:
-            return input;
+            return value;
     }
 }
 
 /** A field nobody has filled in is not sent, like a call that leaves the parameter out. */
-export const isEmpty = ({ type, value, table, items }: Input): boolean =>
+const isEmpty = ({ type, value, table, items }: Input): boolean =>
     type === "Entity" ? !table?.trim() && !value?.trim() && !items?.length : type === "StringArray" ? !items?.length : !value?.trim();
 
 export interface Prepared {
@@ -80,7 +81,8 @@ export function prepareInputs(inputs: Input[], required: string[] = [], place = 
         }
         const columns = input.type === "Entity" ? prepareInputs(input.items ?? [], [], `${at}.`) : null;
         Object.assign(problems, columns?.problems);
-        prepared.push({ ...written(input), name: input.name.trim(), ...(columns && { items: columns.inputs }) });
+        const { name, type, table, items } = input;
+        prepared.push({ name: name.trim(), type, value: written(input), table: table?.trim(), items: columns?.inputs ?? items });
     });
     return { inputs: prepared, problems };
 }

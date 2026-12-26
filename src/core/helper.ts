@@ -7,10 +7,10 @@ import { collectionUrl, getRows, textLiteral } from "./webApi";
 import { pack, unpack } from "./wire";
 
 const API = "plugkit_Run";
-export const HELPER_SOLUTION = "plugkit_helper";
+const HELPER_SOLUTION = "plugkit_helper";
 export const HELPER_VERSION = version;
 
-export type HelperState = { kind: "missing" | "ready" } | { kind: "older" | "newer"; version: string };
+export type HelperState = { kind: "missing" } | { kind: "ready" } | { kind: "older" | "newer"; version: string };
 
 function compareVersions(one: string, other: string): number {
     const [a, b] = [one, other].map((text) => text.split(".").map(Number));

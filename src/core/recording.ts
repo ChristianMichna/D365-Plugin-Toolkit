@@ -28,14 +28,14 @@ export interface RawRecording {
     events: Event[];
 }
 
-export interface Output {
+interface Output {
     name: string;
     type: string;
     text: string;
 }
 
 /** A line that is about to run. */
-export interface Step {
+interface Step {
     /** Its place in the events. */
     at: number;
     frame: number;
@@ -63,14 +63,14 @@ export interface Trace {
 }
 
 /** An exception, whether the code has caught it or not. */
-export interface Thrown {
+interface Thrown {
     step: number | null;
     type: string;
     message: string;
 }
 
 /** The error a run has ended with. */
-export interface Crash {
+interface Crash {
     /** What Dataverse would show. */
     message: string;
     type: string;

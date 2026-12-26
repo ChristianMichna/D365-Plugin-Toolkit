@@ -78,6 +78,8 @@ export async function createLiveEnvironment(url: string): Promise<LiveEnvironmen
         client: { getJson: async (path) => (await send("GET", path)).answer },
         actions: { execute: async (name, parameters) => (await send("POST", name, parameters)).answer },
         create: async (set, row) => /\(([^)]+)\)$/.exec((await send("POST", set, row)).address)![1]!,
-        remove: async (row) => void (await send("DELETE", row)),
+        remove: async (row) => {
+            await send("DELETE", row);
+        },
     };
 }

@@ -104,13 +104,13 @@ function createActions(world: FakeWorld): DataverseActions {
 
 function createFiles(world: FakeWorld): ProjectFiles {
     const file = (path: string) => {
-        const found = world.files[path];
+        const found = world.files.get(path);
         return found ? Promise.resolve(found) : Promise.reject(new Error(`ENOENT: no such file or directory, open '${path}'`));
     };
     return {
         chooseFolder: () => Promise.resolve(ROOT),
         list(folder) {
-            const names = Object.keys(world.files).flatMap((path) => (path.startsWith(`${folder}\\`) ? [path.slice(folder.length + 1)] : []));
+            const names = [...world.files.keys()].flatMap((path) => (path.startsWith(`${folder}\\`) ? [path.slice(folder.length + 1)] : []));
             const entries = new Map(names.map((name) => [name.replace(/\\.*/s, ""), name.includes("\\")]));
             return Promise.resolve([...entries].map(([name, isFolder]) => ({ name, isFolder })));
         },
@@ -121,7 +121,7 @@ function createFiles(world: FakeWorld): ProjectFiles {
 }
 
 /** Keeps what it gets as text, like PPTB does. */
-export function createFakeLocalStore(texts = new Map<string, string>()): LocalStore {
+function createFakeLocalStore(texts = new Map<string, string>()): LocalStore {
     return {
         get: (key) => Promise.resolve(JSON.parse(texts.get(key) ?? "null") as unknown),
         set: (key, value) => Promise.resolve(void texts.set(key, JSON.stringify(value))),
