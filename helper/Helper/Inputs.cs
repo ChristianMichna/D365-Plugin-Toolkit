@@ -32,7 +32,7 @@ namespace PluginToolkit
                     case "Boolean": return bool.Parse(input.Value);
                     case "DateTime": return DateTime.Parse(input.Value, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
                     case "Decimal": return Number(input.Value);
-                    case "Float": return double.Parse(input.Value, CultureInfo.InvariantCulture);
+                    case "Float": return double.Parse(input.Value, NumberStyles.Float, CultureInfo.InvariantCulture);
                     case "Integer": return int.Parse(input.Value, CultureInfo.InvariantCulture);
                     case "Money": return new Money(Number(input.Value));
                     case "Picklist": return new OptionSetValue(int.Parse(input.Value, CultureInfo.InvariantCulture));
@@ -58,6 +58,7 @@ namespace PluginToolkit
 
         static List<Input> Items(Input input) => input.Items ?? new List<Input>();
 
-        static Exception Wrong(Input input) => new InvalidPluginExecutionException("\"" + input.Value + "\" is no " + input.Type + " (" + input.Name + ").");
+        /// <summary>Without the value, because this text can end up in a log.</summary>
+        static Exception Wrong(Input input) => new InvalidPluginExecutionException("The value of " + input.Name + " is no " + input.Type + ".");
     }
 }

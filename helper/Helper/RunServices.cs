@@ -1,4 +1,5 @@
 using System;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Query;
@@ -6,15 +7,17 @@ using Microsoft.Xrm.Sdk.Query;
 namespace PluginToolkit
 {
     /// <summary>What a plug-in asks for. The services are the real ones, every call is written down.</summary>
-    sealed class RunServices : IServiceProvider, IOrganizationServiceFactory, ITracingService
+    sealed class RunServices : IServiceProvider, IOrganizationServiceFactory, IProxyTypesAssemblyProvider, ITracingService
     {
         readonly IServiceProvider real;
+        readonly IOrganizationServiceFactory factory;
         readonly RunContext context;
         readonly Recorder recorder;
 
         public RunServices(IServiceProvider real, RunContext context, Recorder recorder)
         {
             this.real = real;
+            factory = (IOrganizationServiceFactory)real.GetService(typeof(IOrganizationServiceFactory));
             this.context = context;
             this.recorder = recorder;
         }
@@ -25,8 +28,14 @@ namespace PluginToolkit
             return type == typeof(IOrganizationServiceFactory) || type == typeof(ITracingService) ? this : real.GetService(type);
         }
 
+        public Assembly ProxyTypesAssembly
+        {
+            get => (factory as IProxyTypesAssemblyProvider)?.ProxyTypesAssembly;
+            set { if (factory is IProxyTypesAssemblyProvider provider) provider.ProxyTypesAssembly = value; }
+        }
+
         public IOrganizationService CreateOrganizationService(Guid? userId) =>
-            new RunService(((IOrganizationServiceFactory)real.GetService(typeof(IOrganizationServiceFactory))).CreateOrganizationService(userId), recorder);
+            new RunService(factory.CreateOrganizationService(userId), recorder);
 
         public void Trace(string format, params object[] args) =>
             recorder.Trace(args == null || args.Length == 0 ? format : string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args));

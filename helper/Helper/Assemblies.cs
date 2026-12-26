@@ -11,6 +11,11 @@ namespace PluginToolkit
     static class Assemblies
     {
         static readonly Assembly Self = typeof(Assemblies).Assembly;
+        /// <summary>
+        /// The name woven code knows the helper by. After an update the version before is still in the process, and by its
+        /// usual name the runtime would find that one.
+        /// </summary>
+        public static readonly string SelfName = "PluginToolkit." + Self.ManifestModule.ModuleVersionId.ToString("N");
         static readonly ConcurrentDictionary<string, Assembly> Packed = new ConcurrentDictionary<string, Assembly>();
         /// <summary>The sandbox runs several builds in one process, so each assembly only sees what came with it.</summary>
         static readonly ConditionalWeakTable<Assembly, Dictionary<string, Assembly>> Builds = new ConditionalWeakTable<Assembly, Dictionary<string, Assembly>>();
@@ -28,6 +33,9 @@ namespace PluginToolkit
             foreach (var bytes in dependencies) Add(build, Assembly.Load(bytes));
             return Add(build, Assembly.Load(main));
         }
+
+        /// <summary>Whether it came with a build of the user.</summary>
+        public static bool IsLoaded(Assembly assembly) => Builds.TryGetValue(assembly, out _);
 
         /// <summary>The references of these assemblies that neither the sandbox nor the build has.</summary>
         public static List<string> Missing(Assembly main)
@@ -54,7 +62,7 @@ namespace PluginToolkit
         static Assembly Find(ResolveEventArgs wanted)
         {
             var name = new AssemblyName(wanted.Name).Name;
-            if (name == Self.GetName().Name) return Self;
+            if (name == SelfName) return Self;
             if (wanted.RequestingAssembly != null && Builds.TryGetValue(wanted.RequestingAssembly, out var build) && build.TryGetValue(name, out var found)) return found;
             return name.StartsWith("Mono.Cecil", StringComparison.Ordinal) ? Packed.GetOrAdd(name, Unpack) : null;
         }

@@ -6,7 +6,13 @@ namespace PluginToolkit.Tests;
 
 public class RunTests
 {
-    static Recorded Shape(string shape) => new Sandbox().Record(Sandbox.Run("CodeShapes", new Input { Name = "Shape", Type = "String", Value = shape }));
+    static Recorded Shape(string shape, string configuration = "Debug", bool symbols = true)
+    {
+        var request = Sandbox.Run("CodeShapes", new Input { Name = "Shape", Type = "String", Value = shape }, new Input { Name = "Target", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() });
+        request.Assembly = Sandbox.File("Contoso.Sales.dll", configuration);
+        request.Symbols = symbols ? Sandbox.File("Contoso.Sales.pdb", configuration) : null!;
+        return new Sandbox().Record(request);
+    }
 
     [Fact]
     public void Lists_the_plugin_classes_of_a_build()
@@ -14,7 +20,7 @@ public class RunTests
         var (rolledBack, text) = new Sandbox().Send(new Request { Do = "describe", Assembly = Sandbox.File("Contoso.Sales.dll"), Dependencies = [Sandbox.File("Contoso.Pricing.dll")] });
         var build = Sandbox.Read<Description>(text);
         Assert.False(rolledBack);
-        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CodeShapes"], build.Classes);
+        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CodeShapes", "Contoso.Sales.PlanVisit"], build.Classes);
         Assert.Equal(("Contoso.Sales", "1.5.0.0"), (build.Assembly, build.Version));
         Assert.Empty(build.Missing);
     }
@@ -99,45 +105,53 @@ public class RunTests
 
     [Theory]
     [InlineData("lambda", "29")]
+    [InlineData("local", "29")]
     [InlineData("async", "42")]
     [InlineData("iterator", "14")]
     [InlineData("generic", "7")]
     [InlineData("caught", "1")]
     [InlineData("dependency", "0.1")]
+    [InlineData("friend", "75.00")]
     [InlineData("ref", "3")]
-    public void Recording_does_not_change_what_the_code_does(string shape, string answer) => Assert.Equal($"\"{answer}\"", Shape(shape).Output("Answer"));
-
-    [Theory]
-    [InlineData("lambda", "29")]
-    [InlineData("async", "42")]
-    [InlineData("iterator", "14")]
-    [InlineData("generic", "7")]
-    [InlineData("caught", "1")]
-    [InlineData("ref", "3")]
-    public void Nor_in_a_release_build(string shape, string answer)
+    [InlineData("earlybound", "Contoso!")]
+    [InlineData("ownerror", "11")]
+    [InlineData("collection", "4")]
+    [InlineData("lazy", "3")]
+    public void Recording_does_not_change_what_the_code_does(string shape, string answer)
     {
-        var request = Sandbox.Run("CodeShapes", new Input { Name = "Shape", Type = "String", Value = shape });
-        request.Assembly = Sandbox.File("Contoso.Sales.dll", "Release");
-        request.Symbols = Sandbox.File("Contoso.Sales.pdb", "Release");
-        var run = new Sandbox().Record(request);
-        Assert.Equal($"\"{answer}\"", run.Output("Answer"));
-        Assert.NotEmpty(run.Events("l"));
+        Assert.Equal($"\"{answer}\"", Shape(shape, symbols: false).Output("Answer"));
+        foreach (var run in new[] { Shape(shape), Shape(shape, "Release") })
+        {
+            Assert.Equal($"\"{answer}\"", run.Output("Answer"));
+            Assert.NotEmpty(run.Events("l"));
+        }
+    }
+
+    [Fact]
+    public void Shows_early_bound_records_and_own_exceptions_by_what_the_sdk_has_stored()
+    {
+        Assert.Equal([$"account {Sandbox.Account}\n  name: \"Contoso\"", $"account {Sandbox.Account}\n  name: \"Contoso!\""], Shape("earlybound").Values("CodeShapes.EarlyBound", "account"));
+        Assert.Equal(["LimitExceeded\n  limit: 5"], Shape("ownerror").Values("CodeShapes.OwnError", "problem"));
+        Assert.Equal(["Basket\n  items: [3]\n    1\n    2\n    3\n  asked: 0", "Basket\n  items: [3]\n    1\n    2\n    3\n  asked: 1"], Shape("collection").Values("CodeShapes.Collection", "basket"));
     }
 
     [Fact]
     public void Shows_the_variables_a_lambda_shares_with_its_method()
     {
         var run = Shape("lambda");
-        Assert.Contains("10", run.Values("CodeShapes.Lambda", "offset"));
+        Assert.All(run.Values("CodeShapes.Lambda", "offset"), offset => Assert.Equal("10", offset));
         Assert.Contains("3", run.Values("CodeShapes.Lambda", "factor"));
-        Assert.Contains("6", run.Values("CodeShapes.Lambda", "product"));
+        Assert.Equal(["3", "6"], run.Values("CodeShapes.Lambda", "product"));
+        Assert.Equal(["1", "2"], run.Values("CodeShapes.Lambda", "number"));
     }
 
     [Fact]
     public void Shows_the_variables_of_async_methods_and_iterators()
     {
-        Assert.Contains("42", Shape("async").Values("CodeShapes.Twice", "doubled"));
-        Assert.Contains("9", Shape("iterator").Values("CodeShapes.Squares", "square"));
+        // Not the zero they have before the code writes to them. Each step of the state machine is a call of its own.
+        Assert.Equal(["42"], Shape("async").Values("CodeShapes.Twice", "doubled"));
+        Assert.Equal(["21"], Shape("async").Values("CodeShapes.Twice", "before").Distinct());
+        Assert.Equal(["1", "4", "9"], Shape("iterator").Values("CodeShapes.Squares", "square").Distinct());
     }
 
     [Fact]
@@ -154,7 +168,7 @@ public class RunTests
     {
         var run = Shape("loop");
         Assert.InRange(run.Raw.Events.Count, 7000, 7100);
-        Assert.Single(run.Events("skip"));
+        Assert.True((int)run.Events("skip").Single()[1] > 10000);
         var last = run.Values("CodeShapes.Loop", "done");
         Assert.Equal(run.Output("Answer"), $"\"{last[^1]}\"");
     }
@@ -165,27 +179,53 @@ public class RunTests
         var (_, text) = new Sandbox().Send(Sandbox.Run("CodeShapes", new Input { Name = "Shape", Type = "String", Value = "noise" }));
         Assert.InRange(text.Length, 1, 4_000_000);
         var run = new Recorded(Sandbox.Read<Recording>(text));
-        Assert.Equal(1000, run.Events("t").Count(entry => ((string)entry[1]).Length > 400));
+        Assert.Equal(1001, run.Events("t").Count());
         Assert.Equal("System.NullReferenceException", run.Raw.Events[run.Raw.Error.At][1]);
         Assert.Contains("null", run.Values("CodeShapes.Noise", "nothing"));
     }
 
-    [Fact]
-    public void Ends_an_endless_loop_and_keeps_the_recording()
+    [Theory]
+    [InlineData("Endless")]
+    [InlineData("EndlessCalls")]
+    public void Ends_an_endless_loop_and_keeps_the_recording(string method)
     {
         var methods = new List<Method>();
         var main = Weaver.Weave(Convert.FromBase64String(Sandbox.File("Contoso.Sales.dll")), Convert.FromBase64String(Sandbox.File("Contoso.Sales.pdb")), methods);
         var build = Assemblies.Load(main, []);
-        var recorder = new Recorder(build, methods, TimeSpan.FromSeconds(1));
-        var endless = build.GetType("Contoso.Sales.CodeShapes")!.GetMethod("Endless", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var recorder = new Recorder(methods, TimeSpan.FromSeconds(3));
+        var endless = build.GetType("Contoso.Sales.CodeShapes")!.GetMethod(method, BindingFlags.NonPublic | BindingFlags.Static)!;
         Exception? error = null;
         using (recorder.Start())
         {
             try { endless.Invoke(null, null); }
             catch (Exception stopped) { error = stopped.InnerException; }
         }
+        // Dataverse stops a sandbox that takes too much memory, and the recording would be lost.
+        Assert.InRange(GC.GetTotalMemory(true), 0, 60_000_000);
         Assert.IsType<TimeoutException>(error);
-        Assert.NotEmpty(new Recorded(recorder.Finish([], error)).Lines("CodeShapes.Endless"));
+        var run = new Recorded(recorder.Finish([], error));
+        Assert.NotEmpty(run.Lines("CodeShapes." + method));
+        var begun = run.Events("e").Select(entry => entry[1]).ToHashSet();
+        Assert.All(run.Events("l"), line => Assert.Contains(line[1], begun));
+    }
+
+    [Fact]
+    public async Task Code_that_runs_on_after_the_run_is_not_recorded()
+    {
+        var methods = new List<Method>();
+        var build = Assemblies.Load(Weaver.Weave(Convert.FromBase64String(Sandbox.File("Contoso.Sales.dll")), Convert.FromBase64String(Sandbox.File("Contoso.Sales.pdb")), methods), []);
+        var recorder = new Recorder(methods);
+        var goOn = new TaskCompletionSource();
+        Task<object?> late;
+        using (recorder.Start())
+            late = Task.Run(async () =>
+            {
+                await goOn.Task;
+                return build.GetType("Contoso.Sales.CodeShapes")!.GetMethod("Lambda", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [3]);
+            });
+        goOn.SetResult();
+        Assert.Equal(29, await late);
+        Assert.Empty(recorder.Finish([], null).Events);
     }
 
     [Fact]
@@ -194,7 +234,7 @@ public class RunTests
         var path = typeof(RunTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(entry => entry.Key == "Polly").Value;
         var methods = new List<Method>();
         var polly = Assemblies.Load(Weaver.Weave(File.ReadAllBytes(path + ".dll"), File.ReadAllBytes(path + ".pdb"), methods), []);
-        var recorder = new Recorder(polly, methods);
+        var recorder = new Recorder(methods);
         var tries = 0;
         using (recorder.Start())
         {
@@ -231,11 +271,24 @@ public class RunTests
         Assert.Equal("\"String:String|Boolean:Boolean|DateTime:DateTime|Decimal:Decimal|Float:Double|Integer:Int32|Money:Money|Picklist:OptionSetValue|Guid:Guid|Target:EntityReference|Record:Entity|Texts:String[]|Shape:String\"", run.Output("Answer"));
     }
 
-    [Fact]
-    public void Says_which_input_has_a_wrong_value()
+    [Theory]
+    [InlineData("Decimal", "1,5")]
+    [InlineData("Float", "1,5")]
+    [InlineData("Money", "1,5")]
+    [InlineData("Integer", "99999999999")]
+    [InlineData("Guid", "x")]
+    public void Says_which_input_has_a_wrong_value_without_showing_it_to_logs(string type, string value)
     {
-        var (rolledBack, text) = new Sandbox().Send(Sandbox.Run("CodeShapes", new Input { Name = "Amount", Type = "Decimal", Value = "1,5x" }));
+        var (rolledBack, text) = new Sandbox().Send(Sandbox.Run("CodeShapes", new Input { Name = "Amount", Type = type, Value = value }));
         Assert.True(rolledBack);
-        Assert.Equal("\"1,5x\" is no Decimal (Amount).", text);
+        Assert.Equal($"The value of Amount is no {type}.", text);
+    }
+
+    [Fact]
+    public void Says_that_a_pdb_is_from_another_build()
+    {
+        var request = Sandbox.Run("ApproveOpportunity", Sandbox.Target);
+        request.Symbols = Sandbox.File("Contoso.Sales.pdb", "Release");
+        Assert.Equal("The PDB does not belong to this DLL. Build the project again.", new Sandbox().Send(request).Text);
     }
 }

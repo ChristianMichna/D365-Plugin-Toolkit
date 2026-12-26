@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
+using Microsoft.Xrm.Sdk;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Mono.Cecil.Pdb;
@@ -23,7 +25,7 @@ namespace PluginToolkit
                 // Projects made with the templates of Visual Studio for plug-ins still write the old format of Windows.
                 SymbolReaderProvider = isPortable ? (ISymbolReaderProvider)new PortablePdbReaderProvider() : new NativePdbReaderProvider(),
             };
-            using (var assembly = AssemblyDefinition.ReadAssembly(new MemoryStream(build), reading))
+            using (var assembly = Read(build, reading))
             {
                 var module = assembly.MainModule;
                 var probe = new Calls(module);
@@ -34,14 +36,19 @@ namespace PluginToolkit
                     Weave(method, lines, methods.Count, probe);
                     methods.Add(new Method { Name = NameOf(method), File = lines[0].Document.Url });
                 }
-                // The code is no longer what was signed.
-                assembly.Name.HasPublicKey = false;
-                assembly.Name.PublicKey = new byte[0];
+                foreach (var reference in module.AssemblyReferences.Where(reference => reference.Name == typeof(Probe).Assembly.GetName().Name)) reference.Name = Assemblies.SelfName;
+                // The code is no longer what was signed. The key stays, because it is part of the name others know the build by.
                 module.Attributes &= ~ModuleAttributes.StrongNameSigned;
                 var woven = new MemoryStream();
                 assembly.Write(woven);
                 return woven.ToArray();
             }
+        }
+
+        static AssemblyDefinition Read(byte[] build, ReaderParameters reading)
+        {
+            try { return AssemblyDefinition.ReadAssembly(new MemoryStream(build), reading); }
+            catch (SymbolsNotMatchingException) { throw new InvalidPluginExecutionException("The PDB does not belong to this DLL. Build the project again."); }
         }
 
         static void Weave(MethodDefinition method, List<SequencePoint> lines, int number, Calls probe)
@@ -53,6 +60,8 @@ namespace PluginToolkit
             var first = body.Instructions[0];
             body.SimplifyMacros();
             var written = FirstWrites(body);
+            var fields = FirstFieldWrites(method);
+            var stateScopes = method.CustomDebugInformations.OfType<StateMachineScopeDebugInformation>().SelectMany(found => found.Scopes).ToList();
             var il = body.GetILProcessor();
             var frame = new VariableDefinition(method.Module.TypeSystem.Int32);
             body.Variables.Add(frame);
@@ -63,24 +72,33 @@ namespace PluginToolkit
             {
                 if (!starts.TryGetValue(point.Offset, out var at)) continue;
                 var added = new List<Instruction>();
-                if (HoldsVariables(method)) added.AddRange(Holder(il, method, frame, probe));
+                var unset = string.Concat(fields.Where(field => field.Value >= point.Offset || !IsInScope(field.Key, point.Offset, stateScopes)).Select(field => field.Key));
+                if (method.HasThis && (IsHolder(method.DeclaringType) || IsStateMachine(method))) added.AddRange(Holder(il, method, frame, unset, probe));
                 foreach (var scope in scopes.Where(scope => scope.Start.Offset < point.Offset && (scope.End.IsEndOfMethod || scope.End.Offset > point.Offset)))
                     // Before it has got a value, a variable only holds nonsense.
                     foreach (var variable in scope.Variables.Where(variable => written.TryGetValue(variable.Index, out var offset) && offset < point.Offset))
-                        added.AddRange(Read(il, body.Variables[variable.Index], variable, frame, probe));
+                        added.AddRange(Read(il, body.Variables[variable.Index], variable, frame, unset, probe));
                 added.Add(il.Create(OpCodes.Ldloc, frame));
                 added.Add(il.Create(OpCodes.Ldc_I4, point.StartLine));
                 added.Add(il.Create(OpCodes.Call, probe.Line));
                 foreach (var instruction in added) il.InsertBefore(at, instruction);
                 moved[at] = added[0];
             }
+            foreach (var end in body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Ret).ToList())
+            {
+                var leave = il.Create(OpCodes.Ldloc, frame);
+                il.InsertBefore(end, leave);
+                il.InsertBefore(end, il.Create(OpCodes.Call, probe.Leave));
+                if (!moved.ContainsKey(end)) moved[end] = leave;
+            }
             Redirect(body, moved);
 
             var before = moved.TryGetValue(first, out var start) ? start : first;
             var entry = new List<Instruction> { il.Create(OpCodes.Ldc_I4, number), il.Create(OpCodes.Call, probe.Enter), il.Create(OpCodes.Stloc, frame) };
-            if (!HoldsVariables(method))
+            // Those of a state machine are fields of it.
+            if (!IsStateMachine(method))
             {
-                if (method.HasThis && !method.IsConstructor && !method.DeclaringType.IsValueType && method.DeclaringType.Fields.Any(field => !field.IsStatic))
+                if (method.HasThis && !method.IsConstructor && !IsHolder(method.DeclaringType) && !method.DeclaringType.IsValueType && method.DeclaringType.Fields.Any(field => !field.IsStatic))
                     entry.AddRange(Value(il, "this", il.Create(OpCodes.Ldarg, body.ThisParameter), method.DeclaringType, frame, probe));
                 foreach (var parameter in method.Parameters.Where(parameter => CanBox(parameter.ParameterType)))
                     entry.AddRange(Value(il, parameter.Name, il.Create(OpCodes.Ldarg, parameter), parameter.ParameterType, frame, probe));
@@ -93,6 +111,26 @@ namespace PluginToolkit
         static Dictionary<int, int> FirstWrites(MethodBody body) =>
             body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Stloc || instruction.OpCode == OpCodes.Ldloca)
                 .GroupBy(instruction => ((VariableDefinition)instruction.Operand).Index).ToDictionary(writes => writes.Key, writes => writes.Min(instruction => instruction.Offset));
+
+        /// <summary>
+        /// The same for variables that live in an object of the compiler, by the key of their field. What is there before the
+        /// method begins is left out: the parameters of a state machine, and all that a lambda shares with its method.
+        /// </summary>
+        static Dictionary<string, int> FirstFieldWrites(MethodDefinition method) =>
+            method.Body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Stfld || instruction.OpCode == OpCodes.Ldflda)
+                .Select(instruction => new { instruction.Offset, Field = (FieldReference)instruction.Operand })
+                .Where(write => write.Field.DeclaringType.Name[0] == '<' && (write.Field.Name[0] == '<' || write.Field.DeclaringType.Name != method.DeclaringType.Name))
+                .GroupBy(write => Probe.Key(write.Field.DeclaringType.Name, write.Field.Name)).ToDictionary(writes => writes.Key, writes => writes.Min(write => write.Offset));
+
+        /// <summary>A variable of a loop is written before the condition of the loop in the file, but not on the first way there.</summary>
+        static bool IsInScope(string field, int offset, List<StateMachineScope> scopes)
+        {
+            // The compiler numbers the variables of a state machine from one, in the order of their scopes.
+            var number = Regex.Match(field, @">[58]__(\d+)\|$");
+            if (!number.Success || int.Parse(number.Groups[1].Value) > scopes.Count) return true;
+            var scope = scopes[int.Parse(number.Groups[1].Value) - 1];
+            return scope.Start.Offset <= offset && (scope.End.IsEndOfMethod || offset < scope.End.Offset);
+        }
 
         /// <summary>A branch to a line, or the edge of a try block, now has to come before the call that was put there.</summary>
         static void Redirect(MethodBody body, Dictionary<Instruction, Instruction> moved)
@@ -113,10 +151,9 @@ namespace PluginToolkit
             }
         }
 
-        static IEnumerable<Instruction> Read(ILProcessor il, VariableDefinition variable, VariableDebugInformation known, VariableDefinition frame, Calls probe)
+        static IEnumerable<Instruction> Read(ILProcessor il, VariableDefinition variable, VariableDebugInformation known, VariableDefinition frame, string unset, Calls probe)
         {
-            if (Probe.IsHolder(variable.VariableType.Name))
-                return new[] { il.Create(OpCodes.Ldloc, frame), il.Create(OpCodes.Ldloc, variable), il.Create(OpCodes.Call, probe.Hoisted) };
+            if (IsHolder(variable.VariableType)) return Hoisted(il, il.Create(OpCodes.Ldloc, variable), variable.VariableType, frame, unset, probe);
             return known.IsDebuggerHidden || !CanBox(variable.VariableType)
                 ? new Instruction[0]
                 : Value(il, known.Name, il.Create(OpCodes.Ldloc, variable), variable.VariableType, frame, probe);
@@ -132,22 +169,30 @@ namespace PluginToolkit
             yield return il.Create(OpCodes.Call, probe.Value);
         }
 
-        /// <summary>The body of a lambda, an iterator or an async method: its variables are fields of its own object.</summary>
-        static bool HoldsVariables(MethodDefinition method) => method.HasThis && (Probe.IsHolder(method.DeclaringType.Name) || IsStateMachine(method));
+        /// <summary>The compiler makes it for the variables a lambda or a local function uses. For the latter it is a struct.</summary>
+        static bool IsHolder(TypeReference type) => Probe.IsHolder(type.Name);
 
+        /// <summary>The body of an iterator or an async method.</summary>
         static bool IsStateMachine(MethodDefinition method) => method.Name == "MoveNext" && method.DeclaringType.Name.StartsWith("<", StringComparison.Ordinal);
 
-        static IEnumerable<Instruction> Holder(ILProcessor il, MethodDefinition method, VariableDefinition frame, Calls probe)
+        /// <summary>The object the method itself belongs to.</summary>
+        static IEnumerable<Instruction> Holder(ILProcessor il, MethodDefinition method, VariableDefinition frame, string unset, Calls probe)
+        {
+            TypeReference self = method.DeclaringType;
+            if (self.HasGenericParameters) self = self.MakeGenericInstanceType(self.GenericParameters.ToArray<TypeReference>());
+            var load = il.Create(OpCodes.Ldarg, method.Body.ThisParameter);
+            var hoisted = Hoisted(il, load, self, frame, unset, probe).ToList();
+            // In a struct, this is its address.
+            if (self.IsValueType) hoisted.Insert(hoisted.IndexOf(load) + 1, il.Create(OpCodes.Ldobj, self));
+            return hoisted;
+        }
+
+        static IEnumerable<Instruction> Hoisted(ILProcessor il, Instruction load, TypeReference type, VariableDefinition frame, string unset, Calls probe)
         {
             yield return il.Create(OpCodes.Ldloc, frame);
-            yield return il.Create(OpCodes.Ldarg, method.Body.ThisParameter);
-            if (method.DeclaringType.IsValueType)
-            {
-                TypeReference self = method.DeclaringType;
-                if (self.HasGenericParameters) self = self.MakeGenericInstanceType(self.GenericParameters.ToArray<TypeReference>());
-                yield return il.Create(OpCodes.Ldobj, self);
-                yield return il.Create(OpCodes.Box, self);
-            }
+            yield return load;
+            if (type.IsValueType) yield return il.Create(OpCodes.Box, type);
+            yield return unset.Length == 0 ? il.Create(OpCodes.Ldnull) : il.Create(OpCodes.Ldstr, unset);
             yield return il.Create(OpCodes.Call, probe.Hoisted);
         }
 
@@ -176,12 +221,13 @@ namespace PluginToolkit
 
         sealed class Calls
         {
-            public readonly MethodReference Enter, Line, Value, Hoisted;
+            public readonly MethodReference Enter, Leave, Line, Value, Hoisted;
 
             public Calls(ModuleDefinition module)
             {
                 MethodReference Import(string name) => module.ImportReference(typeof(Probe).GetMethod(name));
                 Enter = Import(nameof(Probe.Enter));
+                Leave = Import(nameof(Probe.Leave));
                 Line = Import(nameof(Probe.Line));
                 Value = Import(nameof(Probe.Value));
                 Hoisted = Import(nameof(Probe.Hoisted));

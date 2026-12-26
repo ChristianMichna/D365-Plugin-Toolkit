@@ -13,6 +13,8 @@ namespace PluginToolkit
 
         public static int Enter(int method) => Recorder.Current?.Enter(method) ?? 0;
 
+        public static void Leave(int frame) => Recorder.Current?.Leave(frame);
+
         public static void Line(int frame, int line) => Recorder.Current?.Line(frame, line);
 
         public static void Value(int frame, string name, object value, RuntimeTypeHandle type) => Recorder.Current?.Value(frame, name, value, Type.GetTypeFromHandle(type));
@@ -21,16 +23,20 @@ namespace PluginToolkit
         /// Variables a lambda, an iterator or an async method uses live in an object the compiler has made. For the user they
         /// are still plain variables.
         /// </summary>
-        public static void Hoisted(int frame, object holder)
+        /// <param name="unset">The keys of the fields that the method writes only after this line. Until then they hold nonsense.</param>
+        public static void Hoisted(int frame, object holder, string unset)
         {
             if (holder == null || Recorder.Current == null) return;
             foreach (var field in Known.GetOrAdd(holder.GetType(), FieldsOf))
             {
+                if (unset != null && unset.Contains(field.Key)) continue;
                 var value = field.Info.GetValue(holder);
-                if (field.Name == null) Hoisted(frame, value);
+                if (field.Name == null) Hoisted(frame, value, unset);
                 else Recorder.Current?.Value(frame, field.Name, value, field.Info.FieldType);
             }
         }
+
+        internal static string Key(string typeName, string fieldName) => "|" + typeName + "." + fieldName + "|";
 
         internal static bool IsHolder(string typeName) => typeName.StartsWith("<>c__DisplayClass", StringComparison.Ordinal);
 
@@ -51,9 +57,10 @@ namespace PluginToolkit
         sealed class Field
         {
             public readonly FieldInfo Info;
+            public readonly string Key;
             /// <summary>Null for another holder inside this one.</summary>
             public readonly string Name;
-            public Field(FieldInfo info, string name) { Info = info; Name = name; }
+            public Field(FieldInfo info, string name) { Info = info; Name = name; Key = Probe.Key(info.DeclaringType.Name, info.Name); }
         }
     }
 }

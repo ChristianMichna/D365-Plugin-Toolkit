@@ -1,19 +1,27 @@
 #nullable enable
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
 using Microsoft.Xrm.Sdk.Query;
 
 namespace PluginToolkit.Tests;
 
 /// <summary>Calls the helper the way Dataverse does, with a few rows in memory instead of an environment.</summary>
-sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IOrganizationService
+sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyTypesAssemblyProvider, IOrganizationService
 {
+    /// <summary>Where Dataverse looks for early-bound classes.</summary>
+    public Assembly? ProxyTypesAssembly { get; set; }
+
     static readonly string Build = Path.Combine(Here(), "../Samples/Sales/bin/{0}/net462/");
     public static readonly Guid Opportunity = new("6f1c2a40-0000-4000-8000-000000009be2");
+
+    public static readonly Guid Account = new("6f1c2a40-0000-4000-8000-00000000acc0");
 
     readonly List<Entity> rows =
     [
         new("opportunity", Opportunity) { ["name"] = "Framework 2027", ["ownerid"] = new EntityReference("systemuser", Guid.Parse("11111111-0000-4000-8000-000000000001")) { Name = "Anna Berger" } },
+        new("account", Account) { ["name"] = "Contoso" },
         new("con_setting", Guid.NewGuid()) { ["con_name"] = "ApprovalLimit", ["con_value"] = "50000" },
     ];
     readonly FakeContext context = new();
@@ -82,7 +90,14 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IOrganizat
         return Guid.NewGuid();
     }
     Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet) =>
-        rows.FirstOrDefault(row => row.LogicalName == entityName && row.Id == id) ?? throw new InvalidOperationException($"{entityName} With Id = {id} Does Not Exist");
+        Typed(rows.FirstOrDefault(row => row.LogicalName == entityName && row.Id == id) ?? throw new InvalidOperationException($"{entityName} With Id = {id} Does Not Exist"));
+
+    Entity Typed(Entity row)
+    {
+        var own = ProxyTypesAssembly?.GetTypes().SingleOrDefault(type => type.GetCustomAttribute<EntityLogicalNameAttribute>()?.LogicalName == row.LogicalName);
+        return own == null ? row : (Entity)typeof(Entity).GetMethod("ToEntity")!.MakeGenericMethod(own).Invoke(row, null)!;
+    }
+
     EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((QueryExpression)query).EntityName)]);
     void IOrganizationService.Update(Entity entity) => throw new NotSupportedException();
     void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();

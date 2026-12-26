@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
-        <!-- The sources of the helper run here under modern .NET, so the tests need no Windows. The live contract runs the real file in the sandbox. -->
+        <!-- The sources of the helper run here under modern .NET, so the tests need no Windows. -->
         <TargetFramework>net8.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <RootNamespace>PluginToolkit.Tests</RootNamespace>

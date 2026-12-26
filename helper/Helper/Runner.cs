@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
 
 namespace PluginToolkit
 {
@@ -33,11 +34,14 @@ namespace PluginToolkit
             var type = assembly.GetType(request.ClassName)
                 ?? throw new InvalidPluginExecutionException("The build has no class " + request.ClassName + ".");
             var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request.Message, Inputs.Read(request.Inputs));
-            var recorder = new Recorder(assembly, methods);
+            var recorder = new Recorder(methods);
+            var own = new RunServices(services, context, recorder);
+            // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
+            if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
             Exception error = null;
             using (recorder.Start())
             {
-                try { Create(type).Execute(new RunServices(services, context, recorder)); }
+                try { Create(type).Execute(own); }
                 catch (TargetInvocationException wrapped) when (wrapped.InnerException != null) { error = wrapped.InnerException; }
                 catch (Exception thrown) { error = thrown; }
             }

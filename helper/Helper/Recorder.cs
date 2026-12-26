@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using Microsoft.Xrm.Sdk;
@@ -22,7 +22,7 @@ namespace PluginToolkit
         [ThreadStatic] static bool busy;
 
         /// <summary>The run on this thread or in this chain of tasks. Null when woven code runs on after its run has ended.</summary>
-        internal static Recorder Current => Active.Value;
+        internal static Recorder Current => !busy && Active.Value is Recorder recorder && !recorder.ended ? recorder : null;
 
         /// <summary>Dataverse stops a call after two minutes and would throw the recording away. An endless loop ends here instead.</summary>
         static readonly TimeSpan Longest = TimeSpan.FromSeconds(100);
@@ -31,18 +31,20 @@ namespace PluginToolkit
         readonly EventLog log = new EventLog();
         readonly Stopwatch clock = new Stopwatch();
         readonly Stopwatch reading = new Stopwatch();
-        readonly Dictionary<string, string> last = new Dictionary<string, string>();
-        readonly Dictionary<Exception, object[]> thrown = new Dictionary<Exception, object[]>(new ByReference());
+        /// <summary>The frames each thread is in, the last one on top. A later frame has a higher number.</summary>
+        readonly ThreadLocal<Stack<int>> open = new ThreadLocal<Stack<int>>(() => new Stack<int>());
+        /// <summary>The values of the variables in each open frame.</summary>
+        readonly Dictionary<int, Dictionary<string, string>> last = new Dictionary<int, Dictionary<string, string>>();
+        readonly ConditionalWeakTable<Exception, object[]> thrown = new ConditionalWeakTable<Exception, object[]>();
         readonly List<Method> methods;
-        readonly ValueText values;
         readonly TimeSpan longest;
+        volatile bool ended;
         int frames;
 
-        internal Recorder(Assembly build, List<Method> methods, TimeSpan? longest = null)
+        internal Recorder(List<Method> methods, TimeSpan? longest = null)
         {
             this.methods = methods;
             this.longest = longest ?? Longest;
-            values = new ValueText(build);
         }
 
         internal IDisposable Start()
@@ -61,8 +63,8 @@ namespace PluginToolkit
                 return new Recording
                 {
                     DurationMs = clock.ElapsedMilliseconds,
-                    Outputs = outputs.Select(output => new Output { Name = output.Key, Type = TypeName.Of(output.Value?.GetType()), Text = values.Of(output.Value, ValueText.Long) }).ToList(),
-                    Error = error == null ? null : new Failure { Type = error.GetType().FullName, Message = error.Message, At = PlaceOf(error, events) },
+                    Outputs = outputs.Select(output => new Output { Name = output.Key, Type = TypeName.Of(output.Value?.GetType()), Text = ValueText.Of(output.Value, ValueText.Long) }).ToList(),
+                    Error = error == null ? null : new Failure { Type = error.GetType().FullName, Message = Quietly(() => error.Message), At = PlaceOf(error, events) },
                     Methods = methods,
                     Events = events,
                 };
@@ -74,14 +76,37 @@ namespace PluginToolkit
             lock (log)
             {
                 log.Add(new object[] { "e", ++frames, method });
+                last[frames] = new Dictionary<string, string>();
+                open.Value.Push(frames);
                 return frames;
+            }
+        }
+
+        internal void Leave(int frame)
+        {
+            lock (log) Close(frame);
+        }
+
+        /// <summary>This frame is over, and with it all it has called. One that an exception has ended does not say so itself.</summary>
+        void Close(int frame)
+        {
+            var inside = open.Value;
+            while (inside.Count > 0 && inside.Peek() >= frame)
+            {
+                var over = inside.Pop();
+                last.Remove(over);
+                log.End(over);
             }
         }
 
         internal void Line(int frame, int line)
         {
             if (clock.Elapsed > longest) throw new TimeoutException("The run was stopped after " + longest.TotalSeconds + " seconds.");
-            lock (log) log.Add(new object[] { "l", frame, line, clock.ElapsedMilliseconds });
+            lock (log)
+            {
+                Close(frame + 1);
+                log.Add(new object[] { "l", frame, line, clock.ElapsedMilliseconds });
+            }
         }
 
         internal void Value(int frame, string name, object value, Type type)
@@ -91,13 +116,13 @@ namespace PluginToolkit
             var isStandIn = value is RunServices || value is RunService;
             lock (log)
             {
+                if (!last.TryGetValue(frame, out var known)) return;
                 reading.Start();
-                var text = isStandIn ? TypeName.Of(type) : Quietly(() => values.Of(value, ValueText.Short));
+                var text = isStandIn ? TypeName.Of(type) : Quietly(() => ValueText.Of(value, ValueText.Short));
                 reading.Stop();
-                var key = frame + " " + name;
-                if (!last.TryGetValue(key, out var before) || before != text)
+                if (!known.TryGetValue(name, out var before) || before != text)
                 {
-                    last[key] = text;
+                    known[name] = text;
                     log.Add(new object[] { "v", frame, name, TypeName.Of(isStandIn || value == null ? type : value.GetType()), text });
                 }
                 if (reading.Elapsed > LongestReading) log.Add(new object[] { "novalues" });
@@ -106,57 +131,65 @@ namespace PluginToolkit
 
         internal void Trace(string text)
         {
-            lock (log) log.Add(new object[] { "t", ValueText.Cut(text ?? "", ValueText.Long) });
+            Add(new object[] { "t", ValueText.Cut(text ?? "", ValueText.Long) });
+        }
+
+        /// <summary>Services still work after the run, for a task that goes on.</summary>
+        void Add(object[] entry)
+        {
+            lock (log)
+                if (!ended) log.Add(entry);
         }
 
         internal T Call<T>(string message, string table, object request, Func<T> work)
         {
             // The plug-in may change the record later, so it is read before.
-            var sent = Quietly(() => values.Of(request, ValueText.Long));
+            var sent = Quietly(() => ValueText.Of(request, ValueText.Long));
             var start = clock.ElapsedMilliseconds;
             string answer = null, error = null;
             try
             {
                 var result = work();
-                answer = result == null ? null : Quietly(() => values.Of(result, ValueText.Long));
+                answer = result == null ? null : Quietly(() => ValueText.Of(result, ValueText.Long));
                 return result;
             }
             catch (Exception refused)
             {
-                error = refused.Message;
+                error = Quietly(() => refused.Message);
                 throw;
             }
             finally
             {
-                lock (log) log.Add(new object[] { "c", message, table, sent, answer, error, start, clock.ElapsedMilliseconds - start });
+                Add(new object[] { "c", message, table, sent, answer, error, start, clock.ElapsedMilliseconds - start });
             }
         }
 
         /// <summary>For a recording that is too large: the calls in short and the end of the run, where a crash is.</summary>
-        internal static List<object[]> Shorten(List<object[]> events, Failure error)
+        internal static List<object[]> Shorten(List<object[]> events, Failure error, int length)
         {
-            const int tail = 1500, length = 500;
+            const int tail = 1500;
             var from = events.Count - tail;
             var cause = error != null && error.At >= 0 ? events[error.At] : null;
-            var kept = events.Where((entry, index) => index >= from || !EventLog.IsStep(entry) || (string)entry[0] == "e").ToList();
-            var skipped = events.Count - kept.Count;
+            var gaps = events.Where(entry => (string)entry[0] == "skip").ToList();
+            var kept = events.Except(gaps).Where((entry, index) => index >= from || !EventLog.IsStep(entry) || (string)entry[0] == "e").ToList();
+            var skipped = gaps.Sum(gap => (int)gap[1]) + events.Count - gaps.Count - kept.Count;
             foreach (var entry in kept)
                 for (var i = 1; i < entry.Length; i++)
                     if (entry[i] is string text) entry[i] = ValueText.Cut(text, length);
-            kept.Insert(Math.Max(0, kept.Count - tail), new object[] { "skip", skipped });
+            if (skipped > 0) kept.Insert(Math.Max(0, kept.Count - tail), new object[] { "skip", skipped });
             if (cause != null) error.At = kept.IndexOf(cause);
             return kept;
         }
 
         void Thrown(object sender, FirstChanceExceptionEventArgs args)
         {
-            if (busy || Current != this) return;
+            if (Current != this) return;
             lock (log)
             {
                 // Thrown again on its way up, it is still the same one.
-                if (thrown.ContainsKey(args.Exception)) return;
-                var entry = new object[] { "x", args.Exception.GetType().FullName, Quietly(() => ValueText.Cut(args.Exception.Message, ValueText.Long)) };
-                thrown[args.Exception] = entry;
+                if (thrown.TryGetValue(args.Exception, out _)) return;
+                var entry = new object[] { "x", args.Exception.GetType().FullName, Quietly(() => ValueText.Cut(ValueText.MessageOf(args.Exception) ?? "", ValueText.Long)) };
+                thrown.Add(args.Exception, entry);
                 log.Add(entry);
             }
         }
@@ -167,8 +200,9 @@ namespace PluginToolkit
             var chain = new List<Exception>();
             for (var next = error; next != null; next = next.InnerException) chain.Add(next);
             chain.Reverse();
-            var first = chain.FirstOrDefault(thrown.ContainsKey);
-            return first == null ? -1 : events.IndexOf(thrown[first]);
+            foreach (var next in chain)
+                if (thrown.TryGetValue(next, out var entry)) return events.IndexOf(entry);
+            return -1;
         }
 
         static string Quietly(Func<string> work)
@@ -186,16 +220,11 @@ namespace PluginToolkit
             public Stop(Recorder recorder) { this.recorder = recorder; }
             public void Dispose()
             {
+                recorder.ended = true;
                 recorder.clock.Stop();
                 AppDomain.CurrentDomain.FirstChanceException -= recorder.Thrown;
                 Active.Value = null;
             }
-        }
-
-        sealed class ByReference : IEqualityComparer<Exception>
-        {
-            public bool Equals(Exception one, Exception other) => ReferenceEquals(one, other);
-            public int GetHashCode(Exception one) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(one);
         }
     }
 }

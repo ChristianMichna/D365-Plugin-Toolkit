@@ -13,7 +13,7 @@ The helper is done, the window comes next. The helper (`helper/`) is a small Cus
 - runs one of them in the sandbox, inside the transaction of the call and with the real services,
 - records every line with its variables, also in lambdas, iterators and async methods, every call of the environment with its answer and duration, traces and
   exceptions, and finds the line behind an error that the code has caught and wrapped,
-- reads PDB files in the portable format and in the old one of Windows. Without a PDB a build still runs, but only its calls are recorded,
+- reads PDB files in the portable format and in the old one of Windows. Without a PDB a build still runs, but only its calls are recorded, and nothing ends an endless loop before Dataverse does,
 - rolls everything back, unless the data shall stay,
 - ends a run after 100 seconds, before Dataverse does, so that an endless loop has a recording too. Of a long loop it keeps the first 5,000 and the last
   2,000 steps.

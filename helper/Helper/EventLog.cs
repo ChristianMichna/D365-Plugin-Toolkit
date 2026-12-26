@@ -16,6 +16,9 @@ namespace PluginToolkit
         readonly Queue<object[]> tail = new Queue<object[]>();
         readonly Dictionary<int, object[]> begun = new Dictionary<int, object[]>();
         readonly Dictionary<int, Dictionary<string, object[]>> values = new Dictionary<int, Dictionary<string, object[]>>();
+        /// <summary>The frames that are over, with the number of tail entries there had been until then.</summary>
+        readonly Queue<KeyValuePair<int, long>> ended = new Queue<KeyValuePair<int, long>>();
+        long queued, dropped;
         int skipped;
 
         /// <summary>Whether it only shows the way through the code.</summary>
@@ -29,8 +32,12 @@ namespace PluginToolkit
                 return;
             }
             tail.Enqueue(entry);
+            queued++;
             if (tail.Count > Last) Drop(tail.Dequeue());
         }
+
+        /// <summary>Nothing of this frame will follow. It is forgotten as soon as its last step has left the tail.</summary>
+        public void End(int frame) => ended.Enqueue(new KeyValuePair<int, long>(frame, queued));
 
         public List<object[]> Take()
         {
@@ -42,6 +49,18 @@ namespace PluginToolkit
         }
 
         void Drop(object[] entry)
+        {
+            Remember(entry);
+            dropped++;
+            while (ended.Count > 0 && ended.Peek().Value <= dropped)
+            {
+                var frame = ended.Dequeue().Key;
+                begun.Remove(frame);
+                values.Remove(frame);
+            }
+        }
+
+        void Remember(object[] entry)
         {
             if (!IsStep(entry) && between.Count < Between)
             {

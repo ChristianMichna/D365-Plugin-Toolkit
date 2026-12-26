@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Query;
 
 namespace Contoso.Sales
 {
@@ -26,8 +27,15 @@ namespace Contoso.Sales
                 case "caught": answer = Caught("no number"); break;
                 case "loop": answer = Loop(20000); break;
                 case "endless": answer = Endless(); break;
+                case "endlesscalls": answer = EndlessCalls(); break;
                 case "dependency": answer = Pricing.Discount.For(2000m); break;
                 case "noise": answer = Noise(trace); break;
+                case "local": answer = Local(3); break;
+                case "earlybound": answer = EarlyBound(service, (EntityReference)context.InputParameters["Target"]); break;
+                case "ownerror": answer = OwnError(5); break;
+                case "collection": answer = Collection(); break;
+                case "lazy": answer = Lazy(); break;
+                case "friend": answer = Pricing.Friends.Price(100m); break;
                 case "ref": answer = ByReference(); break;
                 case "inputs": answer = string.Join("|", context.InputParameters.Select(pair => pair.Key + ":" + pair.Value?.GetType().Name)); break;
                 default: throw new InvalidPluginExecutionException("Unknown shape " + shape + ", " + unsecure);
@@ -44,6 +52,58 @@ namespace Contoso.Sales
                 var product = number * factor;
                 return product + offset;
             }).Sum();
+        }
+
+        static int Local(int factor)
+        {
+            var offset = 10;
+            int Add(int number)
+            {
+                return number * factor + offset;
+            }
+            var sum = Add(1) + Add(2);
+            return sum;
+        }
+
+        static string EarlyBound(IOrganizationService service, EntityReference target)
+        {
+            var account = (Account)service.Retrieve(target.LogicalName, target.Id, new ColumnSet("name"));
+            account.Name = account.Name + "!";
+            var changed = new Account { Id = account.Id, Name = account.Name };
+            return changed.Name;
+        }
+
+        static int OwnError(int limit)
+        {
+            try
+            {
+                throw new LimitExceeded(limit);
+            }
+            catch (LimitExceeded problem)
+            {
+                var length = problem.Message.Length;
+                return length;
+            }
+        }
+
+        static int Collection()
+        {
+            var basket = new Basket();
+            var count = basket.Count;
+            return count + basket.Asked;
+        }
+
+        static int Lazy()
+        {
+            var asked = 0;
+            var record = new Entity("account") { ["name"] = "Contoso", ["revenue"] = 5 };
+            var texts = record.Attributes.Where(pair =>
+            {
+                asked++;
+                return pair.Value is string;
+            });
+            var found = texts.Count();
+            return asked + found;
         }
 
         static async Task<int> Twice(int input)
@@ -106,6 +166,31 @@ namespace Contoso.Sales
                 rounds = rounds % 1000 + 1;
             }
             return rounds;
+        }
+
+        /// <summary>Every round calls a method, throws and catches.</summary>
+        static int EndlessCalls()
+        {
+            var rounds = 0;
+            while (rounds >= 0)
+            {
+                try
+                {
+                    rounds = Next(rounds);
+                }
+                catch (FormatException)
+                {
+                    rounds = 1;
+                }
+            }
+            return rounds;
+        }
+
+        static int Next(int rounds)
+        {
+            var next = rounds + 1;
+            if (next % 100 == 0) throw new FormatException();
+            return next;
         }
 
         /// <summary>Traces much that cannot be packed, and crashes at the end.</summary>
