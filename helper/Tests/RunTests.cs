@@ -151,8 +151,7 @@ public class RunTests
     [Fact]
     public void Shows_early_bound_records_and_own_exceptions_by_what_the_sdk_has_stored()
     {
-        var phone = "\n  telephone1: \"030 99\"";
-        Assert.Equal([$"account {Sandbox.Account}\n  name: \"Contoso\"{phone}", $"account {Sandbox.Account}\n  name: \"Contoso!\"{phone}"], Shape("earlybound").Values("CodeShapes.EarlyBound", "account"));
+        Assert.Equal([$"account {Sandbox.Account}\n  name: \"Contoso\"", $"account {Sandbox.Account}\n  name: \"Contoso!\""], Shape("earlybound").Values("CodeShapes.EarlyBound", "account"));
         Assert.Equal(["LimitExceeded\n  limit: 5"], Shape("ownerror").Values("CodeShapes.OwnError", "problem"));
         Assert.Equal(["Basket\n  items: [3]\n    1\n    2\n    3\n  asked: 0", "Basket\n  items: [3]\n    1\n    2\n    3\n  asked: 1"], Shape("collection").Values("CodeShapes.Collection", "basket"));
     }

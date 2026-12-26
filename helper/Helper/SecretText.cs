@@ -15,7 +15,12 @@ namespace PluginToolkit
 
         readonly string secret;
 
-        public SecretText(string secret) { this.secret = secret?.Length >= Shortest ? secret : null; }
+        public SecretText(string secret)
+        {
+            // Without the spaces around it, because many plug-ins trim it.
+            secret = secret?.Trim();
+            this.secret = secret?.Length >= Shortest ? secret : null;
+        }
 
         public void Hide(object[] entry)
         {

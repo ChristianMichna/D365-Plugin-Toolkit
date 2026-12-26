@@ -31,6 +31,7 @@ public class DemoTests
     public void The_step_in_the_demo_is_what_the_helper_answers()
     {
         var request = StepTests.Run("Update", 20, StepTests.Change(("telephone1", "030 12 34")), StepTests.Before);
+        request.Step.Id = Sandbox.StepId.ToString();
         Check("watchAccount.json", Written(new Sandbox().Record(request).Raw));
     }
 

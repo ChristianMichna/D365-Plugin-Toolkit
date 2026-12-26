@@ -25,6 +25,7 @@ namespace PluginToolkit
         public Step Step { get; }
         /// <summary>A step for every table gets the one of its record. Null for a message without a record.</summary>
         public string Table { get; }
+        string RecordTable => (target as Entity)?.LogicalName ?? (target as EntityReference)?.LogicalName;
         public Guid Record { get; private set; }
         public Guid UserId { get; }
         public EntityImageCollection Before { get; } = new EntityImageCollection();
@@ -39,13 +40,14 @@ namespace PluginToolkit
             UserId = string.IsNullOrEmpty(step.UserId) ? caller : Guid.Parse(step.UserId);
             // SetState calls its record so.
             target = new[] { "Target", "EntityMoniker" }.Select(name => inputs.TryGetValue(name, out var value) ? value : null).FirstOrDefault(value => value != null);
-            Table = step.Table ?? (target as Entity)?.LogicalName ?? (target as EntityReference)?.LogicalName;
+            Table = step.Table ?? RecordTable;
             Record = (target as Entity)?.Id ?? (target as EntityReference)?.Id ?? Guid.Empty;
         }
 
         /// <summary>Everything up to the moment Dataverse calls the plug-in.</summary>
         public void Prepare(ParameterCollection outputs)
         {
+            if (RecordTable != null && RecordTable != Table) throw new InvalidPluginExecutionException("The step is for " + Table + ", but the record is one of " + RecordTable + ".");
             // Images show every column, whatever the user may see.
             var system = factory.CreateOrganizationService(null);
             var table = Table == null ? null : ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;

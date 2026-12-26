@@ -82,7 +82,7 @@ export async function loadSteps(client: DataverseClient, assembly: string): Prom
             const className = row.plugintypeid.typename;
             const step = {
                 id: row.sdkmessageprocessingstepid,
-                name: row.name ?? `${className}: ${message}${table ? ` of ${table}` : ""}`,
+                name: row.name?.trim() || `${className}: ${message}${table ? ` of ${table}` : ""}`,
                 className,
                 message,
                 table,

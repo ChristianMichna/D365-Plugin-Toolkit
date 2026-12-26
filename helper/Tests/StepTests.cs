@@ -67,6 +67,24 @@ public class StepTests
     }
 
     [Fact]
+    public void After_saving_the_image_from_before_still_has_the_old_values_of_its_columns()
+    {
+        var sandbox = new Sandbox();
+        var before = new Image { Alias = "before", Type = 0, Columns = ["telephone1"] };
+        var run = sandbox.Record(Run("Update", 40, Change(("telephone1", "030 12")), before, After));
+        Assert.Equal([$"account {Sandbox.Account}\n  telephone1: \"030 99\""], run.Values("WatchAccount.Run", "before"));
+        Assert.Equal(("Call 030 12", "Phone was 030 99"), (sandbox.Created.Single()["subject"], sandbox.Created.Single()["description"]));
+    }
+
+    [Fact]
+    public void A_record_of_another_table_is_refused()
+    {
+        var target = Change(("telephone1", "1"));
+        target.Table = "contact";
+        Assert.Equal("The step is for account, but the record is one of contact.", new Sandbox().Record(Run("Update", 20, target)).Error);
+    }
+
+    [Fact]
     public void A_new_record_is_there_after_saving_and_not_before()
     {
         var sandbox = new Sandbox();
@@ -95,6 +113,7 @@ public class StepTests
     [InlineData("<password>hunter2</password>", 1500)]
     [InlineData("<password>hunter2</password>", 15_000)]
     [InlineData("telephone1")]
+    [InlineData("pass-4711\n")]
     public void A_step_gets_its_configurations_and_the_recording_does_not_show_the_secure_one(string secret, int more = 0)
     {
         var request = Run("Update", 40, Change(("telephone1", "1")), After);
@@ -104,7 +123,7 @@ public class StepTests
         var run = sandbox.Record(request);
         Assert.Equal("Ring 1", sandbox.Created.Single()["subject"]);
         Assert.StartsWith("Update of account in stage 40, secure configuration: (secure configuration)", (string)run.Events("t").First()[2]);
-        Assert.DoesNotContain(secret, run.Events("v").Select(value => (string)value[4]).Concat(run.Events("t").Select(trace => (string)trace[2])).Aggregate(string.Concat));
+        Assert.DoesNotContain(secret.Trim(), run.Events("v").Select(value => (string)value[4]).Concat(run.Events("t").Select(trace => (string)trace[2])).Aggregate(string.Concat));
         // Names of the code stay what they are.
         Assert.Contains("secureConfiguration", run.Events("v").Select(value => (string)value[2]));
     }
@@ -169,8 +188,9 @@ public class StepTests
     {
         var request = Run("Update", stage, Change(("telephone1", "1")), After);
         request.Step.Mode = mode;
+        request.Step.Id = Sandbox.StepId.ToString();
         var trace = (string)new Sandbox().Record(request).Events("t").Last()[2];
-        Assert.Equal($"{Sandbox.Account} mode {mode} in transaction {isInTransaction}", trace);
+        Assert.Equal($"{Sandbox.Account} mode {mode} in transaction {isInTransaction}, step {Sandbox.StepId}", trace);
     }
 
     [Fact]

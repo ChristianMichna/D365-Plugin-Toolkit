@@ -114,8 +114,13 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         Created.Add(entity);
         return Guid.NewGuid();
     }
-    Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet) =>
-        Typed(Find(entityName, id));
+    /// <summary>A copy of what is asked for, so that a forgotten column shows and a later change does not.</summary>
+    Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet)
+    {
+        var copy = new Entity(entityName, id);
+        copy.Attributes.AddRange(Find(entityName, id).Attributes.Where(column => columnSet.AllColumns || columnSet.Columns.Contains(column.Key)));
+        return Typed(copy);
+    }
 
     Entity Find(string table, Guid id) =>
         rows.FirstOrDefault(row => row.LogicalName == table && row.Id == id) ?? throw new InvalidOperationException($"{table} With Id = {id} Does Not Exist");

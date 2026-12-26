@@ -13,16 +13,16 @@ namespace Contoso.Sales
         public WatchAccount(string configuration, string secureConfiguration)
         {
             subject = string.IsNullOrEmpty(configuration) ? "Call" : configuration;
-            secret = secureConfiguration;
+            secret = secureConfiguration?.Trim();
         }
 
         protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
         {
             trace.Trace("{0} of {1} in stage {2}, secure configuration: {3}", context.MessageName, context.PrimaryEntityName, context.Stage, secret);
-            trace.Trace("{0} mode {1} in transaction {2}", context.PrimaryEntityId, context.Mode, context.IsInTransaction);
+            trace.Trace("{0} mode {1} in transaction {2}, step {3}", context.PrimaryEntityId, context.Mode, context.IsInTransaction, context.OwningExtension.Id);
             if (context.MessageName == "SetState")
             {
-                context.OutputParameters["name"] = context.PreEntityImages["before"]["name"];
+                context.OutputParameters["name"] = ((IPluginExecutionContext4)context).PreEntityImagesCollection[0]["before"]["name"];
                 return;
             }
             if (context.MessageName == "Delete")
@@ -30,19 +30,21 @@ namespace Contoso.Sales
                 throw new InvalidPluginExecutionException(context.PreEntityImages["before"].GetAttributeValue<string>("name") + " must stay.");
             }
             var target = (Entity)context.InputParameters["Target"];
+            context.PreEntityImages.TryGetValue("before", out var before);
             if (context.Stage < 40)
             {
                 if (subject == "Show") Show(target, context, service, trace);
                 var phone = target.GetAttributeValue<string>("telephone1");
                 if (phone == null) return;
                 target["telephone1"] = phone.Replace(" ", "");
-                if (context.PreEntityImages.TryGetValue("before", out var before)) target["description"] = "Phone was " + before.GetAttributeValue<string>("telephone1");
+                if (before != null) target["description"] = "Phone was " + before.GetAttributeValue<string>("telephone1");
                 target.Attributes.Remove("fax");
                 return;
             }
             var account = context.PostEntityImages["after"];
             var call = new Entity("task");
             call["subject"] = subject + " " + account.GetAttributeValue<string>("telephone1");
+            if (before != null) call["description"] = "Phone was " + before.GetAttributeValue<string>("telephone1");
             call["regardingobjectid"] = target.ToEntityReference();
             service.Create(call);
         }
