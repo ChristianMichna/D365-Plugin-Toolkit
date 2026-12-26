@@ -73,8 +73,10 @@ export function RunView({ run, failure, onChange }: Props) {
     const { steps, crash } = recording;
     const [view, setView] = useState<"code" | "timeline">(steps.length ? "code" : "timeline");
     const [step, setStep] = useState(() => {
-        // Not in the base class that most projects have in front of their own code.
-        const first = steps.findIndex(({ method }) => method.startsWith(`${nameOf(run.target)}.`));
+        // The first line that does something, and not in the base class that most projects have in front of their own code.
+        const first = steps.findIndex(
+            ({ method, file, line }) => method.startsWith(`${nameOf(run.target)}.`) && run.sources[file]?.lines[line - 1]?.trim() !== "{",
+        );
         return crash?.origin.step ?? Math.max(first, 0);
     });
     const segment = (each: "code" | "timeline") => (

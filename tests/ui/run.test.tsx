@@ -34,7 +34,7 @@ test("shows on the timeline what was asked and answered, and leads back to the l
     await start("Service contract");
     expect(within(result()).getByText("ApprovalCount")).toBeVisible();
     // The class of the user, not the base class before it.
-    expect(currentLine()).toBe("9        {");
+    expect(currentLine()).toContain('context.InputParameters["Target"]');
     await click("Zeitachse");
     const calls = within(screen.getByRole("group", { name: "Aufrufe dieses Laufs" })).getAllByRole("button");
     expect(calls.map((call) => call.textContent)).toEqual([

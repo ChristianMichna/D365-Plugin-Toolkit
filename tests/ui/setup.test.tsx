@@ -17,6 +17,16 @@ test("leads from an empty environment to the first form", async () => {
     expect(within(screen.getByRole("group", { name: "Umgebung" })).getByText("Contoso")).toBeVisible();
 });
 
+test("takes the helper out of the environment again", async () => {
+    const { click, world } = await openProject();
+    await click(/^Contoso\.Sales\.dll/);
+    await click("Aus der Umgebung entfernen");
+    expect(await screen.findByRole("button", { name: "Helfer installieren" })).toBeVisible();
+    expect(world.helper).toBeNull();
+    // Without it nothing can run.
+    expect(screen.queryByRole("button", { name: "Weiter" })).toBeNull();
+});
+
 test("does nothing in a production environment", async () => {
     openWindow((world) => (world.environment.stage = "Production"));
     expect(await screen.findByText(/ist in PPTB als Production eingetragen/)).toBeVisible();

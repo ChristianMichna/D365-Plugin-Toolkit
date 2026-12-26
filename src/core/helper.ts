@@ -7,7 +7,7 @@ import { collectionUrl, getRows, textLiteral } from "./webApi";
 import { pack, unpack } from "./wire";
 
 const API = "plugkit_Run";
-const HELPER_SOLUTION = "plugkit_helper";
+const IS_HELPER = `uniquename eq ${textLiteral("plugkit_helper")}`;
 export const HELPER_VERSION = version;
 
 export type HelperState = { kind: "missing" } | { kind: "ready" } | { kind: "older" | "newer"; version: string };
@@ -18,7 +18,7 @@ function compareVersions(one: string, other: string): number {
 }
 
 export async function loadHelperState(client: DataverseClient): Promise<HelperState> {
-    const url = collectionUrl("solutions", { select: ["version"], filter: `uniquename eq ${textLiteral(HELPER_SOLUTION)}` });
+    const url = collectionUrl("solutions", { select: ["version"], filter: IS_HELPER });
     const [installed] = await getRows<{ version: string }>(client, url);
     if (!installed) return { kind: "missing" };
     const difference = compareVersions(installed.version, version);
@@ -41,6 +41,12 @@ export async function installHelper(actions: DataverseActions): Promise<void> {
     } catch (error) {
         throw messageOf(error).includes(BUSY) ? new ProblemError("busy", messageOf(error)) : error;
     }
+}
+
+/** Deleting its solution removes the helper with everything that came with it. */
+export async function removeHelper(client: DataverseClient, actions: DataverseActions): Promise<void> {
+    const url = collectionUrl("solutions", { select: ["solutionid"], filter: IS_HELPER });
+    for (const { solutionid } of await getRows<{ solutionid: string }>(client, url)) await actions.remove("solution", solutionid);
 }
 
 /** One value for the plug-in, written the same in every language: 1.5, true, 2026-12-31T10:00:00Z. For a record its id. */

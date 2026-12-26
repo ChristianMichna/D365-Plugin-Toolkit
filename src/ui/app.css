@@ -523,6 +523,7 @@ textarea.field {
 /* A run */
 .result {
     display: flex;
+    flex-wrap: wrap;
     flex: none;
     align-items: center;
     gap: 12px;
@@ -609,9 +610,7 @@ textarea.field {
 
 .code li {
     display: flex;
-    align-items: center;
-    width: max-content;
-    min-width: 100%;
+    align-items: flex-start;
     min-height: 22px;
     border-radius: 6px;
     scroll-margin: 88px;
@@ -625,9 +624,15 @@ textarea.field {
     background: var(--bad-surface);
 }
 
+.line-text {
+    flex: 1;
+    min-width: 0;
+}
+
 .code code {
     font-size: 13px;
-    white-space: pre;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
 
 .line-number {
@@ -664,7 +669,7 @@ button.line-number:hover {
     margin: 0 12px 0 20px;
     color: var(--warn);
     font-size: 12px;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
 }
 
 .steps {
@@ -895,9 +900,5 @@ button.time-row[aria-pressed="true"] {
 
     .values {
         flex: 1 1 100%;
-    }
-
-    .result {
-        flex-wrap: wrap;
     }
 }

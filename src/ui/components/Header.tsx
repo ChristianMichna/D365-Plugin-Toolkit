@@ -24,9 +24,9 @@ export function Header({ environment, build, locale, onLocale, onChangeProject, 
                 Plugin Toolkit
             </div>
             {build && (
-                <button type="button" className="tile" title={m.header.changeProject} onClick={onChangeProject}>
+                <button type="button" className="tile" title={m.header.setup} onClick={onChangeProject}>
                     <span className="name">{fileName(build.dll)}</span> <span className="secondary">{m.header.built(m.time(build.builtAt))}</span>
-                    <Icon name="down" size={13} />
+                    <Icon name="folder" />
                 </button>
             )}
             <span className="space" />

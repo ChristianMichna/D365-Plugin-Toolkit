@@ -116,10 +116,12 @@ export function CodeView({ run, step, onStep }: { run: Run; step: number; onStep
                                 ) : (
                                     <span className="line-number off">{line}</span>
                                 )}
-                                <code>
-                                    <Line text={text} />
-                                </code>
-                                {set && <span className="inline-value">{inline(set)}</span>}
+                                <span className="line-text">
+                                    <code>
+                                        <Line text={text} />
+                                    </code>
+                                    {set && <span className="inline-value">{inline(set)}</span>}
+                                </span>
                             </li>
                         );
                     })}

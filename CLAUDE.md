@@ -5,7 +5,7 @@ decisions live in the concept (Claude Doc, German): https://claude.ai/artifact/B
 https://claude.ai/artifact/Ji7fMw5Zy8yKtLLfVyZAbC.
 
 `npm run check` runs everything CI runs for the window, `dotnet test helper/Tests` the tests of the helper. `DATAVERSE_URL=… npm run test:contract:live` runs the
-contract against a real environment and leaves only the helper there.
+contract against a real environment.
 
 ## Layers of the window (enforced by eslint-plugin-boundaries)
 

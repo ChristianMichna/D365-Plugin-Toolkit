@@ -5,9 +5,11 @@ export interface DataverseClient {
     getJson(relativeUrl: string): Promise<unknown>;
 }
 
-/** Calls an action of the Web API by its name. Rejects with the error of Dataverse, whose text may stand anywhere in the message. */
+/** What changes something in Dataverse. `execute` calls an action of the Web API by its name. Rejects with the error of Dataverse, whose text may stand anywhere in the message. */
 export interface DataverseActions {
     execute: (name: string, parameters: Record<string, unknown>) => Promise<unknown>;
+    /** Deletes a row for good. */
+    remove: (table: string, id: string) => Promise<unknown>;
 }
 
 /** The files of the project the user has chosen. The host lets the tool read only inside that folder, and only while the window is open. */

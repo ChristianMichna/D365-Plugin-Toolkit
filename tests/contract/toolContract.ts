@@ -3,7 +3,7 @@ import { beforeAll, expect, test } from "vitest";
 import type { WorkspaceHost } from "../../src/app/workspaceStore";
 import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../src/core/build";
 import { loadCustomApis } from "../../src/core/customApis";
-import { installHelper, loadHelperState, type Input } from "../../src/core/helper";
+import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
 import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
 import { readSources, runTarget } from "../../src/core/run";
@@ -26,7 +26,8 @@ export async function openBuild({ files, actions, folder }: ContractHost): Promi
     return describeBuild(files, actions, await findBuild(files, project));
 }
 
-export function toolContract(open: () => Promise<ContractHost>) {
+/** @param more Tests that need the helper too, which is gone at the end. */
+export function toolContract(open: () => Promise<ContractHost>, more: () => void = () => {}) {
     let host: ContractHost;
     beforeAll(async () => {
         host = await open();
@@ -81,5 +82,13 @@ export function toolContract(open: () => Promise<ContractHost>) {
             return sources[file]!.lines[line - 1];
         };
         expect(lineOf(recording.calls[1]!)).toContain("service.Create(visit)");
+    });
+
+    more();
+
+    test("the helper leaves nothing behind", async () => {
+        await removeHelper(host.client, host.actions);
+        expect(await loadHelperState(host.client)).toEqual({ kind: "missing" });
+        expect(await loadCustomApis(host.client, "PluginToolkit.Helper")).toEqual([]);
     });
 }

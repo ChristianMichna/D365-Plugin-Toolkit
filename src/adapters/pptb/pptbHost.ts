@@ -9,8 +9,9 @@ export const createPptbDataverseClient = (dataverse: Pick<DataverseAPI.API, "que
     getJson: (relativeUrl) => dataverse.queryData(relativeUrl),
 });
 
-export const createPptbDataverseActions = (dataverse: Pick<DataverseAPI.API, "execute">): DataverseActions => ({
+export const createPptbDataverseActions = (dataverse: Pick<DataverseAPI.API, "execute" | "delete">): DataverseActions => ({
     execute: (operationName, parameters) => dataverse.execute({ operationName, operationType: "action", parameters }),
+    remove: (table, id) => dataverse.delete(table, id),
 });
 
 /** PPTB lets the tool read below the folder the user has chosen, until the window closes. */

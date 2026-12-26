@@ -47,7 +47,7 @@ export const en = {
     problems,
     header: {
         built: (time: string) => `built ${time}`,
-        changeProject: "Change project",
+        setup: "Project and helper",
         environment: "Environment",
     },
     place: {
@@ -64,7 +64,9 @@ export const en = {
             title: "Helper in the environment",
             missing: (name: string) =>
                 `The code runs inside Dataverse. For that, "${name}" needs a small Custom API. The tool installs it as a solution of its own.`,
-            remove: 'To remove it later, delete the solution "Plugin Toolkit" in the environment. Nothing else stays.',
+            removeHint: "You can remove it here again at any time. Nothing of it stays.",
+            remove: "Remove from the environment",
+            removing: "Removing …",
             older: (version: string) => `The environment has version ${version}, which is too old for this tool.`,
             newer: (version: string) => `The environment has version ${version}, which is newer than this tool. Please update the tool in PPTB.`,
             ready: "Installed",

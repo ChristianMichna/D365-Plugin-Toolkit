@@ -16,7 +16,7 @@ export const de: Messages = {
     },
     header: {
         built: (time) => `gebaut ${time}`,
-        changeProject: "Projekt wechseln",
+        setup: "Projekt und Helfer",
         environment: "Umgebung",
     },
     place: {
@@ -33,7 +33,9 @@ export const de: Messages = {
             title: "Helfer in der Umgebung",
             missing: (name) =>
                 `Der Code läuft in Dataverse selbst. Dafür braucht „${name}“ eine kleine Custom API. Das Tool installiert sie als eigene Solution.`,
-            remove: "Um sie später zu entfernen, lösche in der Umgebung die Solution „Plugin Toolkit“. Mehr bleibt nicht zurück.",
+            removeHint: "Du kannst sie hier jederzeit wieder entfernen. Davon bleibt nichts zurück.",
+            remove: "Aus der Umgebung entfernen",
+            removing: "Wird entfernt …",
             older: (version) => `In der Umgebung liegt Version ${version}. Sie ist zu alt für dieses Tool.`,
             newer: (version) => `In der Umgebung liegt Version ${version}. Sie ist neuer als dieses Tool. Bitte aktualisiere das Tool in PPTB.`,
             ready: "Installiert",

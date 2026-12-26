@@ -58,7 +58,6 @@ export interface LiveEnvironment {
     actions: DataverseActions;
     /** Adds a row and returns its id. */
     create: (set: string, row: Record<string, unknown>) => Promise<string>;
-    remove: (row: string) => Promise<void>;
 }
 
 export async function createLiveEnvironment(url: string): Promise<LiveEnvironment> {
@@ -76,10 +75,11 @@ export async function createLiveEnvironment(url: string): Promise<LiveEnvironmen
     };
     return {
         client: { getJson: async (path) => (await send("GET", path)).answer },
-        actions: { execute: async (name, parameters) => (await send("POST", name, parameters)).answer },
-        create: async (set, row) => /\(([^)]+)\)$/.exec((await send("POST", set, row)).address)![1]!,
-        remove: async (row) => {
-            await send("DELETE", row);
+        actions: {
+            execute: async (name, parameters) => (await send("POST", name, parameters)).answer,
+            // True of every table the tests delete rows of.
+            remove: (table, id) => send("DELETE", `${table}s(${id})`),
         },
+        create: async (set, row) => /\(([^)]+)\)$/.exec((await send("POST", set, row)).address)![1]!,
     };
 }

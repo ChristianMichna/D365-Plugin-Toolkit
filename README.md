@@ -10,7 +10,8 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 The tool runs the class behind a Custom API, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
 every line, and a timeline of all calls of the environment. Next come a connection for Claude Code (MCP), the steps of plug-ins, and saved test cases.
 
-1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". Deleting it leaves nothing behind.
+1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
+   and nothing of it stays.
 2. **Choose the folder** of your project. The tool finds the newest build and the Custom APIs that call it. It reads files only there, and writes none.
 3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
 
