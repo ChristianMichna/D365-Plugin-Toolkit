@@ -186,6 +186,19 @@ export function variablesAt(recording: Recording, number: number): Variable[] {
     return [...variables.values()].reverse();
 }
 
+/** What the line of a step has given a value. */
+export function setBy({ steps, events }: Recording, number: number): Variable[] {
+    const step = steps[number];
+    const variables = new Map<string, Variable>();
+    for (let at = (step?.at ?? events.length) + 1; at < events.length; at++) {
+        const event = events[at];
+        // The next line of the method, or a gap in which it may stand.
+        if (event?.[0] === "skip" || (event?.[0] === "l" && event[1] === step?.frame)) break;
+        if (event?.[0] === "v" && event[1] === step?.frame) variables.set(event[2], { name: event[2], type: event[3], text: event[4], isNew: true });
+    }
+    return [...variables.values()];
+}
+
 /** What each line of the method has last given a value, up to a step. */
 export function valuesByLine(recording: Recording, number: number): Map<number, Variable[]> {
     const { events } = recording;

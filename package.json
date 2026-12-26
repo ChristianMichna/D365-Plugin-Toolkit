@@ -10,7 +10,7 @@
     },
     "scripts": {
         "dev": "vite",
-        "build": "npm run helper && tsc -p tsconfig.app.json && vite build",
+        "build": "npm run helper && tsc -p tsconfig.app.json && vite build && vite build -c vite.headless.config.ts",
         "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.app.json",
         "lint": "eslint .",
         "lint:styles": "stylelint \"src/**/*.css\"",
@@ -86,6 +86,7 @@
     ],
     "files": [
         "dist",
+        "pptb.config.json",
         "THIRD-PARTY-NOTICES.md"
     ]
 }

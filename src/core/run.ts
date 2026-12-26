@@ -2,7 +2,7 @@
 import { readFile, type KnownBuild } from "./build";
 import type { CustomApi } from "./customApis";
 import { askHelper, type Input } from "./helper";
-import type { DataverseActions, ProjectFiles } from "./ports";
+import type { DataverseActions, FileReader } from "./ports";
 import { readRecording, type RawRecording, type Recording } from "./recording";
 
 /** What can be run: a class of the build, with the Custom API that calls it, if there is one. */
@@ -23,7 +23,7 @@ export function targetsOf({ classes }: KnownBuild, apis: CustomApi[]): Target[] 
 }
 
 export async function runTarget(
-    files: ProjectFiles,
+    files: FileReader,
     actions: DataverseActions,
     build: KnownBuild,
     { className, api }: Target,
@@ -47,7 +47,7 @@ export interface Source {
 }
 
 /** The files a run went through. One the tool cannot read is missing: it lies outside the folder, or on the computer that has built it. */
-export async function readSources(files: ProjectFiles, { steps }: Recording, builtAt: number): Promise<Record<string, Source>> {
+export async function readSources(files: FileReader, { steps }: Recording, builtAt: number): Promise<Record<string, Source>> {
     const paths = [...new Set(steps.map(({ file }) => file))];
     const read = async (path: string): Promise<Array<[string, Source]>> => {
         const [text, changedAt] = await Promise.all([files.readText(path), files.changedAt(path)]);

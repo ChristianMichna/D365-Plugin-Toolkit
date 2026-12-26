@@ -43,7 +43,10 @@ test("leaves out what is empty, unless Dataverse asks for it", () => {
         input("StringArray", null, { name: "Tags", items: [] }),
         input("Integer", null, { name: "Count" }),
     ];
-    expect(prepareInputs(inputs, [{ name: "Count", type: "Integer", table: null, isOptional: false }])).toEqual({ inputs: [], problems: { 2: "required" } });
+    expect(prepareInputs(inputs, { fields: [{ name: "Count", type: "Integer", table: null, isOptional: false }] })).toEqual({
+        inputs: [],
+        problems: { 2: "required" },
+    });
 });
 
 test("a line that is only begun is no text of a list", () => {
@@ -55,8 +58,8 @@ test("a line that is only begun is no text of a list", () => {
 test("a table the definition names is not yet a value of the user", () => {
     const record = input("Entity", null, { table: "account", items: [] });
     const field = { name: "Value", type: "Entity" as const, table: "account" };
-    expect(prepareInputs([record], [{ ...field, isOptional: true }])).toEqual({ inputs: [], problems: {} });
-    expect(prepareInputs([record], [{ ...field, isOptional: false }])).toEqual({ inputs: [], problems: { 0: "required" } });
+    expect(prepareInputs([record], { fields: [{ ...field, isOptional: true }] })).toEqual({ inputs: [], problems: {} });
+    expect(prepareInputs([record], { fields: [{ ...field, isOptional: false }] })).toEqual({ inputs: [], problems: { 0: "required" } });
     // Where the user has named it, it is a new record.
     expect(prepareInputs([record]).inputs).toHaveLength(1);
 });

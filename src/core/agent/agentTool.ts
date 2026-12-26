@@ -1,0 +1,160 @@
+/**
+ * What an AI can call. Every run it starts is a trial: nothing here installs the helper or keeps what a run writes, only the user
+ * does that in the window.
+ */
+import { changedSince, describeBuild, findBuild, findProjects, type KnownBuild, type Project } from "../build";
+import { loadCustomApis } from "../customApis";
+import { isDev } from "../environment";
+import { messageOf } from "../errors";
+import { loadHelperState } from "../helper";
+import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
+import { idOf, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
+import { readInputs } from "./readInputs";
+import { callOf, MOST_STEPS, stepsOf, summaryOf, type AgentRun } from "./report";
+
+export type AgentAnswer = { status: "success"; result: unknown } | { status: "error"; error: string };
+
+export interface AgentHost {
+    client: DataverseClient;
+    actions: DataverseActions;
+    /** The files below a folder, and none beside it. */
+    openFolder: (folder: string) => FileReader;
+    loadEnvironment: () => Promise<Environment | null>;
+}
+
+type Input = Record<string, unknown>;
+
+/** A recording takes some MB at most. */
+const MOST_RUNS = 20;
+const USUAL_STEPS = 20;
+
+function textIn(input: Input, name: string): string | null {
+    const value = input[name] ?? null;
+    if (value !== null && typeof value !== "string") throw new Error(`${name} must be a text.`);
+    return value?.trim() || null;
+}
+
+function numberIn(input: Input, name: string): number | null {
+    const value = input[name] ?? null;
+    if (value !== null && !(Number.isInteger(value) && (value as number) >= 0)) throw new Error(`${name} must be a whole number from 0.`);
+    return value as number | null;
+}
+
+/** Only a Dev environment with the helper of this version can run anything. */
+async function checkEnvironment({ client, loadEnvironment }: AgentHost) {
+    const environment = await loadEnvironment();
+    if (!environment) throw new Error("PPTB has no connection for this call. Name one in __pptb.connectionNames.");
+    if (!isDev(environment)) throw new Error(`PPTB calls "${environment.name}" a ${environment.stage} environment. This tool only runs in Dev environments.`);
+    const helper = await loadHelperState(client);
+    if (helper.kind === "ready") return;
+    const reason = helper.kind === "missing" ? "has no helper yet" : `has version ${helper.version} of the helper, which does not fit`;
+    throw new Error(
+        `"${environment.name}" ${reason}. Ask the user to open the D365 Plugin Toolkit in PPTB and to ${helper.kind === "newer" ? "update the tool" : "install the helper"} there.`,
+    );
+}
+
+interface Opened {
+    folder: string;
+    files: FileReader;
+    project: Project;
+    build: KnownBuild;
+    targets: Target[];
+    warnings: string[];
+}
+
+function pickProject(projects: Project[], wanted: string | null): Project {
+    const found = wanted ? projects.filter(({ name }) => name.toLowerCase() === wanted.toLowerCase()) : projects;
+    const [project] = found;
+    if (project && found.length === 1) return project;
+    if (!projects.length) throw new Error("There is no C# project (.csproj) in this folder.");
+    throw new Error(`Name one project in project: ${projects.map(({ name }) => name).join(", ")}.`);
+}
+
+async function open(host: AgentHost, input: Input): Promise<Opened> {
+    const folder = textIn(input, "folder");
+    if (!folder) throw new Error("folder is missing: the absolute path of the folder with the solution or the project.");
+    await checkEnvironment(host);
+    const files = host.openFolder(folder);
+    const project = pickProject(await findProjects(files, folder), textIn(input, "project"));
+    const build = await describeBuild(files, host.actions, await findBuild(files, project));
+    const targets = targetsOf(build, await loadCustomApis(host.client, build.assembly));
+    const changed = await changedSince(files, project, build.builtAt);
+    const warnings = [
+        ...(changed.length ? [`The code was changed after this build (${changed.join(", ")}). Build the project, then call again.`] : []),
+        ...(build.missing.length ? [`The build needs files that are not next to it: ${build.missing.join(", ")}. Code that uses them will fail.`] : []),
+        ...(build.pdb ? [] : ["The build has no PDB, so that no lines are recorded."]),
+    ];
+    return { folder, files, project, build, targets, warnings };
+}
+
+async function list(host: AgentHost, input: Input) {
+    const { project, build, targets, warnings } = await open(host, input);
+    return {
+        project: project.name,
+        build: { dll: build.dll, builtAt: new Date(build.builtAt).toISOString(), version: build.version },
+        ...(warnings.length && { warnings }),
+        targets: targets.map(({ className, api }) => ({
+            target: api?.name ?? className,
+            class: className,
+            inputs: api ? api.fields.map(({ name, type, table, isOptional }) => ({ name, type, ...(table && { table }), required: !isOptional })) : null,
+        })),
+    };
+}
+
+function pickTarget(targets: Target[], wanted: string | null): Target {
+    const byId = targets.filter((target) => idOf(target) === wanted);
+    const found = byId.length ? byId : targets.filter((target) => wanted === target.className || wanted === nameOf(target));
+    const [target] = found;
+    if (target && found.length === 1) return target;
+    const names = (found.length ? found : targets).map(idOf).join(", ");
+    throw new Error(`Name one of these in target: ${names || "none, the build has no plug-in class"}.`);
+}
+
+/** Every kind of call, with the runs the AI can still read. They are gone when PPTB closes. */
+export function createAgentTool() {
+    const runs: AgentRun[] = [];
+    let last = 0;
+
+    async function run(host: AgentHost, input: Input) {
+        if (input.keep) throw new Error("Only the user can start a run that keeps its data, in the window of the tool.");
+        const { folder, files, build, targets, warnings } = await open(host, input);
+        const target = pickTarget(targets, textIn(input, "target"));
+        const inputs = readInputs(input.inputs, target.api?.fields ?? null);
+        const recording = await runTarget(files, host.actions, build, target, inputs, false);
+        const done: AgentRun = { id: ++last, target, recording, sources: await readSources(files, recording, build.builtAt), warnings, folder };
+        runs.push(done);
+        runs.splice(0, runs.length - MOST_RUNS);
+        return summaryOf(done);
+    }
+
+    function recording(_host: AgentHost, input: Input) {
+        const id = numberIn(input, "run");
+        const wanted = id === null ? runs.at(-1) : runs.find((each) => each.id === id);
+        if (!wanted) throw new Error(runs.length ? `These runs can be read: ${runs.map((each) => each.id).join(", ")}.` : "There is no run yet.");
+        const call = numberIn(input, "call");
+        if (call !== null) return Promise.resolve(callOf(wanted, call));
+        const count = Math.min(numberIn(input, "count") ?? USUAL_STEPS, MOST_STEPS);
+        return Promise.resolve(stepsOf(wanted, numberIn(input, "step"), Math.max(count, 1)));
+    }
+
+    const actions: Record<string, (host: AgentHost, input: Input) => Promise<unknown>> = { list, run, recording };
+
+    /** The name of the wanted action, or null when there is no such thing. */
+    const actionIn = (input: unknown): string | null => {
+        const action = typeof input === "object" && input !== null && "action" in input ? input.action : null;
+        return typeof action === "string" && Object.hasOwn(actions, action) ? action : null;
+    };
+    return {
+        actionIn,
+        /** @param connect Throws when there is no connection. */
+        async call(input: unknown, connect: () => AgentHost): Promise<AgentAnswer> {
+            try {
+                const action = actions[actionIn(input) ?? ""];
+                if (!action) throw new Error(`action must be one of ${Object.keys(actions).join(", ")}.`);
+                return { status: "success", result: await action(connect(), input as Input) };
+            } catch (error) {
+                return { status: "error", error: messageOf(error) };
+            }
+        },
+    };
+}

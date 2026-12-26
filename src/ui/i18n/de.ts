@@ -117,7 +117,7 @@ export const de: Messages = {
         required: "Hier braucht Dataverse einen Wert.",
         number: "Gib eine Zahl ohne Tausenderpunkte ein, zum Beispiel 1234,5.",
         ambiguous: "Tausender oder Nachkommastellen? Lass das Trennzeichen weg (1234) oder hänge eine Null an (1,2340).",
-        whole: "Gib eine ganze Zahl ein, zum Beispiel 12.",
+        whole: "Gib eine ganze Zahl bis 2147483647 ein, zum Beispiel 12.",
         id: "Wähle einen Datensatz oder gib seine vollständige Id ein.",
         date: "Gib ein Datum mit Uhrzeit ein.",
         table: "Gib den logischen Namen der Tabelle ein, zum Beispiel account.",
