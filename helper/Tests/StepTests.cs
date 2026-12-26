@@ -96,6 +96,7 @@ public class StepTests
         var run = sandbox.Record(Run("Create", 40, target, After));
         Assert.Null(run.Error);
         Assert.Equal(((EntityReference)sandbox.Created.Single()["regardingobjectid"]).Id.ToString(), run.Output("id"));
+        Assert.Contains($"accountid: {run.Output("id")}", run.Values("WatchAccount.Run", "target").Last());
     }
 
     [Fact]

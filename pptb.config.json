@@ -36,7 +36,7 @@
                 "record": {
                     "type": "string",
                     "title": "Record",
-                    "description": "run: for a step on Update or Delete the id of the record that changes. It is only read; the change itself is rolled back too."
+                    "description": "run: for a step on Update or Delete the id of the record that changes. Nothing of the change stays: before a step in PostOperation it is really made, and rolled back afterwards."
                 },
                 "changes": {
                     "type": "array",

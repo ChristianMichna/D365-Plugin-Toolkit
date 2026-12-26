@@ -51,7 +51,7 @@ interface StepRow {
     sdkmessageprocessingstepid_sdkmessageprocessingstepimage: Array<{ entityalias: string; imagetype: StepImage["type"]; attributes: string | null }>;
 }
 
-const namesIn = (list: string | null): string[] => list?.split(",").filter(Boolean) ?? [];
+const namesIn = (list: string | null): string[] => list?.split(",").flatMap((name) => name.trim() || []) ?? [];
 
 const stageOf = (number: number) => (Object.keys(STAGES) as Stage[]).find((name) => STAGES[name] === number);
 

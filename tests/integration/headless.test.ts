@@ -127,9 +127,16 @@ describe("steps", () => {
         const user = "11111111-0000-4000-8000-000000000001";
         const { world } = connect((each) => {
             withSteps(each);
-            Object.assign(each.steps[0]!, { name: `${UPDATE} `, mode: 1, stage: 40, configuration: "Ring", _impersonatinguserid_value: user });
+            Object.assign(each.steps[0]!, {
+                name: `${UPDATE} `,
+                mode: 1,
+                stage: 40,
+                configuration: "Ring",
+                _impersonatinguserid_value: user,
+                filteringattributes: "name, telephone1",
+            });
         });
-        await resultOf(update);
+        expect(await resultOf(update)).not.toHaveProperty("warnings");
         const id = world.steps[0]!.sdkmessageprocessingstepid;
         expect(world.asked).toMatchObject([{ step: { id, name: UPDATE, stage: 40, mode: 1, configuration: "Ring", userId: user } }]);
     });
