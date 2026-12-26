@@ -44,14 +44,14 @@ namespace PluginToolkit
             var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request, factory);
             var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
             var own = new RunServices(services, context, recorder);
-            // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
-            if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
             Exception error = null;
             using (recorder.Start())
             {
                 try
                 {
                     context.Step?.Prepare(context.OutputParameters);
+                    // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
+                    if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
                     Create(type, request.Step?.Configuration, secure).Execute(own);
                 }
                 catch (Exception thrown) { error = thrown; }

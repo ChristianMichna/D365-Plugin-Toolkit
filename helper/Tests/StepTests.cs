@@ -48,6 +48,8 @@ public class StepTests
         Assert.Null(run.Error);
         Assert.Equal("Call 030 12", sandbox.Created.Single()["subject"]);
         Assert.Equal(["Update CustomSync"], sandbox.Saved);
+        // Images are plain records, also for a build with early-bound classes.
+        Assert.Contains("Entity", run.Events("v").Where(value => (string)value[2] == "account").Select(value => (string)value[3]));
         // What the tool does around the step is no call of the plug-in.
         Assert.Equal(["Create"], run.Events("c").Select(call => (string)call[2]));
         Assert.Empty(run.Raw.Target);
