@@ -10,6 +10,12 @@ const FRAMEWORK = "6f1c2a40-0000-4000-8000-000000009be2";
 const SERVICE = "6f1c2a40-0000-4000-8000-000000009be3";
 const approve = (value: unknown) => ({ action: "run", target: "con_ApproveOpportunity", inputs: [{ name: "Target", value }] });
 
+const CONTOSO = "6f1c2a40-0000-4000-8000-00000000acc0";
+const UPDATE = "Contoso.Sales.WatchAccount: Update of account";
+
+/** The project has a class that steps call. */
+const withSteps = ({ classes }: FakeWorld) => classes["Contoso.Sales"]!.push("Contoso.Sales.WatchAccount");
+
 const without = (api: string) => (world: FakeWorld) => (world.customApis = world.customApis.filter(({ uniquename }) => uniquename !== api));
 
 afterEach(disconnect);
@@ -69,6 +75,126 @@ describe("list", () => {
     });
 });
 
+describe("steps", () => {
+    const update = { action: "run", target: UPDATE, record: CONTOSO, changes: [{ name: "telephone1", value: "030 12 34" }] };
+
+    test("are listed with what sets them off and what they get", async () => {
+        connect(withSteps);
+        const { targets } = (await resultOf({ action: "list" })) as { targets: Array<{ class: string }> };
+        expect(targets.filter((each) => each.class.endsWith("WatchAccount"))).toEqual([
+            {
+                target: "Contoso.Sales.WatchAccount: Delete of account",
+                class: "Contoso.Sales.WatchAccount",
+                step: { message: "Delete", table: "account", stage: "PreOperation", images: [{ alias: "before", type: "PreImage" }] },
+            },
+            {
+                target: UPDATE,
+                class: "Contoso.Sales.WatchAccount",
+                step: {
+                    message: "Update",
+                    table: "account",
+                    stage: "PreOperation",
+                    onlyFor: ["name", "telephone1"],
+                    images: [{ alias: "before", type: "PreImage", columns: ["name", "telephone1"] }],
+                },
+            },
+        ]);
+    });
+
+    test("run for a change of a record and tell what became of the target", async () => {
+        const { world } = connect(withSteps);
+        expect(await resultOf(update)).toMatchObject({
+            outcome: "completed",
+            target: [
+                { column: "telephone1", type: "string", text: '"0301234"' },
+                { column: "description", type: "string", text: '"Phone was 030 99"' },
+            ],
+        });
+        expect(world.asked).toMatchObject([
+            {
+                className: "Contoso.Sales.WatchAccount",
+                message: "Update",
+                keep: false,
+                inputs: [
+                    { name: "Target", type: "Entity", table: "account", value: CONTOSO, items: [{ name: "telephone1", type: "String", value: "030 12 34" }] },
+                ],
+                step: { stage: 20, mode: 0, table: "account", key: "accountid", images: [{ alias: "before", type: 0, columns: ["name", "telephone1"] }] },
+            },
+        ]);
+    });
+
+    test("take the types of the columns from the environment", async () => {
+        const { world } = connect(withSteps);
+        const changes = [
+            { name: "revenue", value: 1.5 },
+            { name: "primarycontactid", value: SERVICE },
+            { name: "ownerid", value: SERVICE, table: "team" },
+            { name: "name", value: null },
+        ];
+        const { warnings } = (await resultOf({ ...update, changes })) as { warnings?: string[] };
+        expect(warnings).toBeUndefined();
+        expect((world.asked[0] as { inputs: [{ items: object[] }] }).inputs[0].items).toEqual([
+            { name: "revenue", type: "Money", value: "1.5" },
+            { name: "primarycontactid", type: "EntityReference", value: SERVICE, table: "contact" },
+            { name: "ownerid", type: "EntityReference", value: SERVICE, table: "team" },
+            { name: "name", type: "String", value: null },
+        ]);
+    });
+
+    test("warn when Dataverse would not call them", async () => {
+        connect((world) => {
+            withSteps(world);
+            world.steps[0]!.statecode = 1;
+        });
+        const { warnings } = (await resultOf({ ...update, changes: [{ name: "revenue", value: 1 }] })) as { warnings: string[] };
+        expect(warnings).toEqual([expect.stringMatching(/switched off/), expect.stringMatching(/only listens to name, telephone1/)]);
+    });
+
+    test("can be described for a class that is not registered", async () => {
+        const { world } = connect((each) => {
+            withSteps(each);
+            each.steps = [];
+        });
+        const images = [{ alias: "after", type: "PostImage", columns: ["name"] }];
+        const trigger = { message: "Update", table: "account", stage: "PostOperation", async: true, images, configuration: "Ring" };
+        await resultOf({ ...update, target: "WatchAccount", trigger });
+        expect(world.asked).toMatchObject([
+            { step: { id: null, stage: 40, mode: 1, key: "accountid", configuration: "Ring", images: [{ alias: "after", type: 1, columns: ["name"] }] } },
+        ]);
+    });
+
+    test("with the same name are told apart by their ids", async () => {
+        const { world } = connect((each) => {
+            withSteps(each);
+            each.steps[1]!.name = UPDATE;
+        });
+        const ids = world.steps.map((each) => each.sdkmessageprocessingstepid);
+        expect(await errorOf(update)).toContain(ids.join(", "));
+        await resultOf({ ...update, target: ids[0] });
+    });
+
+    test.each([
+        [{ record: undefined }, /record must be the complete id of the record of account/],
+        [{ changes: undefined }, /changes must be a list/],
+        [{ changes: [{ name: "telephon1", value: "1" }] }, /account has no column "telephon1" .* Do you mean telephone1\?/],
+        [{ changes: [{ name: "revenue", value: "much" }] }, /revenue must be a number/],
+        [{ changes: [{ name: "ownerid", value: SERVICE }] }, /ownerid needs table/],
+        [{ inputs: [] }, /takes record and changes/],
+        [{ target: "Contoso.Sales.WatchAccount: Delete of account" }, /changes no columns/],
+        [{ target: "con_ApproveOpportunity" }, /record and changes are for steps/],
+        [{ trigger: "Update", target: "WatchAccount" }, /trigger must be an object/],
+        [{ trigger: { message: "Update", table: "account" }, target: "WatchAccount" }, /stage must be one of PreValidation, PreOperation, PostOperation/],
+        [{ trigger: { message: "Update", table: "accountx", stage: "PreOperation" }, target: "WatchAccount" }, /no table "accountx"/],
+        [{ trigger: { message: "Create", table: "account", stage: "PreOperation" }, target: "WatchAccount" }, /has no id yet/],
+        [{ trigger: { message: "Update", table: "account", stage: "PreOperation", async: true }, target: "WatchAccount" }, /only a step in PostOperation/],
+        [{ trigger: { message: "Assign", table: "account", stage: "PreOperation" }, target: "WatchAccount" }, /parameters of Assign in inputs/],
+    ])("say what is wrong with %j", async (part, message) => {
+        const { world } = connect(withSteps);
+        expect(await errorOf({ ...update, ...part })).toMatch(message);
+        expect(world.asked).toEqual([]);
+    });
+});
+
 describe("check", () => {
     test("names what the code uses and the environment does not have, with the likely name and the place", async () => {
         const { world } = connect();
@@ -82,6 +208,16 @@ describe("check", () => {
         expect(inNoTable).toContainEqual({ column: "descriptionx", at: ["Sales/Names.cs:43"] });
         expect(checked).toEqual({ tables: 11, columns: 62 });
         expect(world.asked).toEqual([]);
+    });
+
+    test("shortens a long list and says by how much", async () => {
+        const places = [1, 2, 3, 4, 5, 6].map((line) => ({ method: "A.Run", file: null, line }));
+        const wrong = (table: string | null, count: number) =>
+            Array.from({ length: count }, (_, index) => places.map((place) => ({ kind: "column", name: `wrong${index}`, table, ...place }))).flat();
+        connect((world) => (world.names = JSON.stringify({ names: [...wrong("account", 51), ...wrong(null, 52)] })));
+        const { missing, inNoTable, ...rest } = (await resultOf({ action: "check" })) as Record<"missing" | "inNoTable", object[]>;
+        expect([missing.length, inNoTable.length]).toEqual([50, 50]);
+        expect(rest).toMatchObject({ moreMissing: 1, moreInNoTable: 2 });
     });
 
     test("says so when everything is there", async () => {

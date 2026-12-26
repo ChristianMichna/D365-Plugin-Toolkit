@@ -23,6 +23,7 @@ type Event =
 export interface RawRecording {
     durationMs: number;
     outputs: Output[];
+    target: ChangedColumn[];
     error: { type: string; message: string; at: number } | null;
     methods: Array<{ name: string; file: string }>;
     events: Event[];
@@ -32,6 +33,13 @@ interface Output {
     name: string;
     type: string;
     text: string;
+}
+
+/** What a step has made of a column of its target before saving. Without a text it has removed it. */
+interface ChangedColumn {
+    name: string;
+    type: string | null;
+    text: string | null;
 }
 
 /** A line that is about to run. */
@@ -83,6 +91,7 @@ interface Crash {
 export interface Recording {
     durationMs: number;
     outputs: Output[];
+    target: ChangedColumn[];
     crash: Crash | null;
     steps: Step[];
     calls: Call[];
@@ -111,6 +120,7 @@ export function readRecording(raw: RawRecording): Recording {
     const recording: Recording = {
         durationMs: raw.durationMs,
         outputs: raw.outputs,
+        target: raw.target,
         crash: null,
         steps: [],
         calls: [],

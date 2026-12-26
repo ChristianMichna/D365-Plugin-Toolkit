@@ -99,6 +99,9 @@ export function summaryOf(run: AgentRun) {
         durationMs: recording.durationMs,
         error: errorOf(run),
         outputs: recording.outputs.map(({ name, type, text }) => ({ name, type, text: cut(text, LONG) })),
+        target: recording.target.map(({ name, type, text }) =>
+            text === null ? { column: name, isRemoved: true } : { column: name, type, text: cut(text, LONG) },
+        ),
         calls: calls
             .slice(0, MOST_CALLS)
             .map((call, index) =>

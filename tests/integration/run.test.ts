@@ -43,6 +43,7 @@ test("sends the build with everything it needs, as a trial", async () => {
             symbols: btoa("symbols"),
             dependencies: [btoa("Contoso.Pricing")],
             className: "Contoso.Sales.ApproveOpportunity",
+            step: null,
             message: "con_ApproveOpportunity",
             inputs: [{ name: "Target", type: "EntityReference", table: "opportunity", value: CRASHING }],
             keep: false,

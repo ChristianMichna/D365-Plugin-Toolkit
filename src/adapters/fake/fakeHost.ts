@@ -39,8 +39,17 @@ function createClient(world: FakeWorld): DataverseClient {
         if (set === "solutions") return world.helper ? [{ solutionid: HELPER_ID, uniquename: "plugkit_helper", version: world.helper }] : [];
         if (set === "customapis") return world.customApis;
         if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
-        const table = /^EntityDefinitions\(LogicalName='(.+)'\)\/Attributes$/.exec(set)?.[1];
-        if (table !== undefined) return (world.columns[table] ?? []).map((LogicalName) => ({ LogicalName }));
+        if (set === "sdkmessageprocessingsteps") return world.steps;
+        const [, table, lookups] =
+            /^EntityDefinitions\(LogicalName='(\w+)'\)\/Attributes(\/Microsoft\.Dynamics\.CRM\.LookupAttributeMetadata)?$/.exec(set) ?? [];
+        const columns = table === undefined ? [] : (world.columns[table] ?? []);
+        if (lookups) return columns.flatMap((LogicalName) => (world.lookups[LogicalName] ? [{ LogicalName, Targets: world.lookups[LogicalName] }] : []));
+        if (table !== undefined)
+            return columns.map((LogicalName) => ({
+                LogicalName,
+                AttributeType: world.types[LogicalName] ?? "String",
+                DisplayName: { UserLocalizedLabel: null },
+            }));
         const stored = Object.values(world.tables).find((each) => each.set === set);
         if (!stored) throw new Error(`Resource not found for the segment '${set}'.`);
         return stored.rows;

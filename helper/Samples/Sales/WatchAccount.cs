@@ -1,0 +1,42 @@
+using System;
+using Microsoft.Xrm.Sdk;
+
+namespace Contoso.Sales
+{
+    /// <summary>For steps on account. Before an account is saved it tidies up the phone number, after that it plans a call. Uses only tables every environment has.</summary>
+    public class WatchAccount : PluginBase
+    {
+        readonly string subject;
+        readonly string secret;
+
+        public WatchAccount(string configuration, string secureConfiguration)
+        {
+            subject = string.IsNullOrEmpty(configuration) ? "Call" : configuration;
+            secret = secureConfiguration;
+        }
+
+        protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
+        {
+            trace.Trace("{0} of {1} in stage {2}, secure configuration: {3}", context.MessageName, context.PrimaryEntityName, context.Stage, secret);
+            if (context.MessageName == "Delete")
+            {
+                throw new InvalidPluginExecutionException(context.PreEntityImages["before"].GetAttributeValue<string>("name") + " must stay.");
+            }
+            var target = (Entity)context.InputParameters["Target"];
+            if (context.Stage < 40)
+            {
+                var phone = target.GetAttributeValue<string>("telephone1");
+                if (phone == null) return;
+                target["telephone1"] = phone.Replace(" ", "");
+                if (context.PreEntityImages.TryGetValue("before", out var before)) target["description"] = "Phone was " + before.GetAttributeValue<string>("telephone1");
+                target.Attributes.Remove("fax");
+                return;
+            }
+            var account = context.PostEntityImages["after"];
+            var call = new Entity("task");
+            call["subject"] = subject + " " + account.GetAttributeValue<string>("telephone1");
+            call["regardingobjectid"] = target.ToEntityReference();
+            service.Create(call);
+        }
+    }
+}

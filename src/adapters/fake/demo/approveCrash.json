@@ -1,6 +1,7 @@
 {
 "durationMs": 142,
 "outputs": [],
+"target": [],
 "error": {"type":"Microsoft.Xrm.Sdk.InvalidPluginExecutionException","message":"The operation failed: Object reference not set to an instance of an object.","at":38},
 "methods": [
 {"name":"PluginBase.Execute","file":"C:\\Source\\Contoso\\Sales\\PluginBase.cs"},

@@ -1,6 +1,7 @@
 {
 "durationMs": 313,
 "outputs": [{"name":"ApprovalCount","type":"int","text":"2"}],
+"target": [],
 "error": null,
 "methods": [
 {"name":"PluginBase.Execute","file":"C:\\Source\\Contoso\\Sales\\PluginBase.cs"},

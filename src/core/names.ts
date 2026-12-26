@@ -78,7 +78,8 @@ function distance(one: string, other: string): number {
     return above.at(-1) ?? 0;
 }
 
-function similarTo(name: string, known: string[]): string | null {
+/** The one name that is spelled almost the same. */
+export function similarTo(name: string, known: string[]): string | null {
     const near = known.map((each) => ({ each, far: distance(name.toLowerCase(), each) })).filter(({ far }) => far <= Math.min(2, name.length / 3));
     const least = Math.min(...near.map(({ far }) => far));
     const [best, ...others] = near.filter(({ far }) => far === least);

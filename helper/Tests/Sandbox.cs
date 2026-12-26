@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
+using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Query;
 
 namespace PluginToolkit.Tests;
@@ -18,16 +19,25 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
 
     public static readonly Guid Account = new("6f1c2a40-0000-4000-8000-00000000acc0");
 
+    public static readonly Guid StepId = new("6f1c2a40-0000-4000-8000-0000000057e9");
+    public const string Secret = "pass-4711";
+
     readonly List<Entity> rows =
     [
         new("opportunity", Opportunity) { ["name"] = "Framework 2027", ["ownerid"] = new EntityReference("systemuser", Guid.Parse("11111111-0000-4000-8000-000000000001")) { Name = "Anna Berger" } },
-        new("account", Account) { ["name"] = "Contoso" },
+        new("account", Account) { ["name"] = "Contoso", ["telephone1"] = "030 99" },
+        new("sdkmessageprocessingstep", StepId) { ["sdkmessageprocessingstepsecureconfigid"] = new EntityReference("sdkmessageprocessingstepsecureconfig", StepId) },
+        new("sdkmessageprocessingstepsecureconfig", StepId) { ["secureconfig"] = Secret },
         new("con_setting", Guid.NewGuid()) { ["con_name"] = "ApprovalLimit", ["con_value"] = "50000" },
     ];
     public static readonly string Version = typeof(RunApi).Assembly.GetName().Version!.ToString();
     readonly FakeContext context = new();
 
     public List<Entity> Created { get; } = [];
+    /// <summary>What was saved with a parameter that leaves other plug-ins out.</summary>
+    public List<string> Saved { get; } = [];
+
+    public Entity Row(string table) => rows.First(row => row.LogicalName == table);
 
     public Sandbox WithValue(decimal value)
     {
@@ -92,7 +102,10 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return Guid.NewGuid();
     }
     Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet) =>
-        Typed(rows.FirstOrDefault(row => row.LogicalName == entityName && row.Id == id) ?? throw new InvalidOperationException($"{entityName} With Id = {id} Does Not Exist"));
+        Typed(Find(entityName, id));
+
+    Entity Find(string table, Guid id) =>
+        rows.FirstOrDefault(row => row.LogicalName == table && row.Id == id) ?? throw new InvalidOperationException($"{table} With Id = {id} Does Not Exist");
 
     Entity Typed(Entity row)
     {
@@ -103,7 +116,21 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName))]);
     void IOrganizationService.Update(Entity entity) => throw new NotSupportedException();
     void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
-    OrganizationResponse IOrganizationService.Execute(OrganizationRequest request) => throw new NotSupportedException();
+    OrganizationResponse IOrganizationService.Execute(OrganizationRequest request)
+    {
+        Saved.Add($"{request.RequestName} {request["BypassBusinessLogicExecution"]}");
+        if (request is DeleteRequest) return new DeleteResponse();
+        var target = (Entity)request["Target"];
+        if (target.Contains("nothing")) throw new InvalidOperationException("'account' entity doesn't contain attribute with Name = 'nothing'");
+        if (request is UpdateRequest)
+        {
+            foreach (var (name, value) in target.Attributes) Find(target.LogicalName, target.Id)[name] = value;
+            return new UpdateResponse();
+        }
+        var id = Guid.NewGuid();
+        rows.Add(new(target.LogicalName, id) { Attributes = [.. target.Attributes] });
+        return new CreateResponse { ["id"] = id };
+    }
     void IOrganizationService.Associate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
     void IOrganizationService.Disassociate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
 

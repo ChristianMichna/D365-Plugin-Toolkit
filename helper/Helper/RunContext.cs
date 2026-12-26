@@ -8,11 +8,22 @@ namespace PluginToolkit
     {
         readonly IPluginExecutionContext real;
 
-        public RunContext(IPluginExecutionContext real, string message, ParameterCollection inputs)
+        /// <summary>Null for a Custom API.</summary>
+        public StepRun Step { get; }
+
+        public RunContext(IPluginExecutionContext real, Request request, IOrganizationServiceFactory factory)
         {
             this.real = real;
-            MessageName = message;
-            InputParameters = inputs;
+            var inputs = InputParameters = Inputs.Read(request.Inputs);
+            if (request.Step != null)
+            {
+                Step = new StepRun(request.Step, inputs, OutputParameters, real, factory);
+                MessageName = request.Step.Message;
+                PrimaryEntityName = request.Step.Table;
+                PrimaryEntityId = Step.Record;
+                return;
+            }
+            MessageName = request.Message;
             var target = inputs.TryGetValue("Target", out var value) ? value as EntityReference ?? (value as Entity)?.ToEntityReference() : null;
             PrimaryEntityName = target?.LogicalName ?? real.PrimaryEntityName;
             PrimaryEntityId = target?.Id ?? real.PrimaryEntityId;
@@ -25,25 +36,25 @@ namespace PluginToolkit
         public string PrimaryEntityName { get; }
         public Guid PrimaryEntityId { get; }
 
-        public int Stage => real.Stage;
+        public int Stage => Step?.Step.Stage ?? real.Stage;
         public IPluginExecutionContext ParentContext => real.ParentContext;
-        public int Mode => real.Mode;
+        public int Mode => Step?.Step.Mode ?? real.Mode;
         public int IsolationMode => real.IsolationMode;
         public int Depth => real.Depth;
         public Guid? RequestId => real.RequestId;
         public string SecondaryEntityName => real.SecondaryEntityName;
-        public Guid UserId => real.UserId;
+        public Guid UserId => Step?.UserId ?? real.UserId;
         public Guid InitiatingUserId => real.InitiatingUserId;
         public Guid BusinessUnitId => real.BusinessUnitId;
         public Guid OrganizationId => real.OrganizationId;
         public string OrganizationName => real.OrganizationName;
-        public EntityImageCollection PreEntityImages => real.PreEntityImages;
-        public EntityImageCollection PostEntityImages => real.PostEntityImages;
-        public EntityReference OwningExtension => real.OwningExtension;
+        public EntityImageCollection PreEntityImages => Step?.Before ?? real.PreEntityImages;
+        public EntityImageCollection PostEntityImages => Step?.After ?? real.PostEntityImages;
+        public EntityReference OwningExtension => Step == null ? real.OwningExtension : new EntityReference("sdkmessageprocessingstep", Guid.TryParse(Step.Step.Id, out var id) ? id : Guid.Empty) { Name = Step.Step.Name };
         public Guid CorrelationId => real.CorrelationId;
         public bool IsExecutingOffline => real.IsExecutingOffline;
         public bool IsOfflinePlayback => real.IsOfflinePlayback;
-        public bool IsInTransaction => real.IsInTransaction;
+        public bool IsInTransaction => Step == null ? real.IsInTransaction : Stage >= 20 && Mode == 0;
         public Guid OperationId => real.OperationId;
         public DateTime OperationCreatedOn => real.OperationCreatedOn;
 
@@ -53,8 +64,8 @@ namespace PluginToolkit
         public Guid PortalsContactId => ((IPluginExecutionContext2)real).PortalsContactId;
         public bool IsPortalsClientCall => ((IPluginExecutionContext2)real).IsPortalsClientCall;
         public Guid AuthenticatedUserId => ((IPluginExecutionContext3)real).AuthenticatedUserId;
-        public EntityImageCollection[] PreEntityImagesCollection => ((IPluginExecutionContext4)real).PreEntityImagesCollection;
-        public EntityImageCollection[] PostEntityImagesCollection => ((IPluginExecutionContext4)real).PostEntityImagesCollection;
+        public EntityImageCollection[] PreEntityImagesCollection => Step == null ? ((IPluginExecutionContext4)real).PreEntityImagesCollection : new[] { Step.Before };
+        public EntityImageCollection[] PostEntityImagesCollection => Step == null ? ((IPluginExecutionContext4)real).PostEntityImagesCollection : new[] { Step.After };
         public string InitiatingUserAgent => ((IPluginExecutionContext5)real).InitiatingUserAgent;
         public string EnvironmentId => ((IPluginExecutionContext6)real).EnvironmentId;
         public Guid TenantId => ((IPluginExecutionContext6)real).TenantId;

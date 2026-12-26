@@ -28,7 +28,7 @@ export async function findRecords(client: DataverseClient, table: string, text: 
     return rows.map((row) => ({ id: row[key] ?? "", name: (name && row[name]) || (row[key] ?? "") }));
 }
 
-async function loadTable(client: DataverseClient, table: string): Promise<TableRow> {
+export async function loadTable(client: DataverseClient, table: string): Promise<TableRow> {
     try {
         const url = `EntityDefinitions(LogicalName=${encodeURIComponent(textLiteral(table))})?$select=EntitySetName,PrimaryNameAttribute,PrimaryIdAttribute`;
         return (await client.getJson(url)) as TableRow;
