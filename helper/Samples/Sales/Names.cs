@@ -59,7 +59,8 @@ namespace Contoso.Sales
 
         const string FetchOfLink = @"<fetch><entity name='contact'>
             <filter><condition entityname='firm' attribute='linkedx' operator='eq' value='1' /><condition attribute='comparedx' operator='eq' valueof='valuex' /></filter>
-            <link-entity name='account' from='accountid' to='parentcustomerid' alias='firm' />
+            <order entityname='firm' attribute='sortedx' />
+            <link-entity name='account' from='accountid' to='parentcustomerid' alias='firm'><attribute name='doublex' alias='doublex' /></link-entity>
         </entity></fetch>";
 
         void Queries(IOrganizationService service)
@@ -67,7 +68,12 @@ namespace Contoso.Sales
             var query = new QueryExpression("contact")
             {
                 Criteria = { Conditions = { new ConditionExpression("genderx", ConditionOperator.NotNull), new ConditionExpression { EntityName = "firm", AttributeName = "cityx" } } },
-                Orders = { new OrderExpression("orderx", OrderType.Ascending) },
+                Orders =
+                {
+                    new OrderExpression("orderx", OrderType.Ascending),
+                    new OrderExpression("latex", OrderType.Ascending, null, "firm"),
+                    new OrderExpression { EntityName = "firm", AttributeName = "lastx" },
+                },
                 LinkEntities =
                 {
                     new LinkEntity("contact", "account", "parentx", "keyx", JoinOperator.Inner) { EntityAlias = "firm" },
@@ -89,6 +95,11 @@ namespace Contoso.Sales
             var context = new OrganizationServiceContext(service);
             context.CreateQuery("letterx").First();
             context.CreateQuery<Account>().First(account => account.Rating > 1);
+            context.CreateQuery<Gone>().First();
+
+            // The same query for another table: nobody can say which one a column is of.
+            var again = new QueryExpression("task") { ColumnSet = new ColumnSet("subject") };
+            again.EntityName = "phonecall";
         }
 
         void Records(IOrganizationService service, Entity given)
@@ -102,6 +113,18 @@ namespace Contoso.Sales
             // A record behind a relationship is of another table.
             person.Company.GetAttributeValue<string>("firmx");
             Load(person).GetAttributeValue<string>("loadedx");
+            Lose().GetAttributeValue<string>("name");
+            // What a query calls its answer is no column, whatever the class of the record is.
+            given.ToEntity<Contact>().GetAttributeValue<AliasedValue>("people");
+
+            // Records of any table stay so, whatever they share with others.
+            var columns = new ColumnSet("subject");
+            var any = service.Retrieve(given.LogicalName, given.Id, columns);
+            service.Retrieve("account", given.Id, columns);
+            var some = new Entity(given.LogicalName) { ["subcategory"] = "" };
+            var copy = new Entity("contact") { Attributes = some.Attributes };
+            copy.Attributes.AddRange(any.Attributes);
+            any["phonenumber"] = some["telephone1"];
 
             service.Update(new Entity("task") { Attributes = new AttributeCollection { { "listedx", 1 }, { Kept, 2 } } });
             service.Update(new Entity("contact") { ["parentcustomerid"] = new EntityReference("account", "codex", 1) });
@@ -114,6 +137,7 @@ namespace Contoso.Sales
         }
 
         static Account Load(Contact person) => person.Company;
+        static Lost Lose() => null;
     }
 
     [EntityLogicalName("contact")]
@@ -124,6 +148,13 @@ namespace Contoso.Sales
         [RelationshipSchemaName("contact_customer_accounts")]
         public Account Company => GetRelatedEntity<Account>("contact_customer_accounts", null);
     }
+
+    /// <summary>Two tables the environment does not have any more. No code names them.</summary>
+    [EntityLogicalName("gonex")]
+    public class Gone : Entity { }
+
+    [EntityLogicalName("lostx")]
+    public class Lost : Entity { }
 
     /// <summary>These two hand their names to the class above. Dataverse allows no second class for a table that a run uses.</summary>
     public class Customer : Contact

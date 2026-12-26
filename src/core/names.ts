@@ -86,26 +86,30 @@ function similarTo(name: string, known: string[]): string | null {
 }
 
 export async function checkNames(files: FileReader, actions: DataverseActions, client: DataverseClient, build: KnownBuild): Promise<CheckedNames> {
-    const { names, aliases } = (await askHelper(actions, { do: "names", ...(await readBuild(files, build)) })) as { names: Name[]; aliases: string[] };
-    const isTable = (each: Name) => each.kind === "table";
-    const columns = names.filter((each) => !isTable(each));
+    const { names } = (await askHelper(actions, { do: "names", ...(await readBuild(files, build)) })) as { names: Name[] };
     const tables = await loadTables(client);
-    const used = [...new Set(columns.flatMap(({ table }) => (table !== null && tables.includes(table) ? [table] : [])))];
+    // An early-bound class can be the only place that names the table of a column.
+    const named = new Set(names.flatMap(({ kind, name, table }) => (kind === "table" ? [name] : (table ?? []))));
+    const columns = names.filter(({ kind }) => kind === "column");
+    const used = [...named].filter((table) => tables.includes(table) && columns.some((each) => each.table === table));
     const columnsOf = new Map(await atOnce(QUESTIONS_AT_ONCE, used, async (table) => [table, await loadColumns(client, table)] as const));
-    const loose = [...new Set(columns.flatMap(({ name, table }) => (table === null && !aliases.includes(name) ? [name] : [])))];
-    const known = [...(await loadKnown(client, loose)), ...aliases];
+    const known = await loadKnown(client, [...new Set(columns.flatMap(({ name, table }) => (table === null ? [name] : [])))]);
 
     const wrong = new Map<string, WrongName>();
-    for (const each of names) {
-        const { kind, name, table } = each;
-        // Nobody can say anything about the columns of a table that is not there.
-        const there = isTable(each) ? tables : table === null ? known : columnsOf.get(table);
-        if (!there || there.includes(name)) continue;
+    const note = (kind: Name["kind"], name: string, table: string | null, among: string[], place: Name) => {
+        if (among.includes(name)) return;
         const key = `${kind} ${table ?? ""} ${name}`;
         const before = wrong.get(key);
-        if (before) before.places.push(each);
-        else wrong.set(key, { kind, name, table, similar: kind === "column" && table === null ? null : similarTo(name, there), places: [each] });
+        if (before) before.places.push(place);
+        else wrong.set(key, { kind, name, table, similar: kind === "column" && table === null ? null : similarTo(name, among), places: [place] });
+    };
+    for (const each of names) {
+        const { kind, name, table } = each;
+        if (kind === "table") note("table", name, null, tables, each);
+        else if (table === null) note("column", name, null, known, each);
+        // Nobody can say anything about the columns of a table that is not there.
+        else if (!tables.includes(table)) note("table", table, null, tables, each);
+        else note("column", name, table, columnsOf.get(table) ?? [], each);
     }
-    const count = (each: Name[]) => new Set(each.map(({ name, table }) => `${table ?? ""} ${name}`)).size;
-    return { tables: count(names.filter(isTable)), columns: count(columns), wrong: [...wrong.values()] };
+    return { tables: named.size, columns: new Set(columns.map(({ name, table }) => `${table ?? ""} ${name}`)).size, wrong: [...wrong.values()] };
 }

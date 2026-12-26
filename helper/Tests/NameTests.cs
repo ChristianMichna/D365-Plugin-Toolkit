@@ -23,7 +23,6 @@ public class NameTests
         ["Names.Run"] =
         [
             "?.descriptionx",
-            "?.people",
             "?.phonenumber",
             "?.telephone1",
             "account",
@@ -54,11 +53,16 @@ public class NameTests
         ["Names.Queries"] =
         [
             "?.cityx",
+            "?.lastx",
+            "?.latex",
             "?.linkedx",
             "?.phonex",
+            "?.sortedx",
+            "?.subject",
             "?.zipx",
             "account",
             "account.accountid",
+            "account.doublex",
             "account.keyx",
             "account.ratingx",
             "account.rightx",
@@ -72,7 +76,9 @@ public class NameTests
             "contact.parentcustomerid",
             "contact.parentx",
             "contact.valuex",
+            "gonex",
             "letterx",
+            "phonecall",
             "task",
             "task.ownerx",
             "task.placex",
@@ -86,8 +92,12 @@ public class NameTests
             "?.modifiedby",
             "?.modifiedon",
             "?.ownerid",
+            "?.phonenumber",
             "?.statecode",
             "?.statuscode",
+            "?.subcategory",
+            "?.subject",
+            "?.telephone1",
             "?.versionnumber",
             "account",
             "account.codex",
@@ -99,6 +109,7 @@ public class NameTests
             "contact.parentcustomerid",
             "deletedx",
             "joinedx",
+            "lostx.name",
             "partedx",
             "task",
             "task.keptx",
@@ -127,7 +138,4 @@ public class NameTests
         Assert.Contains("\"revenuex\"", line);
         Assert.Null(Find("Debug", symbols: false).All.Single(name => name.Text == "revenuex").File);
     }
-
-    [Fact]
-    public void Knows_what_a_query_calls_its_answers() => Assert.Equal(["company", "firm", "people"], Find("Debug").Aliases.Order());
 }

@@ -56,8 +56,6 @@ namespace PluginToolkit
     public sealed class Names
     {
         [DataMember(Name = "names")] public List<Name> All { get; set; }
-        /// <summary>What queries in FetchXML call their answers. A record has them like columns.</summary>
-        [DataMember(Name = "aliases")] public List<string> Aliases { get; set; }
     }
 
     /// <summary>The name of a table or a column in the code.</summary>

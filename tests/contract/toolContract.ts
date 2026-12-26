@@ -85,7 +85,7 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         // Whatever ends in x is wrong. Everything else is there, also columns that hundreds of tables have.
         const inSample = wrong.filter(({ places }) => places.some(({ method }) => method.startsWith("Names.")));
         expect(inSample.filter(({ name }) => !name.endsWith("x"))).toEqual([]);
-        expect(inSample).toHaveLength(40);
+        expect(inSample).toHaveLength(46);
     });
 
     test("a run answers with every line, the calls and the code behind them", async () => {

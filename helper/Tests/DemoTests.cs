@@ -39,7 +39,7 @@ public class DemoTests
         names.All.RemoveAll(name => !name.Method.StartsWith("Names."));
         foreach (var name in names.All) name.File = InDemo(name.File);
         var lines = names.All.Select(name => JsonSerializer.Serialize(new { kind = name.Kind, name = name.Text, table = name.Table, method = name.Method, file = name.File, line = name.Line }, Readable));
-        var answer = $"{{\n\"aliases\": {JsonSerializer.Serialize(names.Aliases)},\n\"names\": [\n{string.Join(",\n", lines)}\n]\n}}\n";
+        var answer = $"{{\n\"names\": [\n{string.Join(",\n", lines)}\n]\n}}\n";
         if (Environment.GetEnvironmentVariable("UPDATE_DEMO") == "1") File.WriteAllText(file, answer);
         Assert.Equal(File.ReadAllText(file), answer);
     }

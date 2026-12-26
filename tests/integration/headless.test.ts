@@ -75,16 +75,18 @@ describe("check", () => {
         const { missing, inNoTable, checked } = (await resultOf({ action: "check" })) as Record<"missing" | "inNoTable" | "checked", object[]>;
         expect(missing).toContainEqual({ table: "accountx", similar: "account", at: ["Sales/Names.cs:28"] });
         expect(missing).toContainEqual({ column: "namex", table: "account", similar: "name", at: ["Sales/Names.cs:31", "Sales/Names.cs:45"] });
+        // Only the early-bound class of a record names this one.
+        expect(missing).toContainEqual({ table: "lostx", at: ["Sales/Names.cs:116"] });
         // Nothing is near enough to it.
         expect(missing).toContainEqual({ column: "emailx", table: "contact", at: ["Sales/Names.cs:35"] });
         expect(inNoTable).toContainEqual({ column: "descriptionx", at: ["Sales/Names.cs:43"] });
-        expect(checked).toEqual({ tables: 9, columns: 56 });
+        expect(checked).toEqual({ tables: 11, columns: 62 });
         expect(world.asked).toEqual([]);
     });
 
     test("says so when everything is there", async () => {
         const right = { kind: "table", name: "account", table: null, method: "A.Run", file: null, line: 0 };
-        connect((world) => (world.names = JSON.stringify({ aliases: [], names: [right] })));
+        connect((world) => (world.names = JSON.stringify({ names: [right] })));
         expect(await resultOf({ action: "check" })).toEqual({ environment: "Contoso", project: "Contoso.Sales", checked: { tables: 1, columns: 0 } });
     });
 });

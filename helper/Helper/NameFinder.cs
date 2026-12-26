@@ -18,6 +18,7 @@ namespace PluginToolkit
     {
         const string Sdk = "Microsoft.Xrm.Sdk";
         readonly List<Found> found = new List<Found>();
+        /// <summary>What queries in FetchXML call their answers. A record has them like columns.</summary>
         readonly HashSet<string> aliases = new HashSet<string>();
         /// <summary>By the full name of a static field that never changes.</summary>
         readonly Dictionary<string, string> fields = new Dictionary<string, string>();
@@ -28,19 +29,33 @@ namespace PluginToolkit
             string table;
             Row whole;
             Row from;
+            bool isMixed;
 
-            /// <summary>A condition on a linked table. Its columns are not of the table of its query.</summary>
+            /// <summary>A list of columns, a filter and the like. Records and queries never become a part of others.</summary>
+            public bool IsPart;
+            /// <summary>A condition or an order on a linked table. Its columns are not of the table of its query.</summary>
             public bool IsOfLink;
             /// <summary>Of a link: the table it starts at.</summary>
             public Row From => from ?? (from = new Row());
 
-            public string Table { get => IsOfLink ? null : whole == null ? table : whole.Table; set => Top.table = value; }
+            /// <summary>Null when it is not known, also after a second table took the place of the first.</summary>
+            public string Table
+            {
+                get => IsOfLink || isMixed ? null : whole == null ? table : whole.Table;
+                set
+                {
+                    var top = Top;
+                    top.isMixed |= top.table != null && top.table != value;
+                    top.table = value;
+                }
+            }
+
             Row Top => whole == null ? this : whole.Top;
 
-            /// <summary>A list of columns or a filter becomes a part of its query.</summary>
+            /// <summary>A part belongs to the first one that takes it.</summary>
             public void Join(Row other)
             {
-                if (other != null && Top != other.Top && Table == null) Top.whole = other.Top;
+                if (IsPart && whole == null && other != null && other.Top != this) whole = other;
             }
         }
 
@@ -48,7 +63,10 @@ namespace PluginToolkit
         {
             public Name Name;
             public Row Row;
+            public bool IsInFetch;
         }
+
+        static readonly HashSet<string> Parts = new HashSet<string> { "ColumnSet", "FilterExpression", "ConditionExpression", "OrderExpression", "AttributeCollection", "KeyAttributeCollection" };
 
         /// <summary>The value null, which changes nothing about what a variable holds otherwise.</summary>
         static readonly object Nothing = new object();
@@ -58,12 +76,9 @@ namespace PluginToolkit
             var finder = new NameFinder();
             foreach (var method in module.GetTypes().SelectMany(type => type.Methods).Where(method => method.Name == ".cctor" && method.HasBody)) finder.ReadTexts(method);
             foreach (var method in module.GetTypes().Where(type => TableOf(type) == null).SelectMany(type => type.Methods).Where(method => method.HasBody)) finder.Read(method);
+            finder.found.RemoveAll(each => !each.IsInFetch && each.Name.Kind == "column" && finder.aliases.Contains(each.Name.Text));
             foreach (var each in finder.found) each.Name.Table = each.Row?.Table;
-            return new Names
-            {
-                All = finder.found.Select(each => each.Name).GroupBy(name => new { name.Kind, name.Text, name.Table, name.File, name.Line }).Select(same => same.First()).ToList(),
-                Aliases = finder.aliases.ToList(),
-            };
+            return new Names { All = finder.found.Select(each => each.Name).GroupBy(name => new { name.Kind, name.Text, name.Table, name.File, name.Line }).Select(same => same.First()).ToList() };
         }
 
         /// <summary>static readonly string Name = "..."</summary>
@@ -80,13 +95,14 @@ namespace PluginToolkit
             var variables = new Dictionary<int, object>();
             var stacks = new Dictionary<Instruction, object[]>();
             foreach (var handler in method.Body.ExceptionHandlers.Where(handler => handler.HandlerType == ExceptionHandlerType.Catch)) stacks[handler.HandlerStart] = new object[1];
-            var lines = method.DebugInformation.SequencePoints.Where(point => !point.IsHidden).ToList();
+            var lines = new Queue<SequencePoint>(method.DebugInformation.SequencePoints.Where(point => !point.IsHidden).OrderBy(point => point.Offset));
+            SequencePoint line = null;
             var isReached = true;
             foreach (var instruction in method.Body.Instructions)
             {
                 if (stacks.TryGetValue(instruction, out var other)) stack = Merge(isReached ? stack.Reverse().ToArray() : other, other);
                 else if (!isReached) stack.Clear();
-                var line = lines.LastOrDefault(point => point.Offset <= instruction.Offset);
+                while (lines.Count > 0 && lines.Peek().Offset <= instruction.Offset) line = lines.Dequeue();
                 Step(instruction, stack, variables, new Name { Method = Weaver.NameOf(method), File = line?.Document.Url, Line = line?.StartLine ?? 0 });
                 if (instruction.Operand is Instruction target) Remember(stacks, target, stack);
                 foreach (var each in instruction.Operand as Instruction[] ?? new Instruction[0]) Remember(stacks, each, stack);
@@ -146,7 +162,7 @@ namespace PluginToolkit
                 case Code.Newobj:
                     var method = (MethodReference)instruction.Operand;
                     var values = method.Parameters.Select(_ => Pop()).Reverse().ToList();
-                    var self = code.Code == Code.Newobj ? new Row() : method.HasThis ? Pop() : null;
+                    var self = code.Code == Code.Newobj ? new Row { IsPart = Parts.Contains(method.DeclaringType.Name) } : method.HasThis ? Pop() : null;
                     var answer = Call(method, self as Row, values, place);
                     if (code.Code == Code.Newobj || method.ReturnType.MetadataType != MetadataType.Void) stack.Push(answer);
                     return;
@@ -205,6 +221,8 @@ namespace PluginToolkit
         /// <returns>What is known about the answer.</returns>
         object Call(MethodReference method, Row self, List<object> values, Name place)
         {
+            // Such as ToEntity<Account>().
+            foreach (var argument in (method as GenericInstanceMethod)?.GenericArguments.Select(RowOf) ?? new Row[0]) Table(argument?.Table, null, place);
             if (ReadProperty(method, place) is string own)
             {
                 if (method.Name != ".ctor") return RowOf(method.ReturnType);
@@ -255,8 +273,8 @@ namespace PluginToolkit
                     Table(first, null, place);
                     return null;
                 case "LinkEntity..ctor" when texts == 4:
-                    Table(first, self.From, place);
-                    Column(values[2], self.From, place);
+                    Table(first, self?.From, place);
+                    Column(values[2], self?.From, place);
                     Table(values[1], self, place);
                     Column(values[3], self, place);
                     return self;
@@ -267,6 +285,7 @@ namespace PluginToolkit
                     Column(first, self?.From, place);
                     return null;
                 case "ConditionExpression.set_EntityName":
+                case "OrderExpression.set_EntityName":
                     if (self != null) self.IsOfLink = first != Nothing;
                     return null;
                 case "QueryExpression.AddLink":
@@ -298,15 +317,18 @@ namespace PluginToolkit
                 case "Entity.TryGetAttributeValue":
                 case "Entity.GetFormattedAttributeValue":
                 case "ColumnSet.AddColumn":
-                case "QueryExpression.AddOrder":
                 case "QueryByAttribute.AddOrder":
                 case "QueryByAttribute.AddAttributeValue":
-                case "OrderExpression..ctor":
                 case "ConditionExpression.set_AttributeName":
                 case "OrderExpression.set_AttributeName":
                 case "LinkEntity.set_LinkToAttributeName":
                     Column(first, self, place);
-                    return method.Name == ".ctor" ? self : null;
+                    return null;
+                case "QueryExpression.AddOrder":
+                case "OrderExpression..ctor":
+                    // The fourth value is the alias of a link.
+                    Column(first, values.Count == 4 && values[3] != Nothing ? null : self, place);
+                    return self;
                 case "Entity.set_Attributes":
                 case "Entity.set_KeyAttributes":
                 case "EntityReference.set_KeyAttributes":
@@ -354,9 +376,8 @@ namespace PluginToolkit
 
         void Table(object name, Row row, Name place)
         {
-            if (!(name is string text)) return;
+            if (!(name is string text) || !Add("table", text, null, place)) return;
             if (row != null) row.Table = text;
-            Add("table", text, null, place);
         }
 
         void Column(object name, Row row, Name place)
@@ -364,11 +385,12 @@ namespace PluginToolkit
             if (name is string text) Add("column", text, row, place);
         }
 
-        void Add(string kind, string text, Row row, Name place)
+        /// <returns>False when it is not a name: put together later, or the column of a link behind its alias.</returns>
+        bool Add(string kind, string text, Row row, Name place)
         {
-            // Not a name: put together later, or the column of a link behind its alias.
-            if (!Regex.IsMatch(text, "^[A-Za-z_][A-Za-z0-9_]*$")) return;
+            if (!Regex.IsMatch(text, "^[A-Za-z_][A-Za-z0-9_]*$")) return false;
             found.Add(new Found { Name = new Name { Kind = kind, Text = text, Method = place.Method, File = place.File, Line = place.Line }, Row = row });
+            return true;
         }
 
         /// <summary>Reads a query in FetchXML. One that is put together from several texts stays unread.</summary>
@@ -378,7 +400,9 @@ namespace PluginToolkit
             XElement fetch;
             try { fetch = XElement.Parse(text); }
             catch (XmlException) { return; }
+            var before = found.Count;
             foreach (var entity in fetch.Elements("entity")) ReadFetch(entity, null, place);
+            foreach (var each in found.Skip(before)) each.IsInFetch = true;
         }
 
         void ReadFetch(XElement entity, Row outer, Name place)
@@ -401,8 +425,6 @@ namespace PluginToolkit
                         Column((string)element.Attribute("name"), row, place);
                         break;
                     case "order":
-                        Column((string)element.Attribute("attribute"), row, place);
-                        break;
                     case "condition":
                         var of = element.Attribute("entityname") == null ? row : null;
                         Column((string)element.Attribute("attribute"), of, place);
