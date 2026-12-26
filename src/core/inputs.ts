@@ -15,18 +15,16 @@ const WHOLE = /^-?\d+$/;
 const LARGEST = 2 ** 31;
 /** With a comma or a point, but without a separator for thousands. */
 const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
-const EXACT = /^-?\d+(?:\.\d+)?$/;
 /** A thousand in one country, a fraction in the other. */
 const AMBIGUOUS = /^-?[1-9]\d{0,2}[.,]\d{3}$/;
 
 /** Why a text is no value of its type, or null. */
-function problemOf({ type, value, table }: Input, isExact: boolean): InputProblem | null {
+export function problemOf({ type, value, table }: Input): InputProblem | null {
     const text = value?.trim() ?? "";
     switch (type) {
         case "Decimal":
         case "Float":
         case "Money":
-            if (isExact) return EXACT.test(text) ? null : "number";
             return AMBIGUOUS.test(text) ? "ambiguous" : NUMBER.test(text) ? null : "number";
         case "Integer":
         case "Picklist":
@@ -45,7 +43,7 @@ function problemOf({ type, value, table }: Input, isExact: boolean): InputProble
 }
 
 /** The value the way the helper reads it, whatever the language of the user is. */
-function written({ type, value }: Input): string | null {
+export function written({ type, value }: Input): string | null {
     const text = value?.trim() ?? "";
     switch (type) {
         case "Decimal":
@@ -78,14 +76,8 @@ export interface Prepared {
     problems: Record<string, InputProblem>;
 }
 
-interface Rules {
-    /** What the Custom API says about its inputs. */
-    fields?: Definition[];
-    /** A program has written the numbers, so a point is always a point. */
-    isExact?: boolean;
-}
-
-export function prepareInputs(inputs: Input[], { fields = [], isExact = false }: Rules = {}, place = ""): Prepared {
+/** @param fields What the Custom API says about its inputs. */
+export function prepareInputs(inputs: Input[], fields: Definition[] = [], place = ""): Prepared {
     const problems: Prepared["problems"] = {};
     const prepared: Input[] = [];
     inputs.forEach((input, index) => {
@@ -96,12 +88,12 @@ export function prepareInputs(inputs: Input[], { fields = [], isExact = false }:
             if (field && !field.isOptional && field.type !== "EntityCollection") problems[at] = "required";
             return;
         }
-        const problem = input.name.trim() ? problemOf(input, isExact) : "name";
+        const problem = input.name.trim() ? problemOf(input) : "name";
         if (problem) {
             problems[at] = problem;
             return;
         }
-        const columns = input.type === "Entity" ? prepareInputs(input.items ?? [], { isExact }, `${at}.`) : null;
+        const columns = input.type === "Entity" ? prepareInputs(input.items ?? [], [], `${at}.`) : null;
         Object.assign(problems, columns?.problems);
         const { name, type, table, items } = input;
         // Who ends the last text with Enter has not begun another one.

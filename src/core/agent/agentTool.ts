@@ -5,7 +5,7 @@
 import { changedSince, describeBuild, findBuild, findProjects, type KnownBuild, type Project } from "../build";
 import { loadCustomApis } from "../customApis";
 import { isDev } from "../environment";
-import { messageOf } from "../errors";
+import { messageOf, ProblemError } from "../errors";
 import { loadHelperState } from "../helper";
 import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
 import { idOf, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
@@ -41,12 +41,12 @@ function numberIn(input: Input, name: string): number | null {
 }
 
 /** Only a Dev environment with the helper of this version can run anything. */
-async function checkEnvironment({ client, loadEnvironment }: AgentHost) {
+async function checkEnvironment({ client, loadEnvironment }: AgentHost): Promise<Environment> {
     const environment = await loadEnvironment();
     if (!environment) throw new Error("PPTB has no connection for this call. Name one in __pptb.connectionNames.");
     if (!isDev(environment)) throw new Error(`PPTB calls "${environment.name}" a ${environment.stage} environment. This tool only runs in Dev environments.`);
     const helper = await loadHelperState(client);
-    if (helper.kind === "ready") return;
+    if (helper.kind === "ready") return environment;
     const reason = helper.kind === "missing" ? "has no helper yet" : `has version ${helper.version} of the helper, which does not fit`;
     throw new Error(
         `"${environment.name}" ${reason}. Ask the user to open the D365 Plugin Toolkit in PPTB and to ${helper.kind === "newer" ? "update the tool" : "install the helper"} there.`,
@@ -54,12 +54,14 @@ async function checkEnvironment({ client, loadEnvironment }: AgentHost) {
 }
 
 interface Opened {
+    environment: string;
     folder: string;
     files: FileReader;
     project: Project;
     build: KnownBuild;
     targets: Target[];
-    warnings: string[];
+    /** Source files that are newer than the build. */
+    changed: string[];
 }
 
 function pickProject(projects: Project[], wanted: string | null): Project {
@@ -67,29 +69,35 @@ function pickProject(projects: Project[], wanted: string | null): Project {
     const [project] = found;
     if (project && found.length === 1) return project;
     if (!projects.length) throw new Error("There is no C# project (.csproj) in this folder.");
-    throw new Error(`Name one project in project: ${projects.map(({ name }) => name).join(", ")}.`);
+    throw new Error(`Name one project in project: ${projects.map(({ name }) => name).join(", ")}. Or name its own folder in folder.`);
 }
 
 async function open(host: AgentHost, input: Input): Promise<Opened> {
     const folder = textIn(input, "folder");
     if (!folder) throw new Error("folder is missing: the absolute path of the folder with the solution or the project.");
-    await checkEnvironment(host);
+    const environment = await checkEnvironment(host);
     const files = host.openFolder(folder);
     const project = pickProject(await findProjects(files, folder), textIn(input, "project"));
     const build = await describeBuild(files, host.actions, await findBuild(files, project));
     const targets = targetsOf(build, await loadCustomApis(host.client, build.assembly));
     const changed = await changedSince(files, project, build.builtAt);
-    const warnings = [
+    return { environment: environment.name, folder, files, project, build, targets, changed };
+}
+
+/** What to know before trusting an answer. */
+function warningsOf({ missing, pdb }: KnownBuild, changed: string[]): string[] {
+    return [
         ...(changed.length ? [`The code was changed after this build (${changed.join(", ")}). Build the project, then call again.`] : []),
-        ...(build.missing.length ? [`The build needs files that are not next to it: ${build.missing.join(", ")}. Code that uses them will fail.`] : []),
-        ...(build.pdb ? [] : ["The build has no PDB, so that no lines are recorded."]),
+        ...(missing.length ? [`The build needs files that are not next to it: ${missing.join(", ")}. Code that uses them will fail.`] : []),
+        ...(pdb ? [] : ["The build has no PDB, so that no lines are recorded."]),
     ];
-    return { folder, files, project, build, targets, warnings };
 }
 
 async function list(host: AgentHost, input: Input) {
-    const { project, build, targets, warnings } = await open(host, input);
+    const { environment, project, build, targets, changed } = await open(host, input);
+    const warnings = warningsOf(build, changed);
     return {
+        environment,
         project: project.name,
         build: { dll: build.dll, builtAt: new Date(build.builtAt).toISOString(), version: build.version },
         ...(warnings.length && { warnings }),
@@ -110,6 +118,11 @@ function pickTarget(targets: Target[], wanted: string | null): Target {
     throw new Error(`Name one of these in target: ${names || "none, the build has no plug-in class"}.`);
 }
 
+function explain(error: unknown): string {
+    const isUnbuilt = error instanceof ProblemError && error.problem === "noBuild";
+    return isUnbuilt ? `The project has no build yet. Build it, then call again. The tool looked in ${error.message}.` : messageOf(error);
+}
+
 /** Every kind of call, with the runs the AI can still read. They are gone when PPTB closes. */
 export function createAgentTool() {
     const runs: AgentRun[] = [];
@@ -117,11 +130,15 @@ export function createAgentTool() {
 
     async function run(host: AgentHost, input: Input) {
         if (input.keep) throw new Error("Only the user can start a run that keeps its data, in the window of the tool.");
-        const { folder, files, build, targets, warnings } = await open(host, input);
+        const { environment, folder, files, build, targets, changed } = await open(host, input);
         const target = pickTarget(targets, textIn(input, "target"));
         const inputs = readInputs(input.inputs, target.api?.fields ?? null);
         const recording = await runTarget(files, host.actions, build, target, inputs, false);
-        const done: AgentRun = { id: ++last, target, recording, sources: await readSources(files, recording, build.builtAt), warnings, folder };
+        const sources = await readSources(files, recording, build.builtAt);
+        // The code of a run can also come from beside the project, or change while it runs.
+        const newer = Object.entries(sources).flatMap(([path, { isNewer }]) => (isNewer ? [path.replace(/.*[\\/]/, "")] : []));
+        const warnings = warningsOf(build, [...new Set([...changed, ...newer])]);
+        const done: AgentRun = { id: ++last, environment, recording, sources, warnings, folder };
         runs.push(done);
         runs.splice(0, runs.length - MOST_RUNS);
         return summaryOf(done);
@@ -153,7 +170,7 @@ export function createAgentTool() {
                 if (!action) throw new Error(`action must be one of ${Object.keys(actions).join(", ")}.`);
                 return { status: "success", result: await action(connect(), input as Input) };
             } catch (error) {
-                return { status: "error", error: messageOf(error) };
+                return { status: "error", error: explain(error) };
             }
         },
     };

@@ -133,15 +133,18 @@ interface Description {
 
 const MOST_CHANGED = 5;
 
-/** The first source files of a project that were changed after it was built. */
+/** The first source files of a project that were changed after it was built. Those of another project inside its folder are not among them. */
 export async function changedSince(files: FileReader, { folder }: Project, builtAt: number): Promise<string[]> {
-    const sources = await filesBelow(
+    const found = await filesBelow(
         files,
         folder,
         8,
-        (name) => name.toLowerCase().endsWith(".cs"),
+        (name) => /\.cs(?:proj)?$/i.test(name),
         (name) => !name.startsWith(".") && !NO_SOURCES.has(name.toLowerCase()),
     );
+    const isProject = ({ name }: Found) => name.toLowerCase().endsWith("proj");
+    const others = found.filter((each) => isProject(each) && each.folder !== folder).map((each) => each.folder);
+    const sources = found.filter((each) => !isProject(each) && !others.some((other) => join(each.folder, "").startsWith(join(other, ""))));
     const isNewer = await Promise.all(sources.map(async (source) => (await files.changedAt(join(source.folder, source.name))) > builtAt));
     return sources
         .filter((_, index) => isNewer[index])

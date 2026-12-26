@@ -55,7 +55,7 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
     const [isConfirmed, setConfirmed] = useState(false);
     const { api } = target;
     const { inputs, keep } = draft;
-    const prepared = prepareInputs(inputs, { fields: api?.fields });
+    const prepared = prepareInputs(inputs, api?.fields);
     const isWrong = Object.keys(prepared.problems).length > 0;
     const problems = isChecked ? prepared.problems : {};
     const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });

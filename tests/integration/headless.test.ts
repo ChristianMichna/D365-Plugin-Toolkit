@@ -18,6 +18,7 @@ describe("list", () => {
     test("names what can be run and what it needs", async () => {
         connect(without("con_PlanVisit"));
         expect(await resultOf({ action: "list" })).toEqual({
+            environment: "Contoso",
             project: "Contoso.Sales",
             build: {
                 dll: expect.stringMatching(/Contoso\.Sales\.dll$/) as string,
@@ -57,6 +58,15 @@ describe("list", () => {
         const { warnings } = (await resultOf({ action: "list" })) as { warnings: string[] };
         expect(warnings).toEqual([expect.stringMatching(/after this build \(PlanVisit\.cs\)/), expect.stringMatching(/Contoso\.Pricing/)]);
     });
+
+    test("does not take the code of another project inside the folder for its own", async () => {
+        connect(({ files }) => {
+            const changedAt = Date.now();
+            files.set("C:\\Source\\Contoso\\Sales\\Tests\\Sales.Tests.csproj", { text: `<PackageReference Include="xunit" />`, changedAt });
+            files.set("C:\\Source\\Contoso\\Sales\\Tests\\ApproveTests.cs", { text: "", changedAt });
+        });
+        expect(await resultOf({ action: "list" })).not.toHaveProperty("warnings");
+    });
 });
 
 describe("run", () => {
@@ -94,6 +104,22 @@ describe("run", () => {
         expect(result).not.toHaveProperty("error");
     });
 
+    test("shows no line of a file that has changed since the build, wherever it is", async () => {
+        const inCore = (world: FakeWorld) => {
+            const file = "C:\\Source\\Contoso\\Sales\\ApproveOpportunity.cs";
+            const { text } = world.files.get(file)!;
+            world.files.delete(file);
+            world.files.set("C:\\Source\\Contoso\\Core\\ApproveOpportunity.cs", { text: `\n\n\n${text}`, changedAt: Date.now() });
+        };
+        const { world, folder } = connect(inCore);
+        for (const run of world.runs) run.recording = run.recording.replaceAll(`${folder}/Sales/Approve`, `${folder}/Core/Approve`);
+        const result = await resultOf(approve(FRAMEWORK));
+        const warnings = [expect.stringMatching(/after this build \(ApproveOpportunity\.cs\)/) as string];
+        expect(result).toMatchObject({ warnings, error: { file: "Core/ApproveOpportunity.cs", line: 16 } });
+        expect((result as { error: object }).error).not.toHaveProperty("code");
+        expect(await resultOf({ action: "recording", count: 1 })).toMatchObject({ warnings, shown: [{ line: 16 }] });
+    });
+
     test("never keeps what it writes", async () => {
         const { world } = connect();
         expect(await errorOf({ ...approve(SERVICE), keep: true })).toMatch(/Only the user/);
@@ -110,6 +136,20 @@ describe("run", () => {
             { name: "IsUrgent", type: "Boolean", value: false },
             { name: "Tags", type: "StringArray", value: ["a", "b"] },
             { name: "Visit", type: "Entity", table: "task", columns: [{ name: "prioritycode", type: "Picklist", value: 2 }] },
+            // The edge cases of a plug-in: what is there, but empty.
+            { name: "Comment", type: "String", value: "" },
+            { name: "None", type: "StringArray", value: [] },
+            { name: "Texts", type: "StringArray", value: ["a", ""] },
+            {
+                name: "Cleared",
+                type: "Entity",
+                table: "account",
+                columns: [
+                    { name: "telephone1", type: "String", value: null },
+                    { name: "revenue", type: "Money", value: null },
+                    { name: "parentaccountid", type: "EntityReference", table: "account", value: null },
+                ],
+            },
         ];
         await resultOf({ action: "run", target: "PlanVisit", inputs });
         expect(world.asked).toMatchObject([
@@ -120,20 +160,36 @@ describe("run", () => {
                     { name: "IsUrgent", value: "false" },
                     { name: "Tags", items: [{ value: "a" }, { value: "b" }] },
                     { name: "Visit", table: "task", items: [{ name: "prioritycode", type: "Picklist", value: "2" }] },
+                    { name: "Comment", value: "" },
+                    { name: "None", items: [] },
+                    { name: "Texts", items: [{ value: "a" }, { value: "" }] },
+                    {
+                        name: "Cleared",
+                        items: [
+                            { name: "telephone1", value: null },
+                            { name: "revenue", value: null },
+                            { name: "parentaccountid", value: null },
+                        ],
+                    },
                 ],
             },
         ]);
     });
 
     test.each([
-        [{ target: "con_Nothing" }, /con_ApproveOpportunity, con_PlanVisit/],
-        [{ inputs: [] }, /Target needs a value/],
+        [{ target: "con_Nothing" }, /con_ApproveOpportunity, con_PlanVisit, Contoso.Sales.PlanVisitAgain/],
+        [{ inputs: [] }, /required: Target/],
         [{ inputs: [{ name: "Target", value: "Contoso" }] }, /Target must be the complete id/],
         [{ inputs: [{ name: "target", value: FRAMEWORK }] }, /no input "target".*Target, Comment/],
         [{ inputs: [{ name: "Target", value: { id: FRAMEWORK } }] }, /Target: value must be a text/],
+        [{ inputs: [{ name: "Target" }] }, /Target needs a value/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-01-31T10:00:00" }] }, /At must be a date with its time zone/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: 5 }] }, /At must be a date/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "Boolean", value: "yes" }] }, /At must be true or false/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "EntityReference", value: FRAMEWORK }] }, /At needs table/],
         [{ inputs: "Target" }, /inputs must be a list/],
     ])("says what is wrong with %j", async (part, message) => {
-        const { world } = connect();
+        const { world } = connect(({ classes }) => classes["Contoso.Sales"]!.push("Contoso.Sales.PlanVisitAgain"));
         expect(await errorOf({ ...approve(FRAMEWORK), ...part })).toMatch(message);
         expect(world.asked).toEqual([]);
     });
@@ -182,7 +238,12 @@ describe("what keeps an AI from running anything", () => {
         ["a missing helper", (world) => (world.helper = null), /Ask the user .*install the helper/],
         ["an older helper", (world) => (world.helper = "0.9.0.0"), /0\.9\.0\.0.*install the helper/],
         ["a newer helper", (world) => (world.helper = "9.0.0.0"), /9\.0\.0\.0.*update the tool/],
-        ["a project that was never built", ({ files }) => files.delete("C:\\Source\\Contoso\\Sales\\bin\\Debug\\net462\\Contoso.Sales.dll"), /bin/],
+        [
+            "a project that was never built",
+            ({ files }) => files.delete("C:\\Source\\Contoso\\Sales\\bin\\Debug\\net462\\Contoso.Sales.dll"),
+            /no build yet\. Build it.*Sales\/bin/,
+        ],
+        ["the connection of another call", (world) => (world.environment = { ...world.environment, id: "other" }), /one call after the other/],
     ])("%s", async (_name, change, message) => {
         const { world } = connect(change);
         expect(await errorOf(approve(FRAMEWORK))).toMatch(message);
@@ -201,7 +262,7 @@ describe("what keeps an AI from running anything", () => {
     });
 });
 
-test("the log of PPTB holds nothing the AI has written or read", async () => {
+test("what the tool itself logs holds nothing the AI has written or read", async () => {
     connect();
     await resultOf(approve(FRAMEWORK));
     await call({ action: "Framework 2027" });

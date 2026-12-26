@@ -9,7 +9,7 @@ import { HELPER_VERSION } from "../../src/core/helper";
 import { invokeHeadless } from "../../src/headless";
 
 export const logs: string[] = [];
-const context = { updateProgress: () => {}, logger: { info: (message: string) => logs.push(message) } };
+const context = { connectionId: "contoso", updateProgress: () => {}, logger: { info: (message: string) => logs.push(message) } };
 
 let folder = "";
 

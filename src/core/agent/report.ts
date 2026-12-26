@@ -1,10 +1,10 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
 import { setBy, variablesAt, type Call, type Recording, type Variable } from "../recording";
-import type { Source, Target } from "../run";
+import type { Source } from "../run";
 
 export interface AgentRun {
     id: number;
-    target: Target;
+    environment: string;
     recording: Recording;
     sources: Record<string, Source>;
     /** What to know before trusting the result. */
@@ -46,10 +46,16 @@ function placeOf(run: AgentRun, step: number | null) {
 
 const nameOf = ({ message, table }: Call): string => [message, table].filter(Boolean).join(" ");
 
+/** The lines of a file as the build has them. Of one that has changed since, nobody knows. */
+function linesOf({ sources }: AgentRun, file: string): string[] | null {
+    const source = sources[file];
+    return source && !source.isNewer ? source.lines : null;
+}
+
 /** The lines around the one that failed, each with its number. */
 function codeAround(run: AgentRun, step: number): string[] | null {
     const at = run.recording.steps[step];
-    const lines = at && run.sources[at.file]?.lines;
+    const lines = at && linesOf(run, at.file);
     if (!lines) return null;
     const first = Math.max(at.line - 1 - LINES_AROUND, 0);
     return lines.slice(first, at.line + LINES_AROUND).map((text, index) => {
@@ -81,6 +87,7 @@ export function summaryOf(run: AgentRun) {
     const caught = exceptions.filter((each) => each !== crash?.origin && each.message !== crash?.message);
     return compact({
         run: run.id,
+        environment: run.environment,
         outcome: crash ? "failed" : "completed",
         warnings,
         durationMs: recording.durationMs,
@@ -119,7 +126,7 @@ export function callOf(run: AgentRun, index: number) {
 
 /** The steps up to one, each with its line, what it has set and what it has called, and all variables before the last one. */
 export function stepsOf(run: AgentRun, wanted: number | null, count: number) {
-    const { recording, sources } = run;
+    const { recording, warnings } = run;
     const { steps, calls, traces, exceptions, crash } = recording;
     if (!steps.length) throw new Error("This run has no steps, because the build has no PDB. Read its calls by their number.");
     const last = wanted ?? crash?.origin.step ?? steps.length - 1;
@@ -131,7 +138,7 @@ export function stepsOf(run: AgentRun, wanted: number | null, count: number) {
         return compact({
             ...placeOf(run, step),
             method,
-            code: sources[file]?.lines[line - 1]?.trim(),
+            code: linesOf(run, file)?.[line - 1]?.trim(),
             set: textsOf(setBy(recording, step), SHORT),
             calls: calls.flatMap((call, number) =>
                 isHere(call) ? [compact({ call: number, does: nameOf(call), answer: cutOrNull(call.answer, SHORT), error: cutOrNull(call.error, SHORT) })] : [],
@@ -140,5 +147,5 @@ export function stepsOf(run: AgentRun, wanted: number | null, count: number) {
             exceptions: exceptions.filter(isHere).map(({ type, message }) => `${type}: ${cut(message, SHORT)}`),
         });
     });
-    return { run: run.id, steps: steps.length, shown, variables: textsOf(variablesAt(recording, last), MIDDLE) };
+    return compact({ run: run.id, warnings, steps: steps.length, shown, variables: textsOf(variablesAt(recording, last), MIDDLE) });
 }

@@ -66,7 +66,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                     actions,
                     build,
                     order.target,
-                    prepareInputs(order.inputs, { fields: order.target.api?.fields }).inputs,
+                    prepareInputs(order.inputs, order.target.api?.fields).inputs,
                     order.keep,
                 );
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
