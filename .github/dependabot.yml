@@ -5,6 +5,8 @@ updates:
       directories:
           - /helper/Helper
           - /helper/Tests
+          - /helper/Samples/Pricing
+          - /helper/Samples/Sales
       schedule:
           interval: weekly
       open-pull-requests-limit: 5

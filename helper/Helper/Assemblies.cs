@@ -33,12 +33,14 @@ namespace PluginToolkit
         }
 
         /// <summary>Loads a build of the user with everything it brought.</summary>
-        public static Assembly Load(byte[] main, IEnumerable<byte[]> dependencies)
+        /// <param name="symbols">Its PDB, for a build that shall be recorded.</param>
+        /// <param name="methods">Gets the methods that are recorded.</param>
+        public static Assembly Load(byte[] main, byte[] symbols, IEnumerable<byte[]> dependencies, List<Method> methods)
         {
             var build = new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
             Assembly assembly = null;
             var run = RunMark + Guid.NewGuid().ToString("N");
-            foreach (var file in Linker.Relink(dependencies.Concat(new[] { main }).ToList(), run))
+            foreach (var file in Linker.Prepare(main, symbols, dependencies, methods, run))
             {
                 assembly = Assembly.Load(file);
                 Linked[assembly.GetName().Name + run] = assembly;
@@ -63,9 +65,10 @@ namespace PluginToolkit
         /// <summary>Without what a build calls it in this run.</summary>
         static string PlainName(AssemblyName name) => name.Name.Split(RunMark)[0];
 
+        /// <summary>What has no file was a dependency of another run, and the runtime still remembers it.</summary>
         static bool CanLoad(AssemblyName name)
         {
-            try { return Assembly.Load(name) != null; }
+            try { return Assembly.Load(name).Location.Length > 0; }
             catch (Exception) { return false; }
         }
 

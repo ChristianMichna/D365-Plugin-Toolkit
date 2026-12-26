@@ -71,9 +71,21 @@ namespace Contoso.Sales
 
     public enum Level { Low, High }
 
-    /// <summary>The attribute names a class of another file of the build.</summary>
+    public class HandledByAttribute : Attribute
+    {
+        public HandledByAttribute(Type handler) { Handler = handler; }
+
+        public Type Handler { get; }
+        public DayOfWeek Day { get; set; }
+    }
+
+    /// <summary>The attributes name classes and enums of other files, of the build and of the framework.</summary>
+    [HandledBy(typeof(JsonConvert), Day = DayOfWeek.Friday)]
     public class Approval
     {
+        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        public string Comment { get; set; }
+
         [JsonConverter(typeof(StringEnumConverter))]
         public Level Level { get; set; }
     }

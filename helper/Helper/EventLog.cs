@@ -9,7 +9,7 @@ namespace PluginToolkit
     /// </summary>
     sealed class EventLog
     {
-        internal const int First = 5000, Last = 2000, Between = 3000;
+        internal const int First = 5000, Last = 2000, Between = 6000;
 
         readonly List<object[]> head = new List<object[]>();
         readonly List<object[]> between = new List<object[]>();
@@ -19,6 +19,8 @@ namespace PluginToolkit
         /// <summary>The frames that are over, with the number of tail entries there had been until then.</summary>
         readonly Queue<KeyValuePair<int, long>> ended = new Queue<KeyValuePair<int, long>>();
         long queued, dropped;
+        /// <summary>The frames whose beginning stands in between.</summary>
+        readonly HashSet<int> introduced = new HashSet<int>();
         int skipped;
 
         /// <summary>Whether it only shows the way through the code.</summary>
@@ -42,7 +44,7 @@ namespace PluginToolkit
         public List<object[]> Take()
         {
             var needed = new HashSet<int>(tail.Where(entry => entry[0] as string != "novalues").Select(entry => (int)entry[1]));
-            var before = begun.Where(pair => needed.Contains(pair.Key)).Select(pair => pair.Value)
+            var before = begun.Where(pair => needed.Contains(pair.Key) && !introduced.Contains(pair.Key)).Select(pair => pair.Value)
                 .Concat(values.Where(pair => needed.Contains(pair.Key)).SelectMany(pair => pair.Value.Values)).ToList();
             var gap = skipped == 0 ? new List<object[]>() : new List<object[]> { new object[] { "skip", skipped - before.Count } };
             return head.Concat(between).Concat(gap).Concat(before).Concat(tail).ToList();
@@ -64,6 +66,12 @@ namespace PluginToolkit
         {
             if (!IsStep(entry) && between.Count < Between)
             {
+                // The method it is from has to be known too.
+                if ((string)entry[0] != "novalues" && begun.TryGetValue((int)entry[1], out var method) && introduced.Add((int)entry[1]))
+                {
+                    between.Add(method);
+                    skipped--;
+                }
                 between.Add(entry);
                 return;
             }

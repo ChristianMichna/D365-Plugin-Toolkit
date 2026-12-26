@@ -18,7 +18,8 @@ The helper is done, the window comes next. The helper (`helper/`) is a small Cus
 - ends a run after 100 seconds, before Dataverse does, so that an endless loop has a recording too. Of a long loop it keeps the first 5,000 and the last
   2,000 steps.
 
-What it cannot do: roll back a call of another service, and show the lines of other plug-ins that the code sets off.
+What it cannot do: roll back a call of another service, and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a
+variable without a value yet can show as 0 or null, like in the debugger of Visual Studio.
 
 ## Development
 

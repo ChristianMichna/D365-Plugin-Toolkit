@@ -29,6 +29,7 @@ namespace Contoso.Sales
                 case "endless": answer = Endless(); break;
                 case "endlesscalls": answer = EndlessCalls(); break;
                 case "dependency": answer = Pricing.Discount.For(2000m); break;
+                case "chatty": answer = Chatty(trace); break;
                 case "noise": answer = Noise(trace); break;
                 case "local": answer = Local(3); break;
                 case "earlybound": answer = EarlyBound(service, (EntityReference)context.InputParameters["Target"]); break;
@@ -41,6 +42,7 @@ namespace Contoso.Sales
                 case "filter": answer = Filtered(); break;
                 case "late": answer = Late(); break;
                 case "attribute": answer = Newtonsoft.Json.JsonConvert.SerializeObject(new Approval { Level = Level.High }); break;
+                case "defaults": answer = Defaults(); break;
                 case "sets": answer = Sets(service); break;
                 case "latecrash": answer = LateRule.Limit(); break;
                 case "yield": answer = string.Join("|", Lengths(new List<string> { "a", "bb" })); break;
@@ -189,6 +191,26 @@ namespace Contoso.Sales
             var view = new System.Collections.ObjectModel.ReadOnlyCollection<int>(basket);
             var names = new List<string> { "a" }.AsReadOnly();
             return basket.Asked + names.Count;
+        }
+
+        static string Defaults(ConditionOperator condition = ConditionOperator.Like, DayOfWeek day = DayOfWeek.Friday, Pricing.Rounding rounding = Pricing.Rounding.Up)
+        {
+            const Pricing.Rounding none = Pricing.Rounding.None;
+            return condition + "|" + day + "|" + rounding + "|" + none + "|" + ((HandledByAttribute)Attribute.GetCustomAttribute(typeof(Approval), typeof(HandledByAttribute))).Day;
+        }
+
+        /// <summary>Between the first and the last steps of a long run, a trace still says which method it is from.</summary>
+        static int Chatty(ITracingService trace)
+        {
+            var rounds = 0;
+            while (rounds < 2500) rounds = Say(trace, rounds);
+            return rounds;
+        }
+
+        static int Say(ITracingService trace, int round)
+        {
+            trace.Trace("round {0}", round);
+            return round + 1;
         }
 
         static int Sets(IOrganizationService service)

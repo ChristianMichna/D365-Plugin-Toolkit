@@ -52,10 +52,9 @@ namespace PluginToolkit
 
         static Assembly Load(Request request, List<Method> methods)
         {
-            var main = Convert.FromBase64String(request.Assembly);
             // Without its PDB a build still runs, only its lines stay unknown.
-            if (methods != null && !string.IsNullOrEmpty(request.Symbols)) main = Weaver.Weave(main, Convert.FromBase64String(request.Symbols), methods);
-            return Assemblies.Load(main, (request.Dependencies ?? new List<string>()).Select(Convert.FromBase64String));
+            var symbols = methods == null || string.IsNullOrEmpty(request.Symbols) ? null : Convert.FromBase64String(request.Symbols);
+            return Assemblies.Load(Convert.FromBase64String(request.Assembly), symbols, (request.Dependencies ?? new List<string>()).Select(Convert.FromBase64String), methods);
         }
 
         static object Construct(ConstructorInfo constructor, object[] configurations)

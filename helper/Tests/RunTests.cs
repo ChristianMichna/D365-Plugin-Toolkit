@@ -8,6 +8,8 @@ public class RunTests
 {
     static RunTests() => Assemblies.Install();
 
+    static Assembly Sales(List<Method> methods) => Assemblies.Load(Convert.FromBase64String(Sandbox.File("Contoso.Sales.dll")), Convert.FromBase64String(Sandbox.File("Contoso.Sales.pdb")), [], methods);
+
     static Recorded Shape(string shape, string configuration = "Debug", bool symbols = true)
     {
         var request = Sandbox.Run("CodeShapes", new Input { Name = "Shape", Type = "String", Value = shape }, new Input { Name = "Target", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() });
@@ -130,6 +132,7 @@ public class RunTests
     [InlineData("yield", "1|2")]
     [InlineData("wrapped", "1")]
     [InlineData("attribute", "{\"Level\":\"High\"}")]
+    [InlineData("defaults", "Like|Friday|Up|None|Friday")]
     [InlineData("sets", "4")]
     [InlineData("earlybound", "Contoso!")]
     [InlineData("ownerror", "11")]
@@ -237,6 +240,17 @@ public class RunTests
     }
 
     [Fact]
+    public void Says_of_every_call_and_trace_which_method_it_is_from()
+    {
+        var run = Shape("chatty");
+        Assert.Single(run.Events("skip"));
+        Assert.Equal(2500, run.Events("t").Count());
+        var begun = run.Events("e").Select(entry => entry[1]).ToList();
+        Assert.Equal(begun.Distinct().Count(), begun.Count);
+        Assert.Subset(begun.ToHashSet(), run.Events("t").Select(entry => entry[1]).ToHashSet());
+    }
+
+    [Fact]
     public void Shortens_a_recording_dataverse_would_not_let_through_but_keeps_the_crash()
     {
         var (_, text) = new Sandbox().Send(Sandbox.Run("CodeShapes", new Input { Name = "Shape", Type = "String", Value = "noise" }));
@@ -255,8 +269,7 @@ public class RunTests
     public void Ends_an_endless_loop_and_keeps_the_recording(string method)
     {
         var methods = new List<Method>();
-        var main = Weaver.Weave(Convert.FromBase64String(Sandbox.File("Contoso.Sales.dll")), Convert.FromBase64String(Sandbox.File("Contoso.Sales.pdb")), methods);
-        var build = Assemblies.Load(main, []);
+        var build = Sales(methods);
         var recorder = new Recorder(methods, TimeSpan.FromSeconds(3));
         var endless = build.GetType("Contoso.Sales.CodeShapes")!.GetMethod(method, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
         Exception? error = null;
@@ -278,7 +291,7 @@ public class RunTests
     public async Task Code_that_runs_on_after_the_run_is_not_recorded()
     {
         var methods = new List<Method>();
-        var build = Assemblies.Load(Weaver.Weave(Convert.FromBase64String(Sandbox.File("Contoso.Sales.dll")), Convert.FromBase64String(Sandbox.File("Contoso.Sales.pdb")), methods), []);
+        var build = Sales(methods);
         var recorder = new Recorder(methods);
         var goOn = new TaskCompletionSource();
         Task<object?> late;
@@ -298,7 +311,7 @@ public class RunTests
     {
         var path = typeof(RunTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(entry => entry.Key == "Polly").Value;
         var methods = new List<Method>();
-        var polly = Assemblies.Load(Weaver.Weave(File.ReadAllBytes(path + ".dll"), File.ReadAllBytes(path + ".pdb"), methods), []);
+        var polly = Assemblies.Load(File.ReadAllBytes(path + ".dll"), File.ReadAllBytes(path + ".pdb"), [], methods);
         var recorder = new Recorder(methods);
         var tries = 0;
         using (recorder.Start())

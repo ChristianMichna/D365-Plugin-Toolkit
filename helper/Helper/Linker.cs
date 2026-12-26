@@ -3,26 +3,39 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Microsoft.Xrm.Sdk;
 using Mono.Cecil;
+using Mono.Cecil.Cil;
+using Mono.Cecil.Pdb;
 
 namespace PluginToolkit
 {
-    /// <summary>Changes the names by which the files of a build refer to each other.</summary>
+    /// <summary>Makes the files of a build ready to be loaded: the recorder goes in, and they refer to each other by names of this run.</summary>
     static class Linker
     {
-        public static List<byte[]> Relink(List<byte[]> files, string suffix)
+        /// <returns>The files, the one of the plug-in last.</returns>
+        public static List<byte[]> Prepare(byte[] main, byte[] symbols, IEnumerable<byte[]> dependencies, List<Method> methods, string run)
         {
-            var resolver = new Files();
-            var assemblies = files.Select(file => AssemblyDefinition.ReadAssembly(new MemoryStream(file), new ReaderParameters { AssemblyResolver = resolver })).ToList();
-            foreach (var assembly in assemblies) resolver.Known[assembly.Name.Name] = assembly;
-            return assemblies.Select((assembly, index) =>
+            var files = new Files(run);
+            var assemblies = dependencies.Select(file => new { file, assembly = files.Read(file, null) }).Concat(new[] { new { file = main, assembly = files.Read(main, symbols) } }).ToList();
+            if (symbols != null) Weaver.Weave(assemblies.Last().assembly.MainModule, methods);
+            return assemblies.Select(entry =>
             {
-                var references = assembly.MainModule.AssemblyReferences.Where(reference => resolver.Known.ContainsKey(reference.Name)).ToList();
-                if (references.Count == 0) return files[index];
-                ReadAttributes(assembly, references.Select(reference => Encoding.UTF8.GetBytes(", " + reference.Name)).ToList());
-                foreach (var reference in references) reference.Name += suffix;
-                return Weaver.Write(assembly);
+                var references = entry.assembly.MainModule.AssemblyReferences.Where(files.Has).ToList();
+                if (references.Count == 0 && (symbols == null || entry.file != main)) return entry.file;
+                ReadAttributes(entry.assembly, references.Select(reference => Encoding.UTF8.GetBytes(", " + reference.Name)).ToList());
+                foreach (var reference in references) reference.Name += run;
+                return Write(entry.assembly);
             }).ToList();
+        }
+
+        /// <summary>The code is no longer what was signed. The key stays, because it is part of the name others know the build by.</summary>
+        static byte[] Write(AssemblyDefinition assembly)
+        {
+            assembly.MainModule.Attributes &= ~ModuleAttributes.StrongNameSigned;
+            var written = new MemoryStream();
+            assembly.Write(written);
+            return written.ToArray();
         }
 
         /// <summary>
@@ -66,12 +79,37 @@ namespace PluginToolkit
             return false;
         }
 
-        /// <summary>To read an enum in an attribute, Mono.Cecil has to look at the file it comes from. Without it the attribute stays as it is.</summary>
+        /// <summary>The files of a build, which know each other while Mono.Cecil works on them.</summary>
         sealed class Files : IAssemblyResolver
         {
-            public readonly Dictionary<string, AssemblyDefinition> Known = new Dictionary<string, AssemblyDefinition>(StringComparer.OrdinalIgnoreCase);
+            readonly Dictionary<string, AssemblyDefinition> known = new Dictionary<string, AssemblyDefinition>(StringComparer.OrdinalIgnoreCase);
+            readonly string run;
 
-            public AssemblyDefinition Resolve(AssemblyNameReference name) => Known.TryGetValue(name.Name, out var found) ? found : throw new AssemblyResolutionException(name);
+            public Files(string run) { this.run = run; }
+
+            public AssemblyDefinition Read(byte[] file, byte[] symbols)
+            {
+                var reading = new ReaderParameters { AssemblyResolver = this, MetadataResolver = new EnumResolver(this) };
+                if (symbols != null)
+                {
+                    var isPortable = symbols.Length > 3 && symbols[0] == 'B' && symbols[1] == 'S' && symbols[2] == 'J' && symbols[3] == 'B';
+                    reading.ReadSymbols = true;
+                    reading.SymbolStream = new MemoryStream(symbols);
+                    // Projects made with the templates of Visual Studio for plug-ins still write the old format of Windows.
+                    reading.SymbolReaderProvider = isPortable ? (ISymbolReaderProvider)new PortablePdbReaderProvider() : new NativePdbReaderProvider();
+                }
+                try
+                {
+                    var assembly = AssemblyDefinition.ReadAssembly(new MemoryStream(file), reading);
+                    return known[assembly.Name.Name] = assembly;
+                }
+                catch (SymbolsNotMatchingException) { throw new InvalidPluginExecutionException("The PDB does not belong to this DLL. Build the project again."); }
+            }
+
+            public bool Has(AssemblyNameReference name) => known.ContainsKey(name.Name);
+
+            /// <returns>Null for everything that is not of the build.</returns>
+            public AssemblyDefinition Resolve(AssemblyNameReference name) => known.TryGetValue(name.Name.Replace(run, ""), out var found) ? found : null;
             public AssemblyDefinition Resolve(AssemblyNameReference name, ReaderParameters parameters) => Resolve(name);
             public void Dispose() { }
         }

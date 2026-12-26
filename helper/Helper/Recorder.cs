@@ -10,10 +10,18 @@ using Microsoft.Xrm.Sdk;
 namespace PluginToolkit
 {
     /// <summary>
-    /// Writes down one run. An event is a list that starts with its kind:
-    /// "e" a method begins: frame, method. "l" a line is next: frame, line, ms. "v" a variable has a new value: frame, name, type, text.
-    /// "c" a call of the environment: frame, message, table, request, answer, error, start in ms, duration in ms. "t" a trace: frame, text.
-    /// "x" an exception is thrown: frame, type, message. The frame is 0 where no code of the build is running. "skip" events are left out here: how many. "novalues" from here on variables are not read any more.
+    /// Writes down one run. An event is a list that starts with its kind. A frame is one call of a method, 0 where no code of the
+    /// build is running. Times are in ms.
+    /// <code>
+    /// "e", frame, method                                               a method begins
+    /// "l", frame, line, time                                           a line is next
+    /// "v", frame, name, type, text                                     a variable has a new value
+    /// "c", frame, message, table, request, answer, error, start, duration   a call of the environment
+    /// "t", frame, text                                                 a trace
+    /// "x", frame, type, message                                        an exception is thrown
+    /// "skip", count                                                    so many events are left out here
+    /// "novalues"                                                       from here on variables are not read any more
+    /// </code>
     /// </summary>
     public sealed class Recorder
     {
@@ -67,7 +75,7 @@ namespace PluginToolkit
                 {
                     DurationMs = clock.ElapsedMilliseconds,
                     Outputs = outputs.Select(output => new Output { Name = output.Key, Type = TypeName.Of(output.Value?.GetType()), Text = Quietly(() => ValueText.Of(output.Value, ValueText.Long)) }).ToList(),
-                    Error = error == null ? null : new Failure { Type = error.GetType().FullName, Message = Quietly(() => error.Message), At = PlaceOf(error, events) },
+                    Error = error == null ? null : new Failure { Type = error.GetType().FullName, Message = Quietly(() => ValueText.Cut(error.Message, ValueText.Long)), At = PlaceOf(error, events) },
                     Methods = methods,
                     Events = events,
                 };
