@@ -7,14 +7,15 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 ## State
 
-The tool runs the class behind a Custom API, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
+The tool runs the class behind a Custom API, a registered plug-in step, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
 every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself and read what
-happened. Next come the steps of plug-ins and saved test cases.
+happened. Next come catching a real call and saved test cases.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
-2. **Choose the folder** of your project. The tool finds the newest build and the Custom APIs that call it. It reads files only there, and writes none.
+2. **Choose the folder** of your project. The tool finds the newest build, and the Custom APIs and steps that call it. It reads files only there, and writes none.
 3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
+   For a step you pick a record and the columns that change. That is always a trial, and the result shows what the step has made of the `Target`.
 
 The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes.
 
