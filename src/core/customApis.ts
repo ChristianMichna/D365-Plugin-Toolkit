@@ -9,6 +9,8 @@ export interface Field {
     type: InputType;
     /** The table of a record. Null where the definition leaves it open. */
     table: string | null;
+    /** The ones to choose from, where they are known. */
+    tables?: string[];
     isOptional: boolean;
 }
 

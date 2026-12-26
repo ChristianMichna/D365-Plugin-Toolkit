@@ -46,10 +46,11 @@ export async function loadColumns(client: DataverseClient, table: string, isNew:
         .filter(({ IsValidForCreate, IsValidForUpdate }) => (isNew ? IsValidForCreate : IsValidForUpdate))
         .flatMap(({ LogicalName: name, AttributeType, DisplayName }): Field[] => {
             const type = TYPES[AttributeType];
-            // Which table it is, is only sure when there is one.
-            const [only, ...others] = targets.get(name) ?? [];
-            const table = only && !others.length ? only : null;
-            return type ? [{ name, label: DisplayName?.UserLocalizedLabel?.Label ?? name, type, table, isOptional: true }] : [];
+            const tables = targets.get(name) ?? [];
+            const table = (tables.length === 1 && tables[0]) || null;
+            return type
+                ? [{ name, label: DisplayName?.UserLocalizedLabel?.Label ?? name, type, table, ...(tables.length > 1 && { tables }), isOptional: true }]
+                : [];
         })
         .sort((a, b) => a.name.localeCompare(b.name));
 }

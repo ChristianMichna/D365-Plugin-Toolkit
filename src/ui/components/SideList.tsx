@@ -21,7 +21,7 @@ interface Props {
 
 export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow }: Props) {
     const m = useMessages();
-    const { apis } = workspace;
+    const { callers } = workspace;
     const group = (title: string, of: Target[]) =>
         of.length > 0 && (
             <div className="stack tight" role="group" aria-label={title}>
@@ -30,7 +30,13 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                     <button key={idOf(target)} type="button" className="row" aria-pressed={target === selected} onClick={() => onSelect(target)}>
                         <span className="row-text">
                             <span>{nameOf(target)}</span>
-                            <span className="technical">{idOf(target)}</span>
+                            {target.step ? (
+                                <span className="secondary">
+                                    {m.step.on(target.step.message, target.step.table)}, {target.step.stage}
+                                </span>
+                            ) : (
+                                <span className="technical">{idOf(target)}</span>
+                            )}
                         </span>
                     </button>
                 ))}
@@ -40,16 +46,20 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
         <nav className="panel side" aria-label={m.list.title}>
             {build.missing.length > 0 && <p className="notice">{m.list.missing(build.missing.join(", "))}</p>}
             {!targets.length && <p className="notice">{m.list.noClasses}</p>}
-            <LoadState of={apis} onRetry={() => void workspace.loadApis()} />
-            {(apis.status === "ready" || apis.status === "failed") && (
+            <LoadState of={callers} onRetry={() => void workspace.findCallers()} />
+            {(callers.status === "ready" || callers.status === "failed") && (
                 <>
                     {group(
                         m.list.customApis,
                         targets.filter(({ api }) => api),
                     )}
                     {group(
+                        m.list.steps,
+                        targets.filter(({ step }) => step),
+                    )}
+                    {group(
                         m.list.others,
-                        targets.filter(({ api }) => !api),
+                        targets.filter(({ api, step }) => !api && !step),
                     )}
                 </>
             )}

@@ -1,4 +1,5 @@
 /** The step an AI describes for a class that is not registered, and the change it wants to make. */
+import { listensTo } from "../change";
 import { loadColumns } from "../columns";
 import type { Input } from "../helper";
 import { similarTo } from "../names";
@@ -102,9 +103,7 @@ export function warningsOfStep(step: PluginStep, inputs: Input[]): string[] {
     const changed = inputs[0]?.items?.map(({ name }) => name) ?? [];
     return [
         ...(isActive ? [] : ["This step is switched off in the environment. The run calls it all the same."]),
-        ...(message === "Update" && filter.length && !changed.some((name) => filter.includes(name))
-            ? [`Dataverse would not call this step for these changes. It only listens to ${filter.join(", ")}.`]
-            : []),
+        ...(!listensTo(step, changed) ? [`Dataverse would not call this step for these changes. It only listens to ${filter.join(", ")}.`] : []),
         ...(missing.length ? [`The run has no record from that moment for these images, so the plug-in does not get them: ${missing.join(", ")}.`] : []),
         ...(stage === "PostOperation" && !changesRecord(step.message)
             ? [`The run does not carry out ${message} itself, so the plug-in finds the environment as it was before.`]

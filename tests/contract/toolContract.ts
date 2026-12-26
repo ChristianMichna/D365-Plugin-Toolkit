@@ -2,6 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { WorkspaceHost } from "../../src/app/workspaceStore";
 import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../src/core/build";
+import { loadValues } from "../../src/core/change";
 import { loadColumns } from "../../src/core/columns";
 import { loadCustomApis } from "../../src/core/customApis";
 import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
@@ -95,6 +96,15 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             ["EntityReference", null],
             ["Picklist", null],
         ]);
+    });
+
+    test("a record says what its columns hold", async () => {
+        const { id, name } = host.account;
+        const valueOf = await loadValues(host.client, "account", id);
+        const columns = new Map((await loadColumns(host.client, "account", false)).map((column) => [column.name, column]));
+        expect(["name", "primarycontactid"].map((column) => valueOf(columns.get(column)!))).toEqual([name, null]);
+        expect(valueOf(columns.get("statuscode")!)).toMatch(/^1/);
+        expect(valueOf(columns.get("ownerid")!)).toMatch(/\w/);
     });
 
     test("a record is found by its name and by its id", async () => {

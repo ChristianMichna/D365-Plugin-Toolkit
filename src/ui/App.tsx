@@ -10,6 +10,7 @@ import { RunForm } from "./components/RunForm";
 import { RunView } from "./components/RunView";
 import { Setup } from "./components/Setup";
 import { SideList } from "./components/SideList";
+import { StepPanel } from "./components/StepPanel";
 import { draftFor, type Draft } from "./draft";
 import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
 
@@ -78,18 +79,20 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const { place, helper } = workspace;
     const environment = place.status === "ready" ? place.value.environment : null;
     const build = workspace.build.status === "ready" ? workspace.build.value : null;
-    const apis = workspace.apis.status === "ready" ? workspace.apis.value : null;
-    const targets = useMemo(() => (build ? targetsOf(build, apis ?? []) : []), [build, apis]);
-    const areApisKnown = workspace.apis.status === "ready" || workspace.apis.status === "failed";
+    const callers = workspace.callers.status === "ready" ? workspace.callers.value : undefined;
+    const targets = useMemo(() => (build ? targetsOf(build, callers) : []), [build, callers]);
+    const areCallersKnown = workspace.callers.status === "ready" || workspace.callers.status === "failed";
     const isReady = helper.status === "ready" && helper.value.kind === "ready" && build !== null && !isSetup;
     const ofProject = runs.runs.filter((run) => run.build.assembly === build?.assembly);
     const shown = ofProject.find(({ id }) => id === runs.shown) ?? null;
-    // A class that had no Custom API may have got one since.
+    // A class that nothing called may have got a Custom API or a step since.
     const target =
         targets.find((each) => selected && idOf(each) === idOf(selected)) ??
         targets.find(({ className }) => className === selected?.className) ??
         targets[0] ??
         null;
+
+    const draft = target && draftFor(target, drafts[idOf(target)] ?? (target.step ? undefined : drafts[target.className]));
 
     const select = (each: Target) => {
         setSelected(each);
@@ -124,24 +127,28 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             run={shown}
                             failure={runs.failure}
                             onChange={() => {
-                                setDrafts({ ...drafts, [idOf(shown.target)]: { inputs: shown.inputs, keep: shown.keep } });
+                                setDrafts({ ...drafts, [idOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
                                 select(shown.target);
                             }}
                         />
                     ) : (
                         target &&
-                        areApisKnown && (
-                            <main className="run">
-                                <RunForm
-                                    key={idOf(target)}
-                                    target={target}
-                                    environment={environment?.name ?? ""}
-                                    draft={draftFor(target, drafts[idOf(target)] ?? drafts[target.className])}
-                                    onDraft={(draft) => setDrafts({ ...drafts, [idOf(target)]: draft })}
-                                    client={stores.client}
-                                    runs={runs}
-                                />
-                            </main>
+                        draft &&
+                        areCallersKnown && (
+                            <>
+                                <main className="run">
+                                    <RunForm
+                                        key={idOf(target)}
+                                        target={target}
+                                        environment={environment?.name ?? ""}
+                                        draft={draft}
+                                        onDraft={(changed) => setDrafts({ ...drafts, [idOf(target)]: changed })}
+                                        client={stores.client}
+                                        runs={runs}
+                                    />
+                                </main>
+                                {target.step && <StepPanel step={target.step} draft={draft} />}
+                            </>
                         )
                     )}
                 </div>

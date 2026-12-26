@@ -2,11 +2,14 @@
 import { useId, useState } from "react";
 import type { RunState } from "../../app/runStore";
 import type { Field } from "../../core/customApis";
-import { prepareInputs, type InputProblem, type TypedInput } from "../../core/inputs";
+import { isChangeStep } from "../../core/change";
+import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
-import { nameOf, type Target } from "../../core/run";
+import { nameOf, prepare, type Target } from "../../core/run";
 import type { Draft } from "../draft";
+import { changesRecord } from "../../core/steps";
 import { useMessages } from "../i18n";
+import { ChangeFields } from "./ChangeFields";
 import { Icon } from "./Icon";
 import { InputField, OwnInputs, ProblemNote } from "./InputFields";
 import { FailureNote } from "./LoadState";
@@ -53,9 +56,11 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
     /** The user has tried to start, so that problems show from now on. */
     const [isChecked, setChecked] = useState(false);
     const [isConfirmed, setConfirmed] = useState(false);
-    const { api } = target;
-    const { inputs, keep } = draft;
-    const prepared = prepareInputs(inputs, api?.fields);
+    const { api, step } = target;
+    const { inputs, record, keep } = draft;
+    const prepared = prepare(target, inputs, record?.id ?? null);
+    /** Only the step itself does not say which table it is for. */
+    const isForEvery = step !== null && changesRecord(step.message) && !isChangeStep(step);
     const isWrong = Object.keys(prepared.problems).length > 0;
     const problems = isChecked ? prepared.problems : {};
     const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });
@@ -83,17 +88,26 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
             onSubmit={(event) => {
                 event.preventDefault();
                 setChecked(true);
-                if (isWrong || isRunning) return;
+                if (isWrong || isRunning || isForEvery) return;
                 // For this one run only.
                 setConfirmed(false);
-                void runs.start({ target, inputs, keep });
+                void runs.start({ target, inputs, record, keep });
             }}
         >
             <div>
                 <h1>{m.form.title(nameOf(target))}</h1>
-                <p className="hint">{api ? `${m.form.fromApi(api.name)}${api.fields.length ? "" : ` ${m.form.noInputs}`}` : m.form.own}</p>
+                <p className="hint">
+                    {step
+                        ? `${m.step.on(step.message, step.table)}, ${m.step.when[step.stage]}, ${step.isAsync ? m.step.later : m.step.atOnce}`
+                        : api
+                          ? `${m.form.fromApi(api.name)}${api.fields.length ? "" : ` ${m.form.noInputs}`}`
+                          : m.form.own}
+                </p>
             </div>
-            {api ? (
+            {isForEvery && <p className="notice">{m.step.everyTable}</p>}
+            {isChangeStep(step) ? (
+                <ChangeFields client={client} step={step} draft={draft} problems={problems} onDraft={onDraft} />
+            ) : api ? (
                 inputs.map((input, index) => {
                     const field = api.fields.find(({ name }) => name === input.name);
                     return (
@@ -110,27 +124,29 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
                         )
                     );
                 })
-            ) : (
+            ) : isForEvery ? null : (
                 <OwnInputs client={client} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
             )}
-            <div className="stack tight" role="group" aria-label={m.form.data}>
-                <strong>{m.form.data}</strong>
-                <div className="choices">
-                    {choice(false)}
-                    {choice(true)}
+            {!step && (
+                <div className="stack tight" role="group" aria-label={m.form.data}>
+                    <strong>{m.form.data}</strong>
+                    <div className="choices">
+                        {choice(false)}
+                        {choice(true)}
+                    </div>
+                    {keep && (
+                        <label className="confirm">
+                            <input type="checkbox" checked={isConfirmed} onChange={({ target }) => setConfirmed(target.checked)} />
+                            {m.form.confirmKeep(environment)}
+                        </label>
+                    )}
                 </div>
-                {keep && (
-                    <label className="confirm">
-                        <input type="checkbox" checked={isConfirmed} onChange={({ target }) => setConfirmed(target.checked)} />
-                        {m.form.confirmKeep(environment)}
-                    </label>
-                )}
-            </div>
+            )}
             <div className="foot">
                 {runs.failure && <FailureNote of={runs.failure} title={m.form.failed} />}
                 {runs.failure?.mayHaveWritten && <p className="problem">{m.form.mayHaveWritten}</p>}
                 {isChecked && isWrong && <p className="problem">{m.form.checkInputs}</p>}
-                <button type="submit" className="button primary large" disabled={isRunning || (keep && !isConfirmed)}>
+                <button type="submit" className="button primary large" disabled={isRunning || isForEvery || (keep && !isConfirmed)}>
                     <Icon name="play" />
                     {isRunning ? m.form.running : keep ? m.form.startKeep : m.form.startTrial}
                 </button>
