@@ -50,6 +50,8 @@ function Search({
                 autoFocus
                 value={text}
                 onChange={(event) => setText(event.target.value)}
+                // It would start the run, with the record from before.
+                onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
             />
             <LoadState of={found} onRetry={() => void find(table, text)} />
             {found.status === "ready" && !found.value.length && <p className="hint">{m.records.nothing}</p>}

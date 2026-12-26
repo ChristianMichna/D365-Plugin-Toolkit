@@ -22,11 +22,9 @@ export function Timeline({ run, onStep }: { run: Run; onStep: (step: number) => 
     const total = Math.max(recording.durationMs, 1);
     const [selected, setSelected] = useState<Row["of"] | null>(null);
     const [isWhole, setWhole] = useState(false);
-    const timeOf = (step: number | null) => (step === null ? undefined : steps[step]?.ms);
     const rows: Row[] = [
         ...calls.map((of): Row => ({ kind: "call", startMs: of.startMs, of })),
-        // A trace has no time of its own, only its line has.
-        ...traces.map((of): Row => ({ kind: "trace", startMs: timeOf(of.step) ?? total, of })),
+        ...traces.map((of): Row => ({ kind: "trace", startMs: of.ms, of })),
     ].sort((a, b) => a.startMs - b.startMs);
     const placeOf = (step: number | null) => {
         const at = step === null ? undefined : steps[step];

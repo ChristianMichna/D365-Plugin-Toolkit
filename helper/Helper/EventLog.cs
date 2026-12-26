@@ -47,7 +47,7 @@ namespace PluginToolkit
             var before = begun.Where(pair => needed.Contains(pair.Key) && !introduced.Contains(pair.Key)).Select(pair => pair.Value)
                 .Concat(values.Where(pair => needed.Contains(pair.Key)).SelectMany(pair => pair.Value.Values)).ToList();
             var gap = skipped == 0 ? new List<object[]>() : new List<object[]> { new object[] { "skip", skipped - before.Count } };
-            return head.Concat(between).Concat(gap).Concat(before).Concat(tail).ToList();
+            return head.Concat(gap).Concat(between).Concat(before).Concat(tail).ToList();
         }
 
         void Drop(object[] entry)

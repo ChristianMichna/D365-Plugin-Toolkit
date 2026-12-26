@@ -33,5 +33,16 @@ export const createPptbLocalStore = (settings: Pick<ToolBoxAPI.SettingsAPI, "get
 
 export async function pptbEnvironment(connections: Pick<ToolBoxAPI.ConnectionsAPI, "getActiveConnection">): Promise<Environment | null> {
     const connection = await connections.getActiveConnection();
-    return connection && { name: connection.name, stage: connection.environment };
+    return connection && { id: `${connection.id} ${connection.url}`, name: connection.name, stage: connection.environment };
 }
+
+export const onPptbConnectionChange =
+    (events: Pick<ToolBoxAPI.EventsAPI, "on">) =>
+    (listener: () => void): (() => void) => {
+        let isWanted = true;
+        events.on((_event, { event }) => {
+            if (isWanted && event === "connection:updated") listener();
+        });
+        // `events.off` of PPTB 1.2.9 does not find the listener again.
+        return () => (isWanted = false);
+    };

@@ -1,5 +1,5 @@
-import { screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, screen, within } from "@testing-library/react";
+import { describe, expect, test } from "vitest";
 import { HELPER_VERSION } from "../../src/core/helper";
 import { openProject, openWindow } from "../support/openWindow";
 
@@ -49,8 +49,10 @@ test("says what to do when nothing is built, and goes on after the build", async
     await click("Ordner wählen");
     expect(await screen.findByText(/noch keinen Build/)).toBeVisible();
     world.files.set(`${BIN}\\Contoso.Sales.dll`, { text: "Contoso.Sales", changedAt: Date.now() });
-    await click("Erneut versuchen");
+    // Back from the window in which they have built.
+    act(() => void window.dispatchEvent(new Event("focus")));
     expect(await screen.findByRole("heading", { name: "ApproveOpportunity starten" })).toBeVisible();
+    expect(screen.getByText(/aus der Custom API con_ApproveOpportunity/)).toBeVisible();
 });
 
 test("asks which project when there are several, and can change it later", async () => {
@@ -72,6 +74,21 @@ test("asks which project when there are several, and can change it later", async
     expect(await screen.findByRole("heading", { name: "ApproveOpportunity starten" })).toBeVisible();
 });
 
+test("the runs of another project are not in the way", async () => {
+    const { click, start } = await openProject((world) => {
+        world.files.set("C:\\Source\\Contoso\\Service\\Contoso.Service.csproj", { text: "Microsoft.CrmSdk.CoreAssemblies", changedAt: 1 });
+        world.files.set("C:\\Source\\Contoso\\Service\\bin\\Debug\\net462\\Contoso.Service.dll", { text: "Contoso.Service", changedAt: 1 });
+        world.classes["Contoso.Service"] = ["Contoso.Service.CloseCase"];
+    }, "Contoso.Sales");
+    await start("Framework 2027");
+    await click(/^Contoso\.Sales\.dll/);
+    await click(/^Contoso\.Service/);
+    await click("Weiter");
+    expect(await screen.findByRole("heading", { name: "CloseCase starten" })).toBeVisible();
+    expect(within(screen.getByRole("group", { name: "Läufe" })).queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
+});
+
 test("names the files the build lacks", async () => {
     await openProject((world) => world.files.delete(`${BIN}\\Contoso.Pricing.dll`));
     expect(screen.getByText(/Dem Build fehlen Dateien.*Contoso\.Pricing/)).toBeVisible();
@@ -82,4 +99,26 @@ test("speaks the language the user has chosen, also the next time", async () => 
     await user.selectOptions(screen.getByRole("combobox", { name: "Sprache" }), "English");
     expect(screen.getByRole("heading", { name: "Run ApproveOpportunity" })).toBeVisible();
     expect(await host.localStore.get("language")).toBe("en");
+});
+
+describe("when PPTB gives the window another connection", () => {
+    test("everything starts anew there", async () => {
+        const { host, start } = await openProject();
+        await start("Framework 2027");
+        act(() => host.connect({ id: "fabrikam", name: "Fabrikam", stage: "Production" }));
+        expect(await screen.findByText(/„Fabrikam“ ist in PPTB als Production eingetragen/)).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
+        act(() => host.connect({ id: "adatum", name: "Adatum", stage: "Dev" }));
+        expect(await screen.findByRole("button", { name: "Ordner wählen" })).toBeVisible();
+        expect(screen.getByText("Adatum")).toBeVisible();
+    });
+
+    test("nothing changes when it is still the same one", async () => {
+        const { host, user, world } = await openProject();
+        await user.type(screen.getByRole("textbox", { name: "Comment" }), "bleibt");
+        act(() => host.connect({ ...world.environment }));
+        // Not at once: PPTB is asked first.
+        await act(() => Promise.resolve());
+        expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("bleibt");
+    });
 });

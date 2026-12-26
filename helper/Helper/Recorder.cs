@@ -19,7 +19,7 @@ namespace PluginToolkit
     /// "c", frame, message, table, request, answer, error, start, duration   a call of the environment
     /// "t", frame, text                                                 a trace
     /// "x", frame, type, message                                        an exception is thrown
-    /// "skip", count                                                    so many events are left out here
+    /// "skip", count                                                    so many events are left out here, what stays of them follows
     /// "novalues"                                                       from here on variables are not read any more
     /// </code>
     /// </summary>

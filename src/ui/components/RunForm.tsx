@@ -55,8 +55,7 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
     const [isConfirmed, setConfirmed] = useState(false);
     const { api } = target;
     const { inputs, keep } = draft;
-    const required = (api?.fields ?? []).filter(({ isOptional, type }) => !isOptional && type !== "EntityCollection").map(({ name }) => name);
-    const prepared = prepareInputs(inputs, required);
+    const prepared = prepareInputs(inputs, api?.fields);
     const isWrong = Object.keys(prepared.problems).length > 0;
     const problems = isChecked ? prepared.problems : {};
     const change = (changed: DraftInput[]) => onDraft({ ...draft, inputs: changed });
@@ -84,7 +83,10 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
             onSubmit={(event) => {
                 event.preventDefault();
                 setChecked(true);
-                if (!isWrong && !isRunning) void runs.start({ target, inputs: prepared.inputs, keep });
+                if (isWrong || isRunning) return;
+                // For this one run only.
+                setConfirmed(false);
+                void runs.start({ target, inputs: prepared.inputs, keep });
             }}
         >
             <div>
@@ -92,17 +94,22 @@ export function RunForm({ target, environment, draft, onDraft, records, runs }: 
                 <p className="hint">{api ? `${m.form.fromApi(api.name)}${api.fields.length ? "" : ` ${m.form.noInputs}`}` : m.form.own}</p>
             </div>
             {api ? (
-                api.fields.map((field, index) => (
-                    <ApiInput
-                        key={field.name}
-                        records={records}
-                        field={field}
-                        input={inputs[index] ?? { name: field.name, type: field.type, value: null }}
-                        place={String(index)}
-                        problems={problems}
-                        onChange={(input) => change(inputs.with(index, input))}
-                    />
-                ))
+                inputs.map((input, index) => {
+                    const field = api.fields.find(({ name }) => name === input.name);
+                    return (
+                        field && (
+                            <ApiInput
+                                key={field.name}
+                                records={records}
+                                field={field}
+                                input={input}
+                                place={String(index)}
+                                problems={problems}
+                                onChange={(changed) => change(inputs.with(index, changed))}
+                            />
+                        )
+                    );
+                })
             ) : (
                 <OwnInputs records={records} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
             )}

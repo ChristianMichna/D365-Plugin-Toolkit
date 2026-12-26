@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
+import { bindToEnvironment } from "../app/boundHost";
 import { createRecordStore } from "../app/recordStore";
 import { createRunStore } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
-import { targetsOf, type Target } from "../core/run";
+import { idOf, targetsOf, type Target } from "../core/run";
 import { Header } from "./components/Header";
 import { Icon } from "./components/Icon";
 import { RunForm } from "./components/RunForm";
@@ -11,25 +12,60 @@ import { RunView } from "./components/RunView";
 import { Setup } from "./components/Setup";
 import { SideList } from "./components/SideList";
 import { draftFor, type Draft } from "./draft";
-import { CATALOGS, MessagesContext, type Locale } from "./i18n";
+import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
 
 export const LANGUAGE = "language";
 
 function createStores(host: WorkspaceHost) {
     const workspace = createWorkspaceStore(host);
-    return { workspace, runs: createRunStore(host, () => workspace.getState().refresh()), records: createRecordStore(host.client) };
+    return {
+        workspace,
+        runs: createRunStore(host, () => workspace.getState().refresh()),
+        records: createRecordStore(host.client),
+        onConnectionChange: host.onConnectionChange,
+    };
 }
 
 export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale: Locale }) {
-    const [stores] = useState(() => createStores(host));
     const [locale, setLocale] = useState(firstLocale);
+    /** How often the window has got another connection. */
+    const [moves, setMoves] = useState(0);
+    useEffect(() => {
+        document.documentElement.lang = locale;
+    }, [locale]);
+    return (
+        <MessagesContext value={CATALOGS[locale].messages}>
+            {/* Nothing of one environment is left when another one takes its place. */}
+            <Workbench
+                key={moves}
+                host={host}
+                locale={locale}
+                onLocale={(chosen) => {
+                    setLocale(chosen);
+                    void host.localStore.set(LANGUAGE, chosen).catch(() => {});
+                }}
+                onMoved={() => setMoves((before) => before + 1)}
+            />
+        </MessagesContext>
+    );
+}
+
+interface Props {
+    host: WorkspaceHost;
+    locale: Locale;
+    onLocale: (locale: Locale) => void;
+    onMoved: () => void;
+}
+
+function Workbench({ host, locale, onLocale, onMoved }: Props) {
+    const [stores] = useState(() => createStores(bindToEnvironment(host)));
     const workspace = useStore(stores.workspace);
     const runs = useStore(stores.runs);
     const records = useStore(stores.records);
-    const [selected, setSelected] = useState<string | null>(null);
+    const [selected, setSelected] = useState<Target | null>(null);
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
     const [isSetup, setSetup] = useState(false);
-    const m = CATALOGS[locale].messages;
+    const m = useMessages();
 
     useEffect(() => {
         const { open, refresh } = stores.workspace.getState();
@@ -39,80 +75,73 @@ export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale
         window.addEventListener("focus", lookAgain);
         return () => window.removeEventListener("focus", lookAgain);
     }, [stores]);
-    useEffect(() => {
-        document.documentElement.lang = locale;
-    }, [locale]);
+    useEffect(() => stores.onConnectionChange(onMoved), [stores, onMoved]);
 
     const { place, helper } = workspace;
     const environment = place.status === "ready" ? place.value.environment : null;
     const build = workspace.build.status === "ready" ? workspace.build.value : null;
     const apis = workspace.apis.status === "ready" ? workspace.apis.value : null;
     const targets = useMemo(() => (build ? targetsOf(build, apis ?? []) : []), [build, apis]);
+    const areApisKnown = workspace.apis.status === "ready" || workspace.apis.status === "failed";
     const isReady = helper.status === "ready" && helper.value.kind === "ready" && build !== null && !isSetup;
-    const shown = runs.runs.find(({ id }) => id === runs.shown) ?? null;
-    const target = targets.find(({ className }) => className === selected) ?? targets[0] ?? null;
-    const draftOf = (each: Target): Draft => drafts[each.className] ?? draftFor(each);
+    const ofProject = runs.runs.filter((run) => run.build.assembly === build?.assembly);
+    const shown = ofProject.find(({ id }) => id === runs.shown) ?? null;
+    // A class that had no Custom API may have got one since.
+    const target =
+        targets.find((each) => selected && idOf(each) === idOf(selected)) ??
+        targets.find(({ className }) => className === selected?.className) ??
+        targets[0] ??
+        null;
 
     const select = (each: Target) => {
-        setSelected(each.className);
+        setSelected(each);
         runs.show(null);
     };
     return (
-        <MessagesContext value={m}>
-            <div className="app">
-                <Header
-                    environment={environment}
-                    build={isReady ? build : null}
-                    locale={locale}
-                    onLocale={(chosen) => {
-                        setLocale(chosen);
-                        void host.localStore.set(LANGUAGE, chosen).catch(() => {});
-                    }}
-                    onChangeProject={() => setSetup(true)}
-                >
-                    {/* A run that changes data is only started from its form, where the user confirms it. */}
-                    {isReady && shown && !shown.keep && (
-                        <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => void runs.start(shown)}>
-                            <Icon name="play" />
-                            {runs.current ? m.form.running : m.result.again}
-                        </button>
-                    )}
-                </Header>
-                {isReady ? (
-                    <div className="workspace">
-                        <SideList
-                            workspace={workspace}
-                            build={build}
-                            targets={targets}
-                            selected={shown ? null : (target?.className ?? null)}
-                            runs={runs.runs}
-                            shown={shown}
-                            onSelect={select}
-                            onShow={(run) => runs.show(run.id)}
-                        />
-                        {shown ? (
-                            <RunView key={shown.id} run={shown} failure={runs.failure} onChange={() => select(shown.target)} />
-                        ) : (
-                            target &&
-                            workspace.apis.status !== "loading" && (
-                                <main className="run">
-                                    <RunForm
-                                        key={target.className}
-                                        target={target}
-                                        environment={environment?.name ?? ""}
-                                        draft={draftOf(target)}
-                                        onDraft={(draft) => setDrafts({ ...drafts, [target.className]: draft })}
-                                        records={records}
-                                        runs={runs}
-                                    />
-                                </main>
-                            )
-                        )}
-                    </div>
-                ) : (
-                    <Setup workspace={workspace} onBack={isSetup ? () => setSetup(false) : null} />
+        <div className="app">
+            <Header environment={environment} build={isReady ? build : null} locale={locale} onLocale={onLocale} onChangeProject={() => setSetup(true)}>
+                {/* A run that changes data is only started from its form, where the user confirms it. */}
+                {isReady && shown && !shown.keep && (
+                    <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => void runs.start(shown)}>
+                        <Icon name="play" />
+                        {runs.current ? m.form.running : m.result.again}
+                    </button>
                 )}
-            </div>
-        </MessagesContext>
+            </Header>
+            {isReady ? (
+                <div className="workspace">
+                    <SideList
+                        workspace={workspace}
+                        build={build}
+                        targets={targets}
+                        selected={shown ? null : target}
+                        runs={ofProject}
+                        shown={shown}
+                        onSelect={select}
+                        onShow={(run) => runs.show(run.id)}
+                    />
+                    {shown ? (
+                        <RunView key={shown.id} run={shown} failure={runs.failure} onChange={() => select(shown.target)} />
+                    ) : (
+                        target &&
+                        areApisKnown && (
+                            <main className="run">
+                                <RunForm
+                                    key={idOf(target)}
+                                    target={target}
+                                    environment={environment?.name ?? ""}
+                                    draft={draftFor(target, drafts[idOf(target)] ?? drafts[target.className])}
+                                    onDraft={(draft) => setDrafts({ ...drafts, [idOf(target)]: draft })}
+                                    records={records}
+                                    runs={runs}
+                                />
+                            </main>
+                        )
+                    )}
+                </div>
+            ) : (
+                <Setup workspace={workspace} onBack={isSetup ? () => setSetup(false) : null} />
+            )}
+        </div>
     );
 }

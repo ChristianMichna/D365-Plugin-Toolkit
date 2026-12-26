@@ -16,13 +16,14 @@ export function openWindow(change: (world: FakeWorld) => void = () => {}) {
     return { world, host, user, click };
 }
 
-/** With the helper there and the project open. */
-export async function openProject(change: (world: FakeWorld) => void = () => {}) {
+/** With the helper there and the project open. @param project Its name, where there are several. */
+export async function openProject(change: (world: FakeWorld) => void = () => {}, project?: string) {
     const opened = openWindow((world) => {
         world.helper = HELPER_VERSION;
         change(world);
     });
     await opened.click("Ordner wählen");
+    if (project) await opened.click(new RegExp(`^${project}`));
     await screen.findByRole("heading", { name: /starten$/ });
     const pickRecord = async (input: string, record: string) => {
         await opened.click(new RegExp(`^${input}: `));

@@ -30,6 +30,8 @@ export interface LocalStore {
 }
 
 export interface Environment {
+    /** Another one for every connection and address. */
+    id: string;
     name: string;
     /** What the user has called it in PPTB: "Dev", "Test", "UAT" or "Production". */
     stage: string;

@@ -2,7 +2,7 @@
 import type { Run } from "../../app/runStore";
 import type { WorkspaceState } from "../../app/workspaceStore";
 import type { KnownBuild } from "../../core/build";
-import { nameOf, type Target } from "../../core/run";
+import { idOf, nameOf, type Target } from "../../core/run";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { LoadState } from "./LoadState";
@@ -11,8 +11,8 @@ interface Props {
     workspace: WorkspaceState;
     build: KnownBuild;
     targets: Target[];
-    /** The class whose form is open. */
-    selected: string | null;
+    /** The one whose form is open. */
+    selected: Target | null;
     runs: Run[];
     shown: Run | null;
     onSelect: (target: Target) => void;
@@ -27,16 +27,10 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
             <div className="stack tight" role="group" aria-label={title}>
                 <h2 className="label">{title}</h2>
                 {of.map((target) => (
-                    <button
-                        key={target.api?.name ?? target.className}
-                        type="button"
-                        className="row"
-                        aria-pressed={target.className === selected}
-                        onClick={() => onSelect(target)}
-                    >
+                    <button key={idOf(target)} type="button" className="row" aria-pressed={target === selected} onClick={() => onSelect(target)}>
                         <span className="row-text">
                             <span>{nameOf(target)}</span>
-                            <span className="technical">{target.api?.name ?? target.className}</span>
+                            <span className="technical">{idOf(target)}</span>
                         </span>
                     </button>
                 ))}
@@ -47,7 +41,7 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
             {build.missing.length > 0 && <p className="notice">{m.list.missing(build.missing.join(", "))}</p>}
             {!targets.length && <p className="notice">{m.list.noClasses}</p>}
             <LoadState of={apis} onRetry={() => void workspace.loadApis()} />
-            {apis.status !== "loading" && (
+            {(apis.status === "ready" || apis.status === "failed") && (
                 <>
                     {group(
                         m.list.customApis,

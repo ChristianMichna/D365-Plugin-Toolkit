@@ -1,6 +1,7 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createFakeHost } from "../../src/adapters/fake/fakeHost";
 import { demoWorld, type FakeWorld } from "../../src/adapters/fake/demoWorld";
+import { bindToEnvironment } from "../../src/app/boundHost";
 import { createWorkspaceStore } from "../../src/app/workspaceStore";
 import { HELPER_VERSION } from "../../src/core/helper";
 import { nameOf, targetsOf } from "../../src/core/run";
@@ -108,6 +109,43 @@ test("reads a build anew only when it has changed", async () => {
     world.classes["Contoso.Sales"]!.push("Contoso.Sales.Escalate");
     await state().refresh();
     expect(state().build).toMatchObject({ value: { classes: expect.arrayContaining(["Contoso.Sales.Escalate"]) as string[] } });
+});
+
+test("looks for a file the build lacks until it is there", async () => {
+    const pricing = `${BIN}\\Debug\\net462\\Contoso.Pricing.dll`;
+    const { world, state } = await openProject((each) => each.files.delete(pricing));
+    world.files.set(pricing, { text: "Contoso.Pricing", changedAt: 1 });
+    await state().refresh();
+    expect(state().build).toMatchObject({ value: { missing: [], dependencies: [pricing] } });
+});
+
+test("the Custom APIs of a project that was left do not reach the next one", async () => {
+    const { host, state } = await openProject();
+    const { client } = host;
+    const getJson = client.getJson.bind(client);
+    const answers: Array<() => void> = [];
+    host.client.getJson = async (url) => {
+        const answer = await getJson(url);
+        if (answers.length === 0) await new Promise<void>((resolve) => answers.push(resolve));
+        return answer;
+    };
+    const slow = state().loadApis();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    await state().selectProject(null);
+    answers[0]!();
+    await slow;
+    expect(state().apis).toEqual({ status: "idle" });
+});
+
+test("changes nothing in an environment it was not opened for", async () => {
+    const { world, host } = open((each) => (each.helper = null));
+    const state = createWorkspaceStore(bindToEnvironment(host)).getState;
+    await state().open();
+    // PPTB has not told the window yet.
+    world.environment = { ...world.environment, stage: "Production" };
+    await state().install();
+    expect(state().installing).toMatchObject({ status: "failed", reason: "moved" });
+    expect(world.helper).toBeNull();
 });
 
 test("keeps the build in view while a new one is being written", async () => {

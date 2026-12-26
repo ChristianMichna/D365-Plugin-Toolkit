@@ -1,12 +1,15 @@
 /** What the user has typed becomes what the plug-in gets. */
+import type { Field } from "./customApis";
 import type { Input } from "./helper";
+import { idIn } from "./webApi";
 
-export type InputProblem = "required" | "number" | "whole" | "id" | "date" | "table" | "name";
+export type InputProblem = "required" | "number" | "ambiguous" | "whole" | "id" | "date" | "table" | "name";
 
-const ID = /^\{?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}?$/i;
 const WHOLE = /^-?\d+$/;
 /** With a comma or a point, but without a separator for thousands. */
 const NUMBER = /^-?\d+(?:[.,]\d+)?$/;
+/** A thousand in one country, a fraction in the other. */
+const AMBIGUOUS = /^-?[1-9]\d{0,2}[.,]\d{3}$/;
 
 /** Why a text is no value of its type, or null. */
 function problemOf({ type, value, table }: Input): InputProblem | null {
@@ -15,18 +18,18 @@ function problemOf({ type, value, table }: Input): InputProblem | null {
         case "Decimal":
         case "Float":
         case "Money":
-            return NUMBER.test(text) ? null : "number";
+            return AMBIGUOUS.test(text) ? "ambiguous" : NUMBER.test(text) ? null : "number";
         case "Integer":
         case "Picklist":
             return WHOLE.test(text) ? null : "whole";
         case "DateTime":
             return Number.isNaN(Date.parse(text)) ? "date" : null;
         case "Guid":
-            return ID.test(text) ? null : "id";
+            return idIn(text) ? null : "id";
         case "EntityReference":
-            return !table?.trim() ? "table" : ID.test(text) ? null : "id";
+            return !table?.trim() ? "table" : idIn(text) ? null : "id";
         case "Entity":
-            return !table?.trim() ? "table" : text && !ID.test(text) ? "id" : null;
+            return !table?.trim() ? "table" : text && !idIn(text) ? "id" : null;
         default:
             return null;
     }
@@ -45,7 +48,7 @@ function written({ type, value }: Input): string | null {
         case "Guid":
         case "EntityReference":
         case "Entity":
-            return ID.exec(text)?.[1] ?? null;
+            return idIn(text);
         case "Integer":
         case "Picklist":
             return text;
@@ -55,8 +58,10 @@ function written({ type, value }: Input): string | null {
 }
 
 /** A field nobody has filled in is not sent, like a call that leaves the parameter out. */
-const isEmpty = ({ type, value, table, items }: Input): boolean =>
-    type === "Entity" ? !table?.trim() && !value?.trim() && !items?.length : type === "StringArray" ? !items?.length : !value?.trim();
+const isEmpty = ({ value, table, items }: Input, field: Definition | undefined): boolean =>
+    !value?.trim() && !items?.length && (!table?.trim() || table === field?.table);
+
+type Definition = Pick<Field, "name" | "type" | "table" | "isOptional">;
 
 export interface Prepared {
     inputs: Input[];
@@ -64,14 +69,16 @@ export interface Prepared {
     problems: Record<string, InputProblem>;
 }
 
-/** @param required The names of the inputs that must have a value. */
-export function prepareInputs(inputs: Input[], required: string[] = [], place = ""): Prepared {
+/** @param fields What the Custom API says about its inputs. */
+export function prepareInputs(inputs: Input[], fields: Definition[] = [], place = ""): Prepared {
     const problems: Prepared["problems"] = {};
     const prepared: Input[] = [];
     inputs.forEach((input, index) => {
         const at = `${place}${index}`;
-        if (isEmpty(input)) {
-            if (required.includes(input.name)) problems[at] = "required";
+        const field = fields.find(({ name }) => name === input.name);
+        if (isEmpty(input, field)) {
+            // The window has no way to enter a list of records yet.
+            if (field && !field.isOptional && field.type !== "EntityCollection") problems[at] = "required";
             return;
         }
         const problem = input.name.trim() ? problemOf(input) : "name";

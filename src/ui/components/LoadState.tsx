@@ -1,6 +1,9 @@
 import type { Failure, Loadable } from "../../app/loadable";
 import { useMessages } from "../i18n";
 
+/** What the tool says about itself needs no second sentence. */
+const SAID = new Set<Failure["reason"]>(["timeLimit", "switching", "moved"]);
+
 export function FailureNote({ of: { reason, message }, title, onRetry }: { of: Failure; title?: string; onRetry?: () => void }) {
     const m = useMessages();
     return (
@@ -8,8 +11,7 @@ export function FailureNote({ of: { reason, message }, title, onRetry }: { of: F
             <div className="stack tight">
                 {title && <strong>{title}</strong>}
                 {reason !== "error" && <span>{m.problems[reason]}</span>}
-                {/* What the tool says about itself needs no second sentence. */}
-                {reason !== "timeLimit" && reason !== "switching" && <span className="details">{message}</span>}
+                {!SAID.has(reason) && <span className="details">{message}</span>}
             </div>
             {onRetry && (
                 <button type="button" className="button" onClick={onRetry}>

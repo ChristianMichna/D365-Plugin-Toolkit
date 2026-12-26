@@ -42,6 +42,5 @@ jobs:
                   node-version: 22
                   cache: npm
             - run: npm ci
-            - run: npm run helper
             - run: npm run check
             - run: npm run audit:prod

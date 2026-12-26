@@ -108,7 +108,7 @@ export function demoWorld() {
         { className: "Contoso.Sales.PlanVisit", record: FABRIKAM, recording: forOther(planVisitRecording, [CONTOSO, "Contoso"], [FABRIKAM, "Fabrikam"]) },
     ];
     return {
-        environment: { name: "Contoso", stage: "Dev" },
+        environment: { id: "contoso", name: "Contoso", stage: "Dev" },
         /** The version of the helper that is there. */
         helper: null as string | null,
         files,

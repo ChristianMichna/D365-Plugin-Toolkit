@@ -14,6 +14,7 @@ import {
     createPptbLocalStore,
     createPptbProjectFiles,
     hasPptbHost,
+    onPptbConnectionChange,
     pptbEnvironment,
 } from "./adapters/pptb/pptbHost";
 import type { WorkspaceHost } from "./app/workspaceStore";
@@ -26,6 +27,7 @@ const createPptbHost = (): WorkspaceHost => ({
     files: createPptbProjectFiles(window.toolboxAPI.fileSystem),
     localStore: createPptbLocalStore(window.toolboxAPI.settings),
     loadEnvironment: () => pptbEnvironment(window.toolboxAPI.connections),
+    onConnectionChange: onPptbConnectionChange(window.toolboxAPI.events),
 });
 
 /** Outside PPTB (`npm run dev`) the window works on a small demo. The build holds none of it. */

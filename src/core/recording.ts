@@ -59,6 +59,8 @@ export interface Call {
 
 export interface Trace {
     step: number | null;
+    /** Not measured, but the time of what was recorded before it. */
+    ms: number;
     text: string;
 }
 
@@ -118,6 +120,7 @@ export function readRecording(raw: RawRecording): Recording {
     const { steps, calls, traces } = recording;
     const methods = new Map<number, { name: string; file: string }>();
     const current = new Map<number, number>();
+    let now = 0;
     const stepOf = (frame: number) => current.get(frame) ?? null;
     events.forEach((event, at) => {
         switch (event[0]) {
@@ -127,17 +130,19 @@ export function readRecording(raw: RawRecording): Recording {
             case "l": {
                 const [, frame, line, ms] = event;
                 const { name, file } = methods.get(frame) ?? { name: "", file: "" };
+                now = ms;
                 current.set(frame, steps.length);
                 steps.push({ at, frame, method: name, file, line, ms });
                 break;
             }
             case "c": {
                 const [, frame, message, table, request, answer, refused, startMs, durationMs] = event;
+                now = startMs;
                 calls.push({ step: stepOf(frame), message, table, request, answer, error: refused, startMs, durationMs });
                 break;
             }
             case "t":
-                traces.push({ step: stepOf(event[1]), text: event[2] });
+                traces.push({ step: stepOf(event[1]), ms: now, text: event[2] });
                 break;
             case "x": {
                 const thrown: Thrown = { step: stepOf(event[1]), type: event[2], message: event[3] };
@@ -147,7 +152,7 @@ export function readRecording(raw: RawRecording): Recording {
             }
             case "skip":
                 recording.skipped += event[1];
-                // What is known of a line before the gap says nothing about a call after it.
+                // What follows comes from inside the gap, and no line before it has made it.
                 current.clear();
                 break;
             case "novalues":
@@ -162,14 +167,16 @@ export function readRecording(raw: RawRecording): Recording {
 export function variablesAt({ steps, events }: Recording, number: number): Variable[] {
     const step = steps[number];
     if (!step) return [];
-    const before = steps.slice(0, number).findLast(({ frame }) => frame === step.frame);
+    const before = events.findLastIndex((event, at) => at < step.at && (event[0] === "skip" || (event[0] === "l" && event[1] === step.frame)));
+    /** After a gap nobody knows which line has set them. */
+    const isKnown = events[before]?.[0] !== "skip";
     const variables = new Map<string, Variable>();
     for (let at = 0; at < step.at; at++) {
         const event = events[at];
         if (event?.[0] !== "v" || event[1] !== step.frame) continue;
         const [, , name, type, text] = event;
         variables.delete(name);
-        variables.set(name, { name, type, text, isNew: before === undefined || at > before.at });
+        variables.set(name, { name, type, text, isNew: isKnown && at > before });
     }
     return [...variables.values()].reverse();
 }
@@ -182,6 +189,7 @@ export function valuesByLine({ steps, events }: Recording, number: number): Map<
     let changed: Variable[] = [];
     for (let at = 0; step && at <= step.at; at++) {
         const event = events[at];
+        if (event?.[0] === "skip") line = null;
         if (event?.[0] === "v" && event[1] === step.frame) changed.push({ name: event[2], type: event[3], text: event[4], isNew: true });
         if (event?.[0] !== "l" || event[1] !== step.frame) continue;
         if (line !== null && changed.length) lines.set(line, changed);

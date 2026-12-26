@@ -1,7 +1,7 @@
 /** Dataverse, the disk and PPTB in memory. It knows the queries of the tool and refuses every other one. */
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import type { HelperRequest } from "../../core/helper";
-import type { DataverseActions, DataverseClient, LocalStore, ProjectFiles } from "../../core/ports";
+import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
 import { pack, unpack } from "../../core/wire";
 import { demoWorld, ROOT, type FakeWorld } from "./demoWorld";
 
@@ -136,10 +136,22 @@ function createFakeLocalStore(texts = new Map<string, string>()): LocalStore {
 }
 
 /** Everything the window needs. */
-export const createFakeHost = (world: FakeWorld = demoWorld()) => ({
-    client: createClient(world),
-    actions: createActions(world),
-    files: createFiles(world),
-    localStore: createFakeLocalStore(),
-    loadEnvironment: () => Promise.resolve(world.environment),
-});
+export function createFakeHost(world: FakeWorld = demoWorld()) {
+    const listeners = new Set<() => void>();
+    return {
+        client: createClient(world),
+        actions: createActions(world),
+        files: createFiles(world),
+        localStore: createFakeLocalStore(),
+        loadEnvironment: () => Promise.resolve(world.environment),
+        onConnectionChange(listener: () => void) {
+            listeners.add(listener);
+            return () => void listeners.delete(listener);
+        },
+        /** The user gives the window another connection. */
+        connect(environment: Environment) {
+            world.environment = environment;
+            for (const listener of listeners) listener();
+        },
+    };
+}

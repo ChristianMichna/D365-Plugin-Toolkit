@@ -11,6 +11,9 @@ export interface Target {
     api: CustomApi | null;
 }
 
+/** A class can stand behind several Custom APIs. */
+export const idOf = ({ className, api }: Target): string => api?.name ?? className;
+
 export const nameOf = ({ className }: Pick<Target, "className">): string => className.slice(className.lastIndexOf(".") + 1);
 
 export function targetsOf({ classes }: KnownBuild, apis: CustomApi[]): Target[] {

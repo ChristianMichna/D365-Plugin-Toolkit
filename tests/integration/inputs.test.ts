@@ -29,6 +29,8 @@ test.each<[string, Input, string]>([
     ["a word", input("DateTime", "soon"), "date"],
     ["half an id", input("Guid", "6f1c2a40"), "id"],
     ["a record without its table", input("EntityReference", ID), "table"],
+    ["what could be a thousand or a fraction", input("Money", "1,234"), "ambiguous"],
+    ["a table without its record", input("EntityReference", null, { table: "account" }), "id"],
     ["a value without a name", input("String", "x", { name: " " }), "name"],
 ])("refuses %s", (_case, wrong, problem) => {
     expect(prepareInputs([wrong])).toEqual({ inputs: [], problems: { 0: problem } });
@@ -40,7 +42,16 @@ test("leaves out what is empty, unless Dataverse asks for it", () => {
         input("StringArray", null, { name: "Tags", items: [] }),
         input("Integer", null, { name: "Count" }),
     ];
-    expect(prepareInputs(inputs, ["Count"])).toEqual({ inputs: [], problems: { 2: "required" } });
+    expect(prepareInputs(inputs, [{ name: "Count", type: "Integer", table: null, isOptional: false }])).toEqual({ inputs: [], problems: { 2: "required" } });
+});
+
+test("a table the definition names is not yet a value of the user", () => {
+    const record = input("Entity", null, { table: "account", items: [] });
+    const field = { name: "Value", type: "Entity" as const, table: "account" };
+    expect(prepareInputs([record], [{ ...field, isOptional: true }])).toEqual({ inputs: [], problems: {} });
+    expect(prepareInputs([record], [{ ...field, isOptional: false }])).toEqual({ inputs: [], problems: { 0: "required" } });
+    // Where the user has named it, it is a new record.
+    expect(prepareInputs([record]).inputs).toHaveLength(1);
 });
 
 test("a record goes with its columns, and a wrong one is named by its place", () => {

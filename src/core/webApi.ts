@@ -5,6 +5,9 @@ import type { DataverseClient } from "./ports";
 /** A text inside an OData filter. */
 export const textLiteral = (value: string): string => `'${value.replaceAll("'", "''")}'`;
 
+/** The id in a text, with or without braces, or null. */
+export const idIn = (text: string): string | null => /^\{?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}?$/i.exec(text.trim())?.[1] ?? null;
+
 interface Query {
     select: string[];
     expand?: string[];

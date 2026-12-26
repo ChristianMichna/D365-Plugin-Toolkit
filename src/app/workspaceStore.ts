@@ -13,6 +13,8 @@ export interface WorkspaceHost {
     files: ProjectFiles;
     localStore: LocalStore;
     loadEnvironment: () => Promise<Environment | null>;
+    /** Calls the listener when the window may have another connection, until the function it returns is called. */
+    onConnectionChange: (listener: () => void) => () => void;
 }
 
 /** The environment as the tool sees it. Only one the user calls "Dev" in PPTB may be used. */
@@ -53,6 +55,17 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             const installing = await loaded(RUN_LIMIT_MS, work);
             set({ installing });
             if (installing.status === "ready") await get().checkHelper();
+        };
+        /** The newest build, which the store then knows. */
+        const readBuild = async (project: Project): Promise<KnownBuild> => {
+            const { build } = get();
+            const newest = await findBuild(files, project);
+            const known = build.status === "ready" ? build.value : null;
+            // A file it lacks may be there by now.
+            if (known?.dll === newest.dll && known.builtAt === newest.builtAt && !known.missing.length) return known;
+            const value = await describeBuild(files, actions, newest);
+            if (get().project === project) set({ build: { status: "ready", value } });
+            return value;
         };
         return {
             place: { status: "idle" },
@@ -95,7 +108,7 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             async selectProject(project) {
                 set({ project, build: { status: project ? "loading" : "idle" }, apis: { status: "idle" } });
                 if (!project) return;
-                const build = await loaded(QUERY_LIMIT_MS, get().refresh());
+                const build = await loaded(QUERY_LIMIT_MS, readBuild(project));
                 if (get().project !== project) return;
                 set({ build });
                 await get().loadApis();
@@ -103,19 +116,18 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             async refresh() {
                 const { project, build } = get();
                 if (!project) throw new Error("No project is open.");
-                const newest = await findBuild(files, project);
-                const known = build.status === "ready" ? build.value : null;
-                if (known?.dll === newest.dll && known.builtAt === newest.builtAt) return known;
-                const value = await describeBuild(files, actions, newest);
-                if (get().project === project) set({ build: { status: "ready", value } });
-                return value;
+                const newest = await readBuild(project);
+                // With a new build often comes a new Custom API.
+                if (build.status !== "ready" || newest !== build.value) void get().loadApis();
+                return newest;
             },
             async loadApis() {
-                const { build } = get();
+                const { build, project, apis: before } = get();
                 if (build.status !== "ready") return;
-                set({ apis: { status: "loading" } });
+                // The known ones stay in view until the new ones are there.
+                if (before.status !== "ready") set({ apis: { status: "loading" } });
                 const apis = await loaded(QUERY_LIMIT_MS, loadCustomApis(client, build.value.assembly));
-                set({ apis });
+                if (get().project === project) set({ apis });
             },
         };
     });

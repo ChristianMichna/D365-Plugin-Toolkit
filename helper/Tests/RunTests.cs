@@ -245,6 +245,9 @@ public class RunTests
         var run = Shape("chatty");
         Assert.Single(run.Events("skip"));
         Assert.Equal(2500, run.Events("t").Count());
+        // Whoever reads it must not take the last line before the gap for the one that has written them.
+        var gap = run.Raw.Events.FindIndex(entry => (string)entry[0] == "skip");
+        Assert.Equal(EventLog.First, gap);
         var begun = run.Events("e").Select(entry => entry[1]).ToList();
         Assert.Equal(begun.Distinct().Count(), begun.Count);
         Assert.Subset(begun.ToHashSet(), run.Events("t").Select(entry => entry[1]).ToHashSet());

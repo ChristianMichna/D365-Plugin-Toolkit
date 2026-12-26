@@ -1,7 +1,7 @@
 /** Finds a record for an input. */
 import { messageOf, ProblemError } from "./errors";
 import type { DataverseClient } from "./ports";
-import { collectionUrl, getRows, textLiteral } from "./webApi";
+import { collectionUrl, getRows, idIn, textLiteral } from "./webApi";
 
 export interface FoundRecord {
     id: string;
@@ -15,12 +15,11 @@ interface TableRow {
 }
 
 const MOST = 20;
-const ID = /^\{?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}?$/i;
 
 /** @param text Part of the name, or an id. Empty for the first ones. */
 export async function findRecords(client: DataverseClient, table: string, text: string): Promise<FoundRecord[]> {
     const { EntitySetName: set, PrimaryNameAttribute: name, PrimaryIdAttribute: key } = await loadTable(client, table);
-    const id = ID.exec(text.trim())?.[1];
+    const id = idIn(text);
     const filter = id ? `${key} eq ${id}` : name && text.trim() ? `contains(${name},${textLiteral(text.trim())})` : undefined;
     const rows = await getRows<Record<string, string | null>>(
         client,

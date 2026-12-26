@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitForElementToBeRemoved } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { openProject } from "../support/openWindow";
 
@@ -88,4 +88,62 @@ test("says why a run has no recording", async () => {
     await pickRecord("Target", "Framework");
     await click("Probelauf starten");
     expect(await screen.findByText(/prvCreatePluginAssembly/)).toBeVisible();
+});
+
+test("a failed run that kept its data has to be confirmed anew", async () => {
+    const { host, user, pickRecord, click } = await openProject();
+    host.actions.execute = () => Promise.reject(new Error("no answer"));
+    await pickRecord("Target", "Framework");
+    await click(/^Daten behalten/);
+    await user.click(screen.getByRole("checkbox"));
+    await click("Ausführen und Daten behalten");
+    expect(await screen.findByText("no answer")).toBeVisible();
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+});
+
+test("Enter in the search for a record starts nothing", async () => {
+    const { click, user, pickRecord, world } = await openProject();
+    await pickRecord("Target", "Framework 2027");
+    await click(/^Target: Framework/);
+    await user.type(screen.getByRole("searchbox"), "service{Enter}");
+    // By the keyboard to the record that was found.
+    await waitForElementToBeRemoved(() => screen.queryByRole("button", { name: /^Framework 2027/ }));
+    await screen.findByRole("button", { name: /^Service contract/ });
+    await user.tab();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Target: Service contract" })).toBeVisible();
+    expect(world.asked).toHaveLength(0);
+});
+
+test("a class behind two Custom APIs is run for the one the user has chosen", async () => {
+    const { click, pickRecord, world } = await openProject((each) =>
+        each.customApis.push({ ...each.customApis[0]!, uniquename: "con_RejectOpportunity", displayname: "Reject opportunity" }),
+    );
+    await click(/con_RejectOpportunity$/);
+    expect(screen.getByText(/aus der Custom API con_RejectOpportunity/)).toBeVisible();
+    expect(screen.getAllByRole("button", { pressed: true, name: /con_/ })).toHaveLength(1);
+    await pickRecord("Target", "Framework");
+    await click("Probelauf starten");
+    await screen.findByRole("status");
+    expect(world.asked).toMatchObject([{ message: "con_RejectOpportunity" }]);
+});
+
+test("what was entered for a class stays with its name when it gets a Custom API", async () => {
+    const { click, user, world } = await withOwnClass();
+    await click(/^Escalate/);
+    await click("Eingabe hinzufügen");
+    await user.type(screen.getByRole("textbox", { name: "Name 1" }), "Comment");
+    await user.type(screen.getByRole("textbox", { name: "Comment" }), "hi");
+    world.customApis.push({
+        ...world.customApis[0]!,
+        uniquename: "con_Escalate",
+        PluginTypeId: { typename: "Contoso.Sales.Escalate", assemblyname: "Contoso.Sales" },
+    });
+    // Built again as well.
+    world.files.get("C:\\Source\\Contoso\\Sales\\bin\\Debug\\net462\\Contoso.Sales.dll")!.changedAt += 1;
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(await screen.findByRole("button", { name: "Target: Datensatz wählen" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Escalate starten" })).toBeVisible();
+    await user.type(screen.getByRole("textbox", { name: "Comment" }), "!");
+    expect(screen.getByRole("textbox", { name: "Comment" })).toHaveValue("hi!");
 });

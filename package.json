@@ -22,7 +22,7 @@
         "test:contract:live": "vitest run --project live",
         "validate": "node scripts/validate-manifest.mjs --allow-unreachable-readme",
         "audit:prod": "npm audit --omit=dev --audit-level=high",
-        "check": "npm run typecheck && npm run lint && npm run lint:styles && npm run format:check && npm run knip && npm test && npm run build && npm run validate",
+        "check": "npm run helper && npm run typecheck && npm run lint && npm run lint:styles && npm run format:check && npm run knip && npm test && npm run build && npm run validate",
         "helper": "dotnet build -c Release helper/Helper"
     },
     "dependencies": {

@@ -15,7 +15,12 @@ export interface Draft {
 
 export const newInput = (): DraftInput => ({ name: "", type: "String", value: null });
 
-export const draftFor = ({ api }: Target): Draft => ({
-    inputs: (api?.fields ?? []).map(({ name, type, table }) => ({ name, type, value: null, table: table ?? "" })),
-    keep: false,
-});
+/** The fields of the class as they are now, with what the user has entered under the same names before. */
+export function draftFor({ api }: Target, before: Draft = { inputs: [], keep: false }): Draft {
+    if (!api) return before;
+    const inputs = api.fields.map(({ name, type, table }): DraftInput => {
+        const known = before.inputs.find((input) => input.name === name && input.type === type && (!table || input.table === table));
+        return known ?? { name, type, value: null, table: table ?? "" };
+    });
+    return { ...before, inputs };
+}
