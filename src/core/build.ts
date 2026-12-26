@@ -122,7 +122,17 @@ export async function findBuild(files: FileReader, project: Project): Promise<Bu
     };
 }
 
-export const readFile = async (files: FileReader, path: string): Promise<string> => toBase64(await files.readBytes(path));
+const readFile = async (files: FileReader, path: string): Promise<string> => toBase64(await files.readBytes(path));
+
+/** The files of a build the way the helper gets them. */
+export async function readBuild(files: FileReader, build: KnownBuild) {
+    const [assembly, symbols, ...dependencies] = await Promise.all([
+        readFile(files, build.dll),
+        build.pdb ? readFile(files, build.pdb) : null,
+        ...build.dependencies.map((path) => readFile(files, path)),
+    ]);
+    return { assembly, symbols, dependencies };
+}
 
 interface Description {
     assembly: string;

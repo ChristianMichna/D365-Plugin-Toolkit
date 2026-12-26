@@ -67,7 +67,6 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
     test("names in the code that the environment does not have are found without a run", async () => {
         const { wrong } = await checkNames(host.files, host.actions, host.client, await openBuild(host));
         const found = wrong.filter(({ places }) => places.some(({ method }) => method === "Names.Run"));
-        // What ends in x is wrong, and nothing else is.
         expect(found.map(({ table, name }) => [table, name].filter(Boolean).join(".")).sort()).toEqual([
             "account.accountidx",
             "account.namex",
@@ -83,6 +82,10 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             "task.subjectx",
         ]);
         expect(found.find(({ name }) => name === "revenuex")?.similar).toBe("revenue");
+        // Whatever ends in x is wrong. Everything else is there, also columns that hundreds of tables have.
+        const inSample = wrong.filter(({ places }) => places.some(({ method }) => method.startsWith("Names.")));
+        expect(inSample.filter(({ name }) => !name.endsWith("x"))).toEqual([]);
+        expect(inSample).toHaveLength(40);
     });
 
     test("a run answers with every line, the calls and the code behind them", async () => {

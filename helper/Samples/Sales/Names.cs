@@ -1,11 +1,12 @@
 using System;
 using System.Linq;
 using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Client;
 using Microsoft.Xrm.Sdk.Query;
 
 namespace Contoso.Sales
 {
-    /// <summary>Every way a table or a column is named in code. It never runs, the tool only reads it. What ends in "x" does not exist.</summary>
+    /// <summary>The ways to name a table or a column in code that the tool reads. It never runs, the tool only reads it. What ends in "x" does not exist.</summary>
     public class Names : PluginBase
     {
         const string Phone = "telephone1";
@@ -53,5 +54,85 @@ namespace Contoso.Sales
             var own = new Account { Name = "Contoso", Rating = 1 };
             service.Update(own);
         }
+
+        static readonly string Kept = "keptx";
+
+        const string FetchOfLink = @"<fetch><entity name='contact'>
+            <filter><condition entityname='firm' attribute='linkedx' operator='eq' value='1' /><condition attribute='comparedx' operator='eq' valueof='valuex' /></filter>
+            <link-entity name='account' from='accountid' to='parentcustomerid' alias='firm' />
+        </entity></fetch>";
+
+        void Queries(IOrganizationService service)
+        {
+            var query = new QueryExpression("contact")
+            {
+                Criteria = { Conditions = { new ConditionExpression("genderx", ConditionOperator.NotNull), new ConditionExpression { EntityName = "firm", AttributeName = "cityx" } } },
+                Orders = { new OrderExpression("orderx", OrderType.Ascending) },
+                LinkEntities =
+                {
+                    new LinkEntity("contact", "account", "parentx", "keyx", JoinOperator.Inner) { EntityAlias = "firm" },
+                    new LinkEntity { LinkFromEntityName = "contact", LinkFromAttributeName = "leftx", LinkToEntityName = "account", LinkToAttributeName = "rightx" },
+                },
+            };
+            query.Criteria.AddCondition(new ConditionExpression("birthx", ConditionOperator.NotNull));
+            query.Criteria.AddCondition(new ConditionExpression("zipx", ConditionOperator.NotNull) { EntityName = "firm" });
+            query.Criteria.AddCondition("firm", "phonex", ConditionOperator.NotNull);
+            query.Criteria.Filters.Add(new FilterExpression { Conditions = { new ConditionExpression("innerx", ConditionOperator.NotNull) } });
+            service.RetrieveMultiple(query);
+
+            var simple = new QueryByAttribute("task");
+            simple.AddAttributeValue("statex", 1);
+            simple.Attributes.AddRange("ownerx", "placex");
+            service.RetrieveMultiple(simple);
+            service.RetrieveMultiple(new FetchExpression(FetchOfLink));
+
+            var context = new OrganizationServiceContext(service);
+            context.CreateQuery("letterx").First();
+            context.CreateQuery<Account>().First(account => account.Rating > 1);
+        }
+
+        void Records(IOrganizationService service, Entity given)
+        {
+            // Hundreds of tables have these columns, and the code does not say which one is meant.
+            if (given.Contains("createdon") && given.Contains("modifiedon") && given.Contains("createdby") && given.Contains("modifiedby")) given["statecode"] = null;
+            if (given.Contains("ownerid") && given.Contains("versionnumber") && given.Contains("statuscode")) given["fullname"] = null;
+
+            var person = given.ToEntity<Contact>();
+            person.GetAttributeValue<string>("boundx");
+            // A record behind a relationship is of another table.
+            person.Company.GetAttributeValue<string>("firmx");
+            Load(person).GetAttributeValue<string>("loadedx");
+
+            service.Update(new Entity("task") { Attributes = new AttributeCollection { { "listedx", 1 }, { Kept, 2 } } });
+            service.Update(new Entity("contact") { ["parentcustomerid"] = new EntityReference("account", "codex", 1) });
+            service.Update(new Entity("contact") { ["parentcustomerid"] = new EntityReference("account", new KeyAttributeCollection { { "numberx", 1 } }) });
+
+            var tasks = new Relationship("Account_Tasks");
+            service.Delete("deletedx", given.Id);
+            service.Associate("joinedx", given.Id, tasks, new EntityReferenceCollection());
+            service.Disassociate("partedx", given.Id, tasks, new EntityReferenceCollection());
+        }
+
+        static Account Load(Contact person) => person.Company;
+    }
+
+    [EntityLogicalName("contact")]
+    public class Contact : Entity
+    {
+        public Contact() : base("contact") { }
+
+        [RelationshipSchemaName("contact_customer_accounts")]
+        public Account Company => GetRelatedEntity<Account>("contact_customer_accounts", null);
+    }
+
+    /// <summary>Hands its names to the class above it.</summary>
+    public class Customer : Account
+    {
+        public Customer() { this["name"] = "Contoso"; }
+    }
+
+    public class KeyedTask : Entity
+    {
+        public KeyedTask() : base("task", new KeyAttributeCollection { { "subject", "Call" } }) { }
     }
 }

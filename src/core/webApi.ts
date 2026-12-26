@@ -25,6 +25,17 @@ export function collectionUrl(set: string, { select, expand, filter, order, top 
     return `${set}?${parts.join("&")}`;
 }
 
+/** Asks for every item, but only for so many at the same time. The answers have the order of the items. */
+export async function atOnce<Item, Answer>(limit: number, items: Item[], ask: (item: Item) => Promise<Answer>): Promise<Answer[]> {
+    const answers: Answer[] = [];
+    const waiting = items.entries();
+    const work = async () => {
+        for (const [index, item] of waiting) answers[index] = await ask(item);
+    };
+    await Promise.all(Array.from({ length: limit }, work));
+    return answers;
+}
+
 /** The rows of one answer. PPTB turns what it cannot read into an empty object, so an answer without rows is an error. */
 export async function getRows<T>(client: DataverseClient, url: string): Promise<T[]> {
     const { value } = (await client.getJson(url)) as { value?: T[] };

@@ -58,9 +58,9 @@ function valueOf(input: Input): string | null {
     const day = value.slice(0, 10);
     const isDay = () => !Number.isNaN(Date.parse(day)) && new Date(day).toISOString().startsWith(day);
     if (type === "DateTime" && !isDay()) throw new Error(`${name}: there is no ${day}.`);
-    // What the window asks a person about, such as 1.234, is fine here once it fits the pattern.
-    const problem = pattern ? null : problemOf(input);
-    if (problem) throw new Error(`${name} must be ${PROBLEMS[problem]}.`);
+    const problem = problemOf(input);
+    // The window asks a person about numbers like 1.234. Here they are fine once they fit the pattern.
+    if (problem && problem !== "ambiguous" && problem !== "number") throw new Error(`${name} must be ${PROBLEMS[problem] ?? wanted}.`);
     return written(input);
 }
 

@@ -123,7 +123,7 @@ export function demoWorld() {
         ],
         /** What the metadata says about the tables the code in `names` is for. */
         columns: {
-            account: ["accountid", "name", "revenue", "statuscode"],
+            account: ["accountid", "createdby", "createdon", "modifiedby", "modifiedon", "name", "ownerid", "revenue", "statuscode", "versionnumber"],
             contact: ["contactid", "createdon", "emailaddress1", "fullname", "lastname", "parentcustomerid", "statecode"],
             opportunity: ["opportunityid", "name", "estimatedvalue"],
             phonecall: ["activityid", "phonenumber", "subject"],

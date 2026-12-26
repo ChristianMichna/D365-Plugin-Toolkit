@@ -73,12 +73,12 @@ describe("check", () => {
     test("names what the code uses and the environment does not have, with the likely name and the place", async () => {
         const { world } = connect();
         const { missing, inNoTable, checked } = (await resultOf({ action: "check" })) as Record<"missing" | "inNoTable" | "checked", object[]>;
-        expect(missing).toContainEqual({ table: "accountx", similar: "account", at: ["Sales/Names.cs:27"] });
-        expect(missing).toContainEqual({ column: "namex", table: "account", similar: "name", at: ["Sales/Names.cs:30", "Sales/Names.cs:44"] });
+        expect(missing).toContainEqual({ table: "accountx", similar: "account", at: ["Sales/Names.cs:28"] });
+        expect(missing).toContainEqual({ column: "namex", table: "account", similar: "name", at: ["Sales/Names.cs:31", "Sales/Names.cs:45"] });
         // Nothing is near enough to it.
-        expect(missing).toContainEqual({ column: "emailx", table: "contact", at: ["Sales/Names.cs:34"] });
-        expect(inNoTable).toEqual([{ column: "descriptionx", at: ["Sales/Names.cs:42"] }]);
-        expect(checked).toEqual({ tables: 5, columns: 23 });
+        expect(missing).toContainEqual({ column: "emailx", table: "contact", at: ["Sales/Names.cs:35"] });
+        expect(inNoTable).toContainEqual({ column: "descriptionx", at: ["Sales/Names.cs:43"] });
+        expect(checked).toEqual({ tables: 9, columns: 56 });
         expect(world.asked).toEqual([]);
     });
 
@@ -221,6 +221,7 @@ describe("run", () => {
         [{ inputs: [{ name: "Target" }] }, /Target needs a value/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-01-31T10:00:00" }] }, /At must be a date with its time zone/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: 5 }] }, /At must be a date/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-01-31T25:00:00Z" }] }, /At must be a date/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "Boolean", value: "yes" }] }, /At must be true or false/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "EntityReference", value: FRAMEWORK }] }, /At needs table/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-02-31T10:00:00Z" }] }, /there is no 2027-02-31/],

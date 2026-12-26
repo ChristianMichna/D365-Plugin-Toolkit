@@ -18,25 +18,105 @@ public class NameTests
         return Sandbox.Read<Names>(text);
     }
 
-    static IEnumerable<string> Written(Names names) => names.All.Where(name => name.Method == "Names.Run").Select(name => name.Kind == "table" ? name.Text : (name.Table ?? "?") + "." + name.Text);
+    static readonly Dictionary<string, string[]> Expected = new()
+    {
+        ["Names.Run"] =
+        [
+            "?.descriptionx",
+            "?.people",
+            "?.phonenumber",
+            "?.telephone1",
+            "account",
+            "account.accountid",
+            "account.accountidx",
+            "account.name",
+            "account.namex",
+            "account.ratingx",
+            "account.revenuex",
+            "account.statuscodex",
+            "accountx",
+            "contact",
+            "contact.contactid",
+            "contact.createdonx",
+            "contact.emailaddress1",
+            "contact.emailx",
+            "contact.fullname",
+            "contact.lastnamex",
+            "contact.parentcustomerid",
+            "contact.statecode",
+            "contact.statecodex",
+            "phonecall",
+            "task",
+            "task.regardingobjectid",
+            "task.subject",
+            "task.subjectx",
+        ],
+        ["Names.Queries"] =
+        [
+            "?.cityx",
+            "?.linkedx",
+            "?.phonex",
+            "?.zipx",
+            "account",
+            "account.accountid",
+            "account.keyx",
+            "account.ratingx",
+            "account.rightx",
+            "contact",
+            "contact.birthx",
+            "contact.comparedx",
+            "contact.genderx",
+            "contact.innerx",
+            "contact.leftx",
+            "contact.orderx",
+            "contact.parentcustomerid",
+            "contact.parentx",
+            "contact.valuex",
+            "letterx",
+            "task",
+            "task.ownerx",
+            "task.placex",
+            "task.statex",
+        ],
+        ["Names.Records"] =
+        [
+            "?.createdby",
+            "?.createdon",
+            "?.fullname",
+            "?.modifiedby",
+            "?.modifiedon",
+            "?.ownerid",
+            "?.statecode",
+            "?.statuscode",
+            "?.versionnumber",
+            "account",
+            "account.codex",
+            "account.firmx",
+            "account.loadedx",
+            "account.numberx",
+            "contact",
+            "contact.boundx",
+            "contact.parentcustomerid",
+            "deletedx",
+            "joinedx",
+            "partedx",
+            "task",
+            "task.keptx",
+            "task.listedx",
+        ],
+    };
 
     [Theory]
-    [InlineData("Debug")]
-    [InlineData("Release")]
-    public void Knows_the_tables_and_columns_in_the_code(string configuration)
+    [InlineData("Debug", "Names.Run")]
+    [InlineData("Release", "Names.Run")]
+    [InlineData("Debug", "Names.Queries")]
+    [InlineData("Release", "Names.Queries")]
+    [InlineData("Debug", "Names.Records")]
+    [InlineData("Release", "Names.Records")]
+    public void Knows_the_tables_and_columns_in_the_code(string configuration, string method)
     {
-        string[] expected =
-            [
-                "?.phonenumber", "?.telephone1",
-                "account", "account.accountid", "account.accountidx", "account.name", "account.namex", "account.ratingx", "account.revenuex", "account.statuscodex",
-                "accountx",
-                "contact", "contact.contactid", "contact.createdonx", "contact.emailaddress1", "contact.emailx", "contact.fullname", "contact.lastnamex",
-                "contact.parentcustomerid", "contact.statecode", "contact.statecodex",
-                "phonecall",
-                "task", "task.regardingobjectid", "task.subject", "task.subjectx",
-                "?.descriptionx", "?.people",
-            ];
-        Assert.Equal(expected.Order(StringComparer.Ordinal), Written(Find(configuration)).Distinct().Order(StringComparer.Ordinal));
+        var found = Find(configuration).All.Where(name => name.Method == method).Select(name => name.Kind == "table" ? name.Text : (name.Table ?? "?") + "." + name.Text);
+        Assert.Equal(Expected[method], found.Distinct().Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -49,5 +129,5 @@ public class NameTests
     }
 
     [Fact]
-    public void Knows_what_a_query_calls_its_answers() => Assert.Equal(["company", "people"], Find("Debug").Aliases.Order());
+    public void Knows_what_a_query_calls_its_answers() => Assert.Equal(["company", "firm", "people"], Find("Debug").Aliases.Order());
 }

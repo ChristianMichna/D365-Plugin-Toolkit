@@ -1,8 +1,8 @@
 /** Compares the names of tables and columns in the code of a build with the environment, without running it. */
-import { readFile, type KnownBuild } from "./build";
+import { readBuild, type KnownBuild } from "./build";
 import { askHelper } from "./helper";
 import type { DataverseActions, DataverseClient, FileReader } from "./ports";
-import { collectionUrl, getRows, textLiteral } from "./webApi";
+import { atOnce, collectionUrl, getRows, textLiteral } from "./webApi";
 
 /** A place in the code that names a table or a column. */
 interface Name {
@@ -32,8 +32,9 @@ export interface CheckedNames {
     wrong: WrongName[];
 }
 
-/** So many names fit into one address. */
-const AT_ONCE = 30;
+/** So many names fit into one address, and so many questions are open at the same time. */
+const NAMES_AT_ONCE = 30;
+const QUESTIONS_AT_ONCE = 8;
 
 const loadTables = async (client: DataverseClient): Promise<string[]> =>
     (await getRows<{ LogicalName: string }>(client, collectionUrl("EntityDefinitions", { select: ["LogicalName"] }))).map((row) => row.LogicalName);
@@ -46,15 +47,20 @@ const loadColumns = async (client: DataverseClient, table: string): Promise<stri
         )
     ).map((row) => row.LogicalName);
 
-/** Those of the names that at least one table has as a column. */
+/**
+ * Those of the names that at least one table has as a column. Hundreds of tables have a column like createdon, and an answer ends after 5,000 rows,
+ * so each name comes only once.
+ */
 async function loadKnown(client: DataverseClient, names: string[]): Promise<string[]> {
-    const parts = Array.from({ length: Math.ceil(names.length / AT_ONCE) }, (_, index) => names.slice(index * AT_ONCE, (index + 1) * AT_ONCE));
-    const found = await Promise.all(
-        parts.map((part) => {
-            const filter = part.map((name) => `logicalname eq ${textLiteral(name)}`).join(" or ");
-            return getRows<{ logicalname: string }>(client, collectionUrl("attributes", { select: ["logicalname"], filter }));
-        }),
+    const parts = Array.from({ length: Math.ceil(names.length / NAMES_AT_ONCE) }, (_, index) =>
+        names.slice(index * NAMES_AT_ONCE, (index + 1) * NAMES_AT_ONCE),
     );
+    const found = await atOnce(QUESTIONS_AT_ONCE, parts, (part) => {
+        const values = part.map((name) => `<value>${name}</value>`).join("");
+        const condition = `<condition attribute="logicalname" operator="in">${values}</condition>`;
+        const fetch = `<fetch distinct="true"><entity name="attribute"><attribute name="logicalname"/><filter>${condition}</filter></entity></fetch>`;
+        return getRows<{ logicalname: string }>(client, `attributes?fetchXml=${encodeURIComponent(fetch)}`);
+    });
     return found.flat().map((row) => row.logicalname);
 }
 
@@ -80,17 +86,12 @@ function similarTo(name: string, known: string[]): string | null {
 }
 
 export async function checkNames(files: FileReader, actions: DataverseActions, client: DataverseClient, build: KnownBuild): Promise<CheckedNames> {
-    const [assembly, symbols, ...dependencies] = await Promise.all([
-        readFile(files, build.dll),
-        build.pdb ? readFile(files, build.pdb) : null,
-        ...build.dependencies.map((path) => readFile(files, path)),
-    ]);
-    const { names, aliases } = (await askHelper(actions, { do: "names", assembly, symbols, dependencies })) as { names: Name[]; aliases: string[] };
+    const { names, aliases } = (await askHelper(actions, { do: "names", ...(await readBuild(files, build)) })) as { names: Name[]; aliases: string[] };
     const isTable = (each: Name) => each.kind === "table";
     const columns = names.filter((each) => !isTable(each));
     const tables = await loadTables(client);
     const used = [...new Set(columns.flatMap(({ table }) => (table !== null && tables.includes(table) ? [table] : [])))];
-    const columnsOf = new Map(await Promise.all(used.map(async (table) => [table, await loadColumns(client, table)] as const)));
+    const columnsOf = new Map(await atOnce(QUESTIONS_AT_ONCE, used, async (table) => [table, await loadColumns(client, table)] as const));
     const loose = [...new Set(columns.flatMap(({ name, table }) => (table === null && !aliases.includes(name) ? [name] : [])))];
     const known = [...(await loadKnown(client, loose)), ...aliases];
 

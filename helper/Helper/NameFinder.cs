@@ -19,20 +19,28 @@ namespace PluginToolkit
         const string Sdk = "Microsoft.Xrm.Sdk";
         readonly List<Found> found = new List<Found>();
         readonly HashSet<string> aliases = new HashSet<string>();
+        /// <summary>By the full name of a static field that never changes.</summary>
+        readonly Dictionary<string, string> fields = new Dictionary<string, string>();
 
         /// <summary>A record, a query or a part of one. What it belongs to can become known later.</summary>
         sealed class Row
         {
             string table;
             Row whole;
+            Row from;
 
-            public string Table { get => whole == null ? table : whole.Table; set => Top.table = value; }
+            /// <summary>A condition on a linked table. Its columns are not of the table of its query.</summary>
+            public bool IsOfLink;
+            /// <summary>Of a link: the table it starts at.</summary>
+            public Row From => from ?? (from = new Row());
+
+            public string Table { get => IsOfLink ? null : whole == null ? table : whole.Table; set => Top.table = value; }
             Row Top => whole == null ? this : whole.Top;
 
             /// <summary>A list of columns or a filter becomes a part of its query.</summary>
             public void Join(Row other)
             {
-                if (Top != other.Top && Table == null) Top.whole = other.Top;
+                if (other != null && Top != other.Top && Table == null) Top.whole = other.Top;
             }
         }
 
@@ -48,6 +56,7 @@ namespace PluginToolkit
         public static Names Find(ModuleDefinition module)
         {
             var finder = new NameFinder();
+            foreach (var method in module.GetTypes().SelectMany(type => type.Methods).Where(method => method.Name == ".cctor" && method.HasBody)) finder.ReadTexts(method);
             foreach (var method in module.GetTypes().Where(type => TableOf(type) == null).SelectMany(type => type.Methods).Where(method => method.HasBody)) finder.Read(method);
             foreach (var each in finder.found) each.Name.Table = each.Row?.Table;
             return new Names
@@ -55,6 +64,14 @@ namespace PluginToolkit
                 All = finder.found.Select(each => each.Name).GroupBy(name => new { name.Kind, name.Text, name.Table, name.File, name.Line }).Select(same => same.First()).ToList(),
                 Aliases = finder.aliases.ToList(),
             };
+        }
+
+        /// <summary>static readonly string Name = "..."</summary>
+        void ReadTexts(MethodDefinition method)
+        {
+            foreach (var instruction in method.Body.Instructions)
+                if (instruction.Operand is string text && instruction.Next?.OpCode.Code == Code.Stsfld && instruction.Next.Operand is FieldDefinition field && field.IsInitOnly)
+                    fields[field.FullName] = text;
         }
 
         void Read(MethodDefinition method)
@@ -96,6 +113,9 @@ namespace PluginToolkit
                 case Code.Ldstr:
                     ReadFetch((string)instruction.Operand, place);
                     stack.Push(instruction.Operand);
+                    return;
+                case Code.Ldsfld when fields.TryGetValue(((FieldReference)instruction.Operand).FullName, out var kept):
+                    stack.Push(kept);
                     return;
                 case Code.Ldnull:
                     stack.Push(Nothing);
@@ -187,16 +207,29 @@ namespace PluginToolkit
         {
             if (ReadProperty(method, place) is string own)
             {
-                if (self != null && method.Name == ".ctor") self.Table = own;
+                if (method.Name != ".ctor") return RowOf(method.ReturnType);
+                // A class that inherits calls the constructor on itself.
+                if (self != null) self.Table = own;
                 return self;
             }
-            if (!method.DeclaringType.Namespace.StartsWith(Sdk, StringComparison.Ordinal)) return null;
+            if (IsCollection(method.DeclaringType))
+            {
+                if (self == null) return null;
+                foreach (var each in values.FirstOrDefault() as List<object> ?? values.Take(1))
+                    if (each is Row part) part.Join(self);
+                    else Column(each, self, place);
+                return null;
+            }
+            if (!method.DeclaringType.Namespace.StartsWith(Sdk, StringComparison.Ordinal)) return RowOf(method.ReturnType);
             var texts = method.Parameters.TakeWhile(parameter => parameter.ParameterType.MetadataType == MetadataType.String).Count();
             var first = values.FirstOrDefault();
             switch (method.DeclaringType.Name + "." + method.Name)
             {
                 case "Entity..ctor":
                 case "EntityReference..ctor":
+                    // Its alternate keys.
+                    if (values.Count == 2) (values[1] as Row)?.Join(self);
+                    goto case "QueryExpression..ctor";
                 case "QueryExpression..ctor":
                 case "QueryByAttribute..ctor":
                 case "Entity.set_LogicalName":
@@ -218,13 +251,24 @@ namespace PluginToolkit
                 case "IOrganizationService.Disassociate":
                     Table(first, new Row(), place);
                     return null;
+                case "OrganizationServiceContext.CreateQuery" when texts == 1:
+                    Table(first, null, place);
+                    return null;
                 case "LinkEntity..ctor" when texts == 4:
-                    var from = new Row();
-                    Table(first, from, place);
-                    Column(values[2], from, place);
+                    Table(first, self.From, place);
+                    Column(values[2], self.From, place);
                     Table(values[1], self, place);
                     Column(values[3], self, place);
                     return self;
+                case "LinkEntity.set_LinkFromEntityName":
+                    Table(first, self?.From, place);
+                    return null;
+                case "LinkEntity.set_LinkFromAttributeName":
+                    Column(first, self?.From, place);
+                    return null;
+                case "ConditionExpression.set_EntityName":
+                    if (self != null) self.IsOfLink = first != Nothing;
+                    return null;
                 case "QueryExpression.AddLink":
                 case "LinkEntity.AddLink":
                     if (texts != 3) return first;
@@ -237,10 +281,10 @@ namespace PluginToolkit
                 case "ConditionExpression..ctor":
                     // With two texts the first one is the alias of a link.
                     if (texts > 0) Column(values[texts - 1], texts > 1 ? null : self, place);
-                    else if (first is Row condition && self != null) condition.Join(self);
+                    else (first as Row)?.Join(self);
                     return self;
                 case "FilterExpression.AddFilter" when first is Row filter:
-                    if (self != null) filter.Join(self);
+                    filter.Join(self);
                     return self;
                 case "ColumnSet..ctor":
                 case "ColumnSet.AddColumns":
@@ -260,15 +304,22 @@ namespace PluginToolkit
                 case "OrderExpression..ctor":
                 case "ConditionExpression.set_AttributeName":
                 case "OrderExpression.set_AttributeName":
+                case "LinkEntity.set_LinkToAttributeName":
                     Column(first, self, place);
                     return method.Name == ".ctor" ? self : null;
+                case "Entity.set_Attributes":
+                case "Entity.set_KeyAttributes":
+                case "EntityReference.set_KeyAttributes":
                 case "QueryExpression.set_ColumnSet":
                 case "QueryByAttribute.set_ColumnSet":
                 case "QueryExpression.set_Criteria":
                 case "LinkEntity.set_Columns":
                 case "LinkEntity.set_LinkCriteria":
-                    if (self != null) (first as Row)?.Join(self);
+                    (first as Row)?.Join(self);
                     return null;
+                case "AttributeCollection..ctor":
+                case "KeyAttributeCollection..ctor":
+                case "LinkEntity..ctor":
                 case "FilterExpression..ctor":
                 case "Entity.get_Attributes":
                 case "Entity.get_FormattedValues":
@@ -292,13 +343,14 @@ namespace PluginToolkit
                     var type = ((GenericInstanceMethod)method).GenericArguments[0];
                     return TableOf(type.Resolve()) is string table ? new Row { Table = table } : self;
             }
-            if (method.DeclaringType.Name.StartsWith("DataCollection", StringComparison.Ordinal) && self != null)
-            {
-                if (first is Row part) part.Join(self);
-                else if (first is string && values.Count > 0) Column(first, self, place);
-            }
             return null;
         }
+
+        /// <summary>The lists of the SDK: their methods are declared on a type of the SDK or on the one of .NET below it.</summary>
+        static bool IsCollection(TypeReference type) => type.Name.StartsWith("DataCollection", StringComparison.Ordinal) || type.FullName.StartsWith("System.Collections.ObjectModel.Collection`1", StringComparison.Ordinal);
+
+        /// <summary>A record of an early-bound class, otherwise null.</summary>
+        static Row RowOf(TypeReference type) => !type.IsGenericParameter && TableOf(type.Resolve()) is string table ? new Row { Table = table } : null;
 
         void Table(object name, Row row, Name place)
         {
@@ -352,7 +404,9 @@ namespace PluginToolkit
                         Column((string)element.Attribute("attribute"), row, place);
                         break;
                     case "condition":
-                        Column((string)element.Attribute("attribute"), element.Attribute("entityname") == null ? row : null, place);
+                        var of = element.Attribute("entityname") == null ? row : null;
+                        Column((string)element.Attribute("attribute"), of, place);
+                        Column((string)element.Attribute("valueof"), of, place);
                         break;
                     case "link-entity":
                         ReadFetch(element, row, place);

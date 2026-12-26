@@ -23,8 +23,6 @@ function expand(row: Row, list: string): Row {
 }
 
 function matches(row: Row, filter: string): boolean {
-    const [one = "", ...others] = filter.split(" or ");
-    if (others.length) return [one, ...others].some((each) => matches(row, each));
     const contains = /^contains\((\w+),'(.*)'\)$/.exec(filter);
     if (contains)
         return String(row[contains[1] ?? ""])
@@ -41,7 +39,6 @@ function createClient(world: FakeWorld): DataverseClient {
         if (set === "solutions") return world.helper ? [{ solutionid: HELPER_ID, uniquename: "plugkit_helper", version: world.helper }] : [];
         if (set === "customapis") return world.customApis;
         if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
-        if (set === "attributes") return Object.values(world.columns).flatMap((names) => names.map((logicalname) => ({ logicalname })));
         const table = /^EntityDefinitions\(LogicalName='(.+)'\)\/Attributes$/.exec(set)?.[1];
         if (table !== undefined) return (world.columns[table] ?? []).map((LogicalName) => ({ LogicalName }));
         const stored = Object.values(world.tables).find((each) => each.set === set);
@@ -53,6 +50,12 @@ function createClient(world: FakeWorld): DataverseClient {
             await wait(world.delayMs);
             const [path = "", query] = url.split("?");
             const options = new URLSearchParams(query);
+            const fetch = options.get("fetchXml");
+            if (fetch && path === "attributes") {
+                const wanted = [...fetch.matchAll(/<value>(\w+)<\/value>/g)].map(([, name = ""]) => name);
+                const known = Object.values(world.columns).flat();
+                return { value: wanted.filter((name) => known.includes(name)).map((logicalname) => ({ logicalname })) };
+            }
             const name = /^EntityDefinitions\(LogicalName='(.+)'\)$/.exec(decodeURIComponent(path))?.[1];
             if (name !== undefined) {
                 const table = world.tables[name];
