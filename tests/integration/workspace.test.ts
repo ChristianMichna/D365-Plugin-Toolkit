@@ -182,12 +182,15 @@ test("the known steps stay when the environment does not answer once", async () 
 });
 
 test("another look in the background leaves a failure in view until there is an answer", async () => {
-    const { host, state } = await openProject();
+    const { host, state, world } = await openProject();
     const getJson = host.client.getJson.bind(host.client);
     await state().selectProject(null);
     host.client.getJson = () => Promise.reject(new Error("503"));
     await state().chooseFolder();
     await vi.waitFor(() => expect(state().callers.status).toBe("failed"));
+    world.files.get(`${BIN}\\Debug\\net462\\Contoso.Sales.dll`)!.changedAt += 1000;
+    await state().refresh();
+    expect(state().callers.status).toBe("failed");
     host.client.getJson = getJson;
     const looking = state().findCallers(true);
     expect(state().callers.status).toBe("failed");

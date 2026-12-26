@@ -98,8 +98,11 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             ["Picklist", null],
         ]);
         const ofContact = await loadColumns(host.client, "contact", false);
-        const behaviorOf = (wanted: string) => ofContact.find(({ name }) => name === wanted)?.behavior;
-        expect(["birthdate", "lastonholdtime"].map(behaviorOf)).toEqual(["DateOnly", undefined]);
+        const kindOf = (wanted: string) => ofContact.flatMap(({ name, type, behavior }) => (name === wanted ? [type, behavior] : []));
+        expect(["birthdate", "lastonholdtime"].map(kindOf)).toEqual([
+            ["DateTime", "DateOnly"],
+            ["DateTime", undefined],
+        ]);
     });
 
     test("a record says what its columns hold", async () => {

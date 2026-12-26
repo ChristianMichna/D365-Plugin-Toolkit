@@ -69,7 +69,7 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             if (get().project !== project) return value;
             set({ build: { status: "ready", value } });
             // With a new build often comes a new Custom API or step.
-            void get().findCallers();
+            void get().findCallers(get().callers.status === "failed");
             return value;
         };
         return {
