@@ -17,7 +17,6 @@ export const de: Messages = {
     header: {
         built: (time) => `gebaut ${time}`,
         setup: "Projekt und Helfer",
-        environment: "Umgebung",
     },
     place: {
         title: "Nur für Dev-Umgebungen",

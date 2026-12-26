@@ -31,10 +31,10 @@ export function Header({ environment, build, locale, onLocale, onChangeProject, 
             )}
             <span className="space" />
             {environment && (
-                <div className="tile environment" role="group" aria-label={m.header.environment}>
-                    <span className="pill">{environment.stage}</span>
-                    <span className="name">{environment.name}</span>
-                </div>
+                // Where people look for the way to take the helper out again. Without a build they are there already.
+                <button type="button" className="tile environment" title={m.header.setup} disabled={!build} onClick={onChangeProject}>
+                    <span className="pill">{environment.stage}</span> <span className="name">{environment.name}</span>
+                </button>
             )}
             <select
                 className="tile"

@@ -348,6 +348,10 @@ textarea.field {
     white-space: nowrap;
 }
 
+.tile:disabled {
+    opacity: 1;
+}
+
 .tile:has(.name) {
     flex-shrink: 1;
     min-width: 0;

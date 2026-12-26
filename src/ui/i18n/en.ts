@@ -48,7 +48,6 @@ export const en = {
     header: {
         built: (time: string) => `built ${time}`,
         setup: "Project and helper",
-        environment: "Environment",
     },
     place: {
         title: "Only Dev environments",
