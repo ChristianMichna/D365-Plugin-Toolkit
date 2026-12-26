@@ -26,7 +26,9 @@ export function connect(change: (world: FakeWorld) => void = () => {}): { world:
         writeFileSync(onDisk(path), text);
         utimesSync(onDisk(path), changedAt / 1000, changedAt / 1000);
     }
-    for (const run of world.runs) run.recording = run.recording.replace(/C:(?:\\\\\w+)+\\\\(?=\w+\.cs)/g, `${folder}/Sales/`);
+    const moved = (answer: string) => answer.replace(/C:(?:\\\\\w+)+\\\\(?=\w+\.cs)/g, `${folder}/Sales/`);
+    world.names = moved(world.names);
+    for (const run of world.runs) run.recording = moved(run.recording);
     const { client, actions } = createFakeHost(world);
     const { id, name, stage } = world.environment;
     Object.assign(globalThis, {

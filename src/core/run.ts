@@ -1,5 +1,5 @@
 /** Runs a class of the build in the environment, and reads the code it has run. */
-import { readFile, type KnownBuild } from "./build";
+import { readBuild, type KnownBuild } from "./build";
 import type { CustomApi } from "./customApis";
 import { askHelper, type Input } from "./helper";
 import type { DataverseActions, FileReader } from "./ports";
@@ -30,13 +30,8 @@ export async function runTarget(
     inputs: Input[],
     keep: boolean,
 ): Promise<Recording> {
-    const [assembly, symbols, ...dependencies] = await Promise.all([
-        readFile(files, build.dll),
-        build.pdb ? readFile(files, build.pdb) : null,
-        ...build.dependencies.map((path) => readFile(files, path)),
-    ]);
     const message = api?.name ?? nameOf({ className });
-    const answer = await askHelper(actions, { do: "run", assembly, symbols, dependencies, className, message, inputs, keep });
+    const answer = await askHelper(actions, { do: "run", ...(await readBuild(files, build)), className, message, inputs, keep });
     return readRecording(answer as RawRecording);
 }
 

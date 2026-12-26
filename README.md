@@ -23,6 +23,8 @@ The tool refuses every connection that is not set to "Dev" in PPTB. Recordings h
 The helper (`helper/`) is a small Custom API. It gets a build with the call and
 
 - names the plug-in classes in it, and the DLLs it still needs,
+- finds the names of tables and columns in its code, without running it: in records, queries, FetchXML and early-bound classes. It does not see names that
+  the code puts together while it runs or hands to a method of its own, names in late-bound LINQ, and the code of other DLLs,
 - runs one of them in the sandbox, inside the transaction of the call and with the real services,
 - records every line with its variables, also in lambdas, iterators and async methods, every call of the environment with its answer and duration, traces and
   exceptions, and finds the line behind an error that the code has caught and wrapped,
@@ -40,6 +42,8 @@ PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The A
 
 - `{ "action": "list", "folder": "C:\\Source\\Contoso" }` names the classes and Custom APIs of the newest build with their inputs, and says when the code was changed
   after it. With several projects in the folder it also needs `"project"`,
+- `{ "action": "check", "folder": "…" }` looks up the names of tables and columns the helper finds in the code (see above), and says which ones the environment does
+  not have, without running anything,
 - `{ "action": "run", "folder": "…", "target": "con_ApproveOpportunity", "inputs": [{ "name": "Target", "value": "<id>" }] }` runs one of them. The answer holds the
   error with its line, the code around it and the variables, the outputs, all calls of the environment, and traces,
 - `{ "action": "recording", "run": 1, "step": 42 }` reads the steps up to one, with what each line has set, and with `"call"` one call with its whole request and

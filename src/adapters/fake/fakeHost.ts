@@ -38,15 +38,24 @@ function createClient(world: FakeWorld): DataverseClient {
     const rowsOf = (set: string): Row[] => {
         if (set === "solutions") return world.helper ? [{ solutionid: HELPER_ID, uniquename: "plugkit_helper", version: world.helper }] : [];
         if (set === "customapis") return world.customApis;
-        const table = Object.values(world.tables).find((each) => each.set === set);
-        if (!table) throw new Error(`Resource not found for the segment '${set}'.`);
-        return table.rows;
+        if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
+        const table = /^EntityDefinitions\(LogicalName='(.+)'\)\/Attributes$/.exec(set)?.[1];
+        if (table !== undefined) return (world.columns[table] ?? []).map((LogicalName) => ({ LogicalName }));
+        const stored = Object.values(world.tables).find((each) => each.set === set);
+        if (!stored) throw new Error(`Resource not found for the segment '${set}'.`);
+        return stored.rows;
     };
     return {
         async getJson(url) {
             await wait(world.delayMs);
             const [path = "", query] = url.split("?");
             const options = new URLSearchParams(query);
+            const fetch = options.get("fetchXml");
+            if (fetch && path === "attributes") {
+                const wanted = [...fetch.matchAll(/<value>(\w+)<\/value>/g)].map(([, name = ""]) => name);
+                const known = Object.values(world.columns).flat();
+                return { value: wanted.filter((name) => known.includes(name)).map((logicalname) => ({ logicalname })) };
+            }
             const name = /^EntityDefinitions\(LogicalName='(.+)'\)$/.exec(decodeURIComponent(path))?.[1];
             if (name !== undefined) {
                 const table = world.tables[name];
@@ -75,6 +84,7 @@ function answer(world: FakeWorld, request: HelperRequest): string {
         const missing = world.needs.filter((need) => !request.dependencies.map(nameOf).includes(need));
         return JSON.stringify({ assembly: name, version: "1.5.0.0", classes, missing });
     }
+    if (request.do === "names") return world.names;
     world.asked.push(request);
     const run = world.runs.find(
         ({ className, record }) => className === request.className && (!record || request.inputs.some(({ value }) => value === record)),
@@ -97,7 +107,7 @@ function createActions(world: FakeWorld): DataverseActions {
             if (request.helper !== world.helper) throw refusal(`PTK1-VERSION:${world.helper}`);
             const result = answer(world, request);
             const packed = pack(JSON.parse(result)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-            const stays = request.do === "describe" || (request.keep && !result.includes(`"error": {`));
+            const stays = request.do !== "run" || (request.keep && !result.includes(`"error": {`));
             if (stays) return { Answer: packed };
             throw refusal(`PTK1:${packed}`);
         },

@@ -29,11 +29,10 @@ namespace PluginToolkit
         {
             var request = Wire.Read(packed);
             if (request.Helper != Version) throw new InvalidPluginExecutionException(Wire.OtherVersion + Version);
-            if (request.Do == "describe")
-            {
-                keep = true;
-                return Wire.Write(Runner.Describe(request));
-            }
+            // These two change nothing, so there is nothing to roll back.
+            keep = true;
+            if (request.Do == "describe") return Wire.Write(Runner.Describe(request));
+            if (request.Do == "names") return Wire.Write(Runner.FindNames(request));
             if (request.Do != "run") throw new InvalidPluginExecutionException("The helper does not know \"" + request.Do + "\". Update it.");
             var recording = Runner.Run(request, services);
             // A failed plug-in would not have kept anything either.

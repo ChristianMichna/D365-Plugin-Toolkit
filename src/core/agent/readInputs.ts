@@ -15,9 +15,9 @@ const PROBLEMS: Partial<Record<InputProblem, string>> = {
 const EXACT: Partial<Record<InputType, [RegExp, string]>> = {
     Boolean: [/^(?:true|false)$/, "true or false"],
     DateTime: [/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/, "a date with its time zone, like 2027-01-31T10:00:00Z"],
-    Decimal: [/^-?\d+(?:\.\d+)?$/, "a number like 1234.5"],
-    Float: [/^-?\d+(?:\.\d+)?$/, "a number like 1234.5"],
-    Money: [/^-?\d+(?:\.\d+)?$/, "a number like 1234.5"],
+    Decimal: [/^-?\d+(?:\.\d+)?$/, "a number like 1234.5, as a text when it is very large or small"],
+    Float: [/^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i, "a number like 1234.5"],
+    Money: [/^-?\d+(?:\.\d+)?$/, "a number like 1234.5, as a text when it is very large or small"],
 };
 
 /** Besides the name, the type and the value. */
@@ -59,8 +59,8 @@ function valueOf(input: Input): string | null {
     const isDay = () => !Number.isNaN(Date.parse(day)) && new Date(day).toISOString().startsWith(day);
     if (type === "DateTime" && !isDay()) throw new Error(`${name}: there is no ${day}.`);
     const problem = problemOf(input);
-    // What the window asks a person about is fine here once it fits the pattern, such as 1.234.
-    if (problem && !(pattern && problem === "ambiguous")) throw new Error(`${name} must be ${PROBLEMS[problem] ?? wanted}.`);
+    // The window asks a person about numbers like 1.234. Here they are fine once they fit the pattern.
+    if (problem && problem !== "ambiguous" && problem !== "number") throw new Error(`${name} must be ${PROBLEMS[problem] ?? wanted}.`);
     return written(input);
 }
 
@@ -78,7 +78,8 @@ function readInput(given: unknown, fields: Field[] | null): Input {
     }
     if (given.table !== undefined && typeof given.table !== "string") throw new Error(`${name}: table must be the logical name of a table.`);
     if (columns !== undefined && !Array.isArray(columns)) throw new Error(`${name}: columns must be a list.`);
-    const table = given.table ?? field?.table;
+    const table = given.table?.trim() ?? field?.table;
+    if (field?.table && table !== field.table) throw new Error(`${name} is a record of ${field.table}.`);
     const input: Input = { name, type, table: table ?? undefined, value: textOf(value ?? null, name) };
     if (!table && (type === "Entity" || (type === "EntityReference" && input.value !== null)))
         throw new Error(`${name} needs table, the logical name of a table.`);

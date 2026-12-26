@@ -5,6 +5,7 @@ import pluginBase from "../../../helper/Samples/Sales/PluginBase.cs?raw";
 import project from "../../../helper/Samples/Sales/Contoso.Sales.csproj?raw";
 import approveRecording from "./demo/approve.json?raw";
 import approveCrash from "./demo/approveCrash.json?raw";
+import names from "./demo/names.json?raw";
 import planVisitRecording from "./demo/planVisit.json?raw";
 
 export const ROOT = "C:\\Source\\Contoso";
@@ -120,6 +121,17 @@ export function demoWorld() {
             ]),
             api("con_PlanVisit", "Plan visit", "Contoso.Sales.PlanVisit", [parameter("Account", "Account", 5, false, "account")]),
         ],
+        /** What the metadata says about the tables the code in `names` is for. */
+        columns: {
+            account: ["accountid", "createdby", "createdon", "modifiedby", "modifiedon", "name", "ownerid", "revenue", "statuscode", "versionnumber"],
+            contact: ["contactid", "createdon", "emailaddress1", "fullname", "lastname", "parentcustomerid", "statecode"],
+            opportunity: ["opportunityid", "name", "estimatedvalue"],
+            phonecall: ["activityid", "phonenumber", "subject"],
+            task: ["activityid", "regardingobjectid", "subject", "subcategory"],
+            lead: ["leadid", "telephone1"],
+        } as Record<string, string[]>,
+        /** What the helper finds in the code (helper/Samples/Sales/Names.cs). */
+        names,
         /** By the DLL. */
         classes: { "Contoso.Sales": ["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.PlanVisit"] } as Record<string, string[]>,
         needs: ["Contoso.Pricing"],

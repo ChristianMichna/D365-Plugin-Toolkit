@@ -30,6 +30,22 @@ public class DemoTests
         Assert.Equal(File.ReadAllText(file), answer);
     }
 
+    [Fact]
+    public void The_names_in_the_demo_are_what_the_helper_finds()
+    {
+        var file = Path.Combine(Sandbox.Here(), "../../src/adapters/fake/demo/names.json");
+        var names = NameTests.Find("Debug");
+        // Of the class that is made for it. The others would only make the file longer.
+        names.All.RemoveAll(name => !name.Method.StartsWith("Names."));
+        foreach (var name in names.All) name.File = InDemo(name.File);
+        var lines = names.All.Select(name => JsonSerializer.Serialize(new { kind = name.Kind, name = name.Text, table = name.Table, method = name.Method, file = name.File, line = name.Line }, Readable));
+        var answer = $"{{\n\"names\": [\n{string.Join(",\n", lines)}\n]\n}}\n";
+        if (Environment.GetEnvironmentVariable("UPDATE_DEMO") == "1") File.WriteAllText(file, answer);
+        Assert.Equal(File.ReadAllText(file), answer);
+    }
+
+    static string InDemo(string file) => Regex.Replace(file, ".*[\\\\/]", @"C:\Source\Contoso\Sales\");
+
     /// <summary>One event in each line and only the methods that ran, with the times, ids and dates of an imagined run in place of the ones that change.</summary>
     static string Written(Recording recording)
     {
@@ -55,7 +71,7 @@ public class DemoTests
             if (!used.Contains(number)) used.Add(number);
             entry[2] = used.IndexOf(number);
         }
-        var methods = used.Select(number => recording.Methods[number]).Select(method => new JsonObject { ["name"] = method.Name, ["file"] = Regex.Replace(method.File, ".*[\\\\/]", @"C:\Source\Contoso\Sales\") });
+        var methods = used.Select(number => recording.Methods[number]).Select(method => new JsonObject { ["name"] = method.Name, ["file"] = InDemo(method.File) });
         var error = recording.Error == null ? null : new JsonObject { ["type"] = recording.Error.Type, ["message"] = recording.Error.Message, ["at"] = recording.Error.At };
         var outputs = recording.Outputs.Select(output => new JsonObject { ["name"] = output.Name, ["type"] = output.Type, ["text"] = output.Text });
         return string.Join("\n",

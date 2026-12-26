@@ -51,6 +51,14 @@ namespace Contoso.Sales
         {
             if (PropertyChanged != null) PropertyChanged(this, new PropertyChangedEventArgs(name));
         }
+
+        /// <summary>The environment does not have it any more.</summary>
+        [AttributeLogicalName("ratingx")]
+        public int? Rating
+        {
+            get { return GetAttributeValue<int?>("ratingx"); }
+            set { SetAttributeValue("ratingx", value); }
+        }
     }
 
     public class LimitExceeded : Exception

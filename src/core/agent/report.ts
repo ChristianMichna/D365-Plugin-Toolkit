@@ -1,5 +1,6 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
 import { setBy, variablesAt, type Call, type Recording, type Variable } from "../recording";
+import type { CheckedNames } from "../names";
 import type { Source } from "../run";
 
 export interface AgentRun {
@@ -16,6 +17,8 @@ export interface AgentRun {
 const MOST_CALLS = 40;
 const MOST_TRACES = 30;
 const LINES_AROUND = 4;
+const MOST_NAMES = 50;
+const MOST_PLACES = 5;
 /** Characters of one value: in a list, among the variables of a step, and where it is what was asked for. */
 const SHORT = 300;
 const MIDDLE = 1_000;
@@ -33,11 +36,14 @@ const isEmpty = (value: unknown): boolean => value === null || value === undefin
 /** Leaves out what is empty, because everything in the answer costs the AI some of its context. */
 const compact = <T extends object>(value: T): Partial<T> => Object.fromEntries(Object.entries(value).filter(([, each]) => !isEmpty(each))) as Partial<T>;
 
-function fileOf({ folder }: AgentRun, path: string): string {
+/** Named from the folder, when it is in it. */
+function shortName(folder: string, path: string): string {
     const plain = (text: string) => text.replaceAll("\\", "/");
     const start = `${plain(folder).replace(/\/+$/, "")}/`;
     return plain(path).toLowerCase().startsWith(start.toLowerCase()) ? path.slice(start.length) : path;
 }
+
+const fileOf = ({ folder }: AgentRun, path: string): string => shortName(folder, path);
 
 function placeOf(run: AgentRun, step: number | null) {
     const at = step === null ? undefined : run.recording.steps[step];
@@ -103,6 +109,29 @@ export function summaryOf(run: AgentRun) {
         moreTraces: traces.length > MOST_TRACES ? traces.length - MOST_TRACES : null,
         caught: caught.slice(0, MOST_TRACES).map(({ step, type, message }) => ({ ...placeOf(run, step), type, message: cut(message, SHORT) })),
         steps: steps.length,
+    });
+}
+
+/** The names in the code that the environment does not have. */
+export function namesReport({ tables, columns, wrong }: CheckedNames, folder: string) {
+    const isSure = ({ kind, table }: CheckedNames["wrong"][number]) => kind === "table" || table !== null;
+    const written = (list: CheckedNames["wrong"]) =>
+        list.slice(0, MOST_NAMES).map(({ kind, name, table, similar, places }) =>
+            compact({
+                [kind]: name,
+                table: kind === "column" ? table : name,
+                similar,
+                at: [...new Set(places.map(({ file, line, method }) => (file ? `${shortName(folder, file)}:${line}` : method)))].slice(0, MOST_PLACES),
+            }),
+        );
+    const sure = wrong.filter(isSure);
+    const unsure = wrong.filter((each) => !isSure(each));
+    return compact({
+        checked: { tables, columns },
+        missing: written(sure),
+        moreMissing: sure.length > MOST_NAMES ? sure.length - MOST_NAMES : null,
+        inNoTable: written(unsure),
+        moreInNoTable: unsure.length > MOST_NAMES ? unsure.length - MOST_NAMES : null,
     });
 }
 

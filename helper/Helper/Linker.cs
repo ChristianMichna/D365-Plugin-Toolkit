@@ -29,6 +29,15 @@ namespace PluginToolkit
             }).ToList();
         }
 
+        /// <summary>The build as it is, to look into it.</summary>
+        public static AssemblyDefinition Read(byte[] main, byte[] symbols, IEnumerable<byte[]> dependencies)
+        {
+            // Nothing is renamed here, and no name has this sign.
+            var files = new Files("~");
+            foreach (var file in dependencies) files.Read(file, null);
+            return files.Read(main, symbols);
+        }
+
         /// <summary>The code is no longer what was signed. The key stays, because it is part of the name others know the build by.</summary>
         static byte[] Write(AssemblyDefinition assembly)
         {

@@ -79,6 +79,7 @@ export type InputType = (typeof INPUT_TYPES)[number];
 
 export type HelperRequest =
     | { do: "describe"; assembly: string; dependencies: string[] }
+    | { do: "names"; assembly: string; symbols: string | null; dependencies: string[] }
     | {
           do: "run";
           assembly: string;

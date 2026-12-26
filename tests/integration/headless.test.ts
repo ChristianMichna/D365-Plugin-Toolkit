@@ -69,6 +69,28 @@ describe("list", () => {
     });
 });
 
+describe("check", () => {
+    test("names what the code uses and the environment does not have, with the likely name and the place", async () => {
+        const { world } = connect();
+        const { missing, inNoTable, checked } = (await resultOf({ action: "check" })) as Record<"missing" | "inNoTable" | "checked", object[]>;
+        expect(missing).toContainEqual({ table: "accountx", similar: "account", at: ["Sales/Names.cs:28"] });
+        expect(missing).toContainEqual({ column: "namex", table: "account", similar: "name", at: ["Sales/Names.cs:31", "Sales/Names.cs:45"] });
+        // Only the early-bound class of a record names this one.
+        expect(missing).toContainEqual({ table: "lostx", at: ["Sales/Names.cs:116"] });
+        // Nothing is near enough to it.
+        expect(missing).toContainEqual({ column: "emailx", table: "contact", at: ["Sales/Names.cs:35"] });
+        expect(inNoTable).toContainEqual({ column: "descriptionx", at: ["Sales/Names.cs:43"] });
+        expect(checked).toEqual({ tables: 11, columns: 62 });
+        expect(world.asked).toEqual([]);
+    });
+
+    test("says so when everything is there", async () => {
+        const right = { kind: "table", name: "account", table: null, method: "A.Run", file: null, line: 0 };
+        connect((world) => (world.names = JSON.stringify({ names: [right] })));
+        expect(await resultOf({ action: "check" })).toEqual({ environment: "Contoso", project: "Contoso.Sales", checked: { tables: 1, columns: 0 } });
+    });
+});
+
 describe("run", () => {
     test("leads to the line that failed, with its code and its variables", async () => {
         const { world } = connect();
@@ -147,6 +169,7 @@ describe("run", () => {
         });
         const inputs = [
             { name: "Limit", type: "Decimal", value: 1.234 },
+            { name: "Rate", type: "Float", value: 1e-7 },
             { name: "IsUrgent", type: "Boolean", value: false },
             { name: "Tags", type: "StringArray", value: ["a", "b"] },
             { name: "Visit", type: "Entity", table: "task", columns: [{ name: "prioritycode", type: "Picklist", value: 2 }] },
@@ -171,6 +194,7 @@ describe("run", () => {
                 className: "Contoso.Sales.PlanVisit",
                 inputs: [
                     { name: "Limit", value: "1.234" },
+                    { name: "Rate", value: "1e-7" },
                     { name: "IsUrgent", value: "false" },
                     { name: "Tags", items: [{ value: "a" }, { value: "b" }] },
                     { name: "Visit", table: "task", items: [{ name: "prioritycode", type: "Picklist", value: "2" }] },
@@ -199,6 +223,7 @@ describe("run", () => {
         [{ inputs: [{ name: "Target" }] }, /Target needs a value/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-01-31T10:00:00" }] }, /At must be a date with its time zone/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: 5 }] }, /At must be a date/],
+        [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-01-31T25:00:00Z" }] }, /At must be a date/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "Boolean", value: "yes" }] }, /At must be true or false/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "EntityReference", value: FRAMEWORK }] }, /At needs table/],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-02-31T10:00:00Z" }] }, /there is no 2027-02-31/],
@@ -212,6 +237,7 @@ describe("run", () => {
         ],
         [{ target: "PlanVisitAgain", inputs: [{ name: "At", type: "DateTime", value: "2027-13-01T10:00:00Z" }] }, /At: there is no 2027-13-01/],
         [{ inputs: [{ name: "Target", value: FRAMEWORK, table: 5 }] }, /Target: table must be/],
+        [{ inputs: [{ name: "Target", value: FRAMEWORK, table: "account" }] }, /Target is a record of opportunity/],
         [{ target: "PlanVisitAgain", input: [] }, /no "input", only .*inputs/],
         [{ inputs: [1, 2].map(() => ({ name: "Target", value: FRAMEWORK })) }, /Target is there twice/],
         [{ inputs: "Target" }, /inputs must be a list/],

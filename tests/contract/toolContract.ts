@@ -4,6 +4,7 @@ import type { WorkspaceHost } from "../../src/app/workspaceStore";
 import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../src/core/build";
 import { loadCustomApis } from "../../src/core/customApis";
 import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
+import { checkNames } from "../../src/core/names";
 import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
 import { readSources, runTarget } from "../../src/core/run";
@@ -61,6 +62,30 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         expect(build).toMatchObject({ assembly: "Contoso.Sales", version: "1.5.0.0", missing: [] });
         expect(build.classes).toContain("Contoso.Sales.PlanVisit");
         expect(build.dependencies.map((path) => path.replace(/.*[\\/]/, ""))).toContain("Contoso.Pricing.dll");
+    });
+
+    test("names in the code that the environment does not have are found without a run", async () => {
+        const { wrong } = await checkNames(host.files, host.actions, host.client, await openBuild(host));
+        const found = wrong.filter(({ places }) => places.some(({ method }) => method === "Names.Run"));
+        expect(found.map(({ table, name }) => [table, name].filter(Boolean).join(".")).sort()).toEqual([
+            "account.accountidx",
+            "account.namex",
+            "account.ratingx",
+            "account.revenuex",
+            "account.statuscodex",
+            "accountx",
+            "contact.createdonx",
+            "contact.emailx",
+            "contact.lastnamex",
+            "contact.statecodex",
+            "descriptionx",
+            "task.subjectx",
+        ]);
+        expect(found.find(({ name }) => name === "revenuex")?.similar).toBe("revenue");
+        // Whatever ends in x is wrong. Everything else is there, also columns that hundreds of tables have.
+        const inSample = wrong.filter(({ places }) => places.some(({ method }) => method.startsWith("Names.")));
+        expect(inSample.filter(({ name }) => !name.endsWith("x"))).toEqual([]);
+        expect(inSample).toHaveLength(46);
     });
 
     test("a run answers with every line, the calls and the code behind them", async () => {

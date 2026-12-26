@@ -16,7 +16,7 @@ namespace PluginToolkit
         /// before for a while. That one refuses, so that the tool can ask again.
         /// </summary>
         [DataMember(Name = "helper")] public string Helper { get; set; }
-        /// <summary>"describe" lists the plug-in classes of the build, "run" runs one of them.</summary>
+        /// <summary>"describe" lists the plug-in classes of the build, "names" the tables and columns in its code, "run" runs one of the classes.</summary>
         [DataMember(Name = "do")] public string Do { get; set; }
         [DataMember(Name = "assembly")] public string Assembly { get; set; }
         [DataMember(Name = "symbols")] public string Symbols { get; set; }
@@ -50,6 +50,27 @@ namespace PluginToolkit
         [DataMember(Name = "classes")] public List<string> Classes { get; set; }
         /// <summary>Names of assemblies the build needs and the sandbox does not have.</summary>
         [DataMember(Name = "missing")] public List<string> Missing { get; set; }
+    }
+
+    [DataContract]
+    public sealed class Names
+    {
+        [DataMember(Name = "names")] public List<Name> All { get; set; }
+    }
+
+    /// <summary>The name of a table or a column in the code.</summary>
+    [DataContract]
+    public sealed class Name
+    {
+        /// <summary>"table" or "column".</summary>
+        [DataMember(Name = "kind")] public string Kind { get; set; }
+        [DataMember(Name = "name")] public string Text { get; set; }
+        /// <summary>The table a column is of. Null when the code does not tell.</summary>
+        [DataMember(Name = "table")] public string Table { get; set; }
+        [DataMember(Name = "method")] public string Method { get; set; }
+        /// <summary>Null without a PDB, and the line is 0.</summary>
+        [DataMember(Name = "file")] public string File { get; set; }
+        [DataMember(Name = "line")] public int Line { get; set; }
     }
 
     [DataContract]
