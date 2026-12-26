@@ -39,6 +39,11 @@ namespace Contoso.Sales
                 case "in": answer = ((IPriced)new Priced()).Total(9m); break;
                 case "words": answer = Words().GetAwaiter().GetResult(); break;
                 case "filter": answer = Filtered(); break;
+                case "late": answer = Late(); break;
+                case "latecrash": answer = LateRule.Limit(); break;
+                case "yield": answer = string.Join("|", Lengths(new List<string> { "a", "bb" })); break;
+                case "wrapped": answer = Wrapped(); break;
+                case "long": answer = Long(); break;
                 case "ref": answer = ByReference(); break;
                 case "inputs": answer = string.Join("|", context.InputParameters.Select(pair => pair.Key + ":" + pair.Value?.GetType().Name)); break;
                 default: throw new InvalidPluginExecutionException("Unknown shape " + shape + ", " + unsecure);
@@ -155,6 +160,39 @@ namespace Contoso.Sales
                 left = 77;
                 left = left + 1;
             }
+        }
+
+        /// <summary>The value of a static field may come later than the first look at the object.</summary>
+        static string Late()
+        {
+            LateRule.Order = "";
+            var order = new LateOrder();
+            order.Use();
+            return LateRule.Order;
+        }
+
+        static IEnumerable<int> Lengths(List<string> words)
+        {
+            foreach (var word in words)
+            {
+                var length = word.Length;
+                yield return length;
+                GC.KeepAlive(words);
+            }
+        }
+
+        static int Wrapped()
+        {
+            var basket = new Basket();
+            var view = new System.Collections.ObjectModel.ReadOnlyCollection<int>(basket);
+            var names = new List<string> { "a" }.AsReadOnly();
+            return basket.Asked + names.Count;
+        }
+
+        static int Long()
+        {
+            var text = new string('x', 50000);
+            return text.Length;
         }
 
         static IEnumerable<int> Squares(int count)

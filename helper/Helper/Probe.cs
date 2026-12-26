@@ -36,7 +36,7 @@ namespace PluginToolkit
             foreach (var field in Known.GetOrAdd(holder.GetType(), FieldsOf))
             {
                 if (unset != null && unset.Contains(field.Key)) continue;
-                var value = field.Info.GetValue(holder);
+                var value = FieldReader.Read(field.Info, holder);
                 if (field.Name == null) Hoisted(frame, value, unset);
                 else Recorder.Current?.Value(frame, field.Name, value, field.Info.FieldType);
             }

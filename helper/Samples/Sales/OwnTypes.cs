@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.ComponentModel;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
@@ -66,6 +67,54 @@ namespace Contoso.Sales
         }
     }
 
+    /// <summary>Its static fields get their values late, and one of them fails.</summary>
+    public class LateRule
+    {
+        public static string Order = "";
+        readonly string name;
+
+        public LateRule(string name) { this.name = name; }
+
+        public string Name()
+        {
+            Order += "own,";
+            var asked = name;
+            return asked;
+        }
+
+        public static int Limit() => Late.Limit;
+
+        class Late
+        {
+            readonly int unused = 1;
+            public static readonly int Limit = Read();
+
+            static int Read()
+            {
+                Order += "limit" + new Late().unused;
+                return int.Parse("no number");
+            }
+        }
+    }
+
+    public class LateOrder
+    {
+        readonly int own = 1;
+        static readonly string Note = Remember();
+
+        static string Remember()
+        {
+            LateRule.Order += "static,";
+            return "x";
+        }
+
+        public string Use()
+        {
+            LateRule.Order += "use" + own + ",";
+            return Note;
+        }
+    }
+
     public interface IPriced
     {
         decimal Total(in decimal amount);
@@ -81,7 +130,7 @@ namespace Contoso.Sales
     }
 
     /// <summary>A list that counts how often somebody asks it.</summary>
-    public class Basket : ICollection
+    public class Basket : ICollection, IList<int>
     {
         readonly int[] items = { 1, 2, 3 };
         int asked;
@@ -100,6 +149,23 @@ namespace Contoso.Sales
         public object SyncRoot => this;
         public bool IsSynchronized => false;
         public void CopyTo(Array array, int index) => items.CopyTo(array, index);
+
+        IEnumerator<int> IEnumerable<int>.GetEnumerator()
+        {
+            asked++;
+            return ((IList<int>)items).GetEnumerator();
+        }
+
+        public int this[int index] { get => items[index]; set => throw new NotSupportedException(); }
+        public bool IsReadOnly => true;
+        public int IndexOf(int item) => Array.IndexOf(items, item);
+        public bool Contains(int item) => IndexOf(item) >= 0;
+        public void CopyTo(int[] array, int index) => items.CopyTo(array, index);
+        public void Insert(int index, int item) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+        public void Add(int item) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Remove(int item) => throw new NotSupportedException();
 
         public IEnumerator GetEnumerator()
         {

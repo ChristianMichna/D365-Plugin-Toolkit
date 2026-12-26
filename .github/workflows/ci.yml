@@ -23,6 +23,8 @@ jobs:
                   dotnet-version: 8.0.x
             - run: dotnet format --verify-no-changes helper/Helper
             - run: dotnet format --verify-no-changes helper/Tests
+            - run: dotnet format --verify-no-changes helper/Samples/Sales
+            - run: dotnet format --verify-no-changes helper/Samples/Pricing
             - run: dotnet build -c Release helper/Helper
             - run: dotnet build -c Release helper/Samples/Sales
             - run: dotnet test helper/Tests

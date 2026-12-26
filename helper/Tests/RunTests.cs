@@ -118,6 +118,8 @@ public class RunTests
     [InlineData("in", "18")]
     [InlineData("words", "5")]
     [InlineData("filter", "4")]
+    [InlineData("yield", "1|2")]
+    [InlineData("wrapped", "1")]
     [InlineData("earlybound", "Contoso!")]
     [InlineData("ownerror", "11")]
     [InlineData("collection", "4")]
@@ -159,9 +161,34 @@ public class RunTests
         Assert.Equal(["1", "4", "9"], Shape("iterator").Values("CodeShapes.Squares", "square").Distinct());
     }
 
+    /// <summary>When the runtime sets static fields differs between .NET Framework and this one, so there is no fixed answer here.</summary>
+    [Theory]
+    [InlineData("Debug")]
+    [InlineData("Release")]
+    public void Looking_at_an_object_does_not_run_the_static_fields_of_its_class(string configuration) =>
+        Assert.Equal(Shape("late", configuration, false).Output("Answer"), Shape("late", configuration).Output("Answer"));
+
     [Fact]
-    public void Leaves_out_a_variable_that_an_async_method_has_lost_while_it_waited() =>
+    public void Shows_the_line_of_a_crash_in_a_static_field()
+    {
+        var run = Shape("latecrash");
+        Assert.Equal("System.FormatException", run.Raw.Events[run.Raw.Error.At][1]);
+        Assert.Contains(run.CrashLine, run.Lines("Late.Read"));
+    }
+
+    [Fact]
+    public void Leaves_out_a_variable_that_a_state_machine_has_lost_while_it_waited()
+    {
         Assert.Equal(["\"a\"", "\"bb\""], Shape("words", "Release").Values("CodeShapes.Words", "word"));
+        Assert.Equal(["1", "2"], Shape("yield", "Release").Values("CodeShapes.Lengths", "length"));
+    }
+
+    [Fact]
+    public void Looks_into_a_read_only_list_and_cuts_a_long_text()
+    {
+        Assert.Equal(["[1]\n  \"a\""], Shape("wrapped").Values("CodeShapes.Wrapped", "names"));
+        Assert.Equal("\"" + new string('x', 999) + "…", Shape("long").Values("CodeShapes.Long", "text").Single());
+    }
 
     [Fact]
     public void Shows_the_variables_of_a_finally_block_that_runs_after_the_filter_of_a_caller()

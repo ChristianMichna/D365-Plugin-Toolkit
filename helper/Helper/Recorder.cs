@@ -26,7 +26,7 @@ namespace PluginToolkit
 
         /// <summary>Dataverse stops a call after two minutes and would throw the recording away. An endless loop ends here instead.</summary>
         internal static readonly TimeSpan Longest = TimeSpan.FromSeconds(100);
-        internal static readonly TimeSpan LongestReading = TimeSpan.FromSeconds(20);
+        static readonly TimeSpan LongestReading = TimeSpan.FromSeconds(20);
 
         readonly EventLog log = new EventLog();
         readonly Stopwatch clock = new Stopwatch();

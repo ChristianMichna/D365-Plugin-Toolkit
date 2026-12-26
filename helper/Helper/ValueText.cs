@@ -29,7 +29,7 @@ namespace PluginToolkit
             return Cut(text.ToString(), length);
         }
 
-        public static string Cut(string text, int length) => text.Length <= length ? text : text.Substring(0, length) + "… (" + text.Length + ")";
+        public static string Cut(string text, int length) => text.Length <= length ? text : text.Substring(0, length) + "…";
 
         /// <summary>Null when a class of the build makes its message itself.</summary>
         public static string MessageOf(Exception problem) => IsOfBuild(problem.GetType()) ? (string)ExceptionMessage?.GetValue(problem) : problem.Message;
@@ -83,6 +83,11 @@ namespace PluginToolkit
                 case EntityCollection records: Items(text, records.Entities, records.Entities.Count, depth, length); return;
                 case DataCollection<string, object> pairs: Lines(text, pairs, depth, length); return;
                 case IDictionary table: Items(text, table.Cast<DictionaryEntry>().Select(entry => new KeyValuePair<object, object>(entry.Key, entry.Value)), table.Count, depth, length); return;
+                case ICollection wrapper when wrapper.GetType().Namespace == "System.Collections.ObjectModel":
+                    // It would ask the list inside, which can be one of the build.
+                    var inside = wrapper.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic).FirstOrDefault(field => field.FieldType.IsInterface);
+                    if (inside == null) text.Append(TypeName.Of(wrapper.GetType())); else Write(text, inside.GetValue(wrapper), depth, length);
+                    return;
                 case ICollection list: Items(text, list.Cast<object>(), list.Count, depth, length); return;
             }
             var type = value.GetType();
@@ -147,7 +152,7 @@ namespace PluginToolkit
                     var name = field.Name[0] == '<' ? field.Name.Substring(1, field.Name.IndexOf('>') - 1) : field.Name;
                     if (name.Length == 0) continue;
                     NewLine(text, depth + 1).Append(name).Append(": ");
-                    Write(text, field.GetValue(value), depth + 1, length);
+                    Write(text, FieldReader.Read(field, value), depth + 1, length);
                 }
         }
 
