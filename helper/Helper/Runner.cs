@@ -29,6 +29,9 @@ namespace PluginToolkit
             };
         }
 
+        public static Names FindNames(Request request) =>
+            NameFinder.Find(Linker.Read(Convert.FromBase64String(request.Assembly), Symbols(request), Dependencies(request)).MainModule);
+
         public static Recording Run(Request request, IServiceProvider services)
         {
             var clock = Stopwatch.StartNew();
@@ -53,9 +56,12 @@ namespace PluginToolkit
         static Assembly Load(Request request, List<Method> methods)
         {
             // Without its PDB a build still runs, only its lines stay unknown.
-            var symbols = methods == null || string.IsNullOrEmpty(request.Symbols) ? null : Convert.FromBase64String(request.Symbols);
-            return Assemblies.Load(Convert.FromBase64String(request.Assembly), symbols, (request.Dependencies ?? new List<string>()).Select(Convert.FromBase64String), methods);
+            return Assemblies.Load(Convert.FromBase64String(request.Assembly), methods == null ? null : Symbols(request), Dependencies(request), methods);
         }
+
+        static byte[] Symbols(Request request) => string.IsNullOrEmpty(request.Symbols) ? null : Convert.FromBase64String(request.Symbols);
+
+        static IEnumerable<byte[]> Dependencies(Request request) => (request.Dependencies ?? new List<string>()).Select(Convert.FromBase64String);
 
         static object Construct(ConstructorInfo constructor, object[] configurations)
         {

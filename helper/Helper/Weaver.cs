@@ -23,7 +23,7 @@ namespace PluginToolkit
         }
 
         /// <summary>What the user has written: Class.Method, also for a lambda and an async method.</summary>
-        static string NameOf(MethodDefinition method)
+        public static string NameOf(MethodDefinition method)
         {
             var type = method.DeclaringType;
             var name = method.Name;

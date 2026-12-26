@@ -1,11 +1,5 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { createDisk as createReader } from "../../src/adapters/node/disk";
 import type { ProjectFiles } from "../../src/core/ports";
 
-/** The files of this computer, the way PPTB shows them to the tool. */
-export const createDisk = (): ProjectFiles => ({
-    chooseFolder: () => Promise.resolve(null),
-    list: async (folder) => (await readdir(folder, { withFileTypes: true })).map((entry) => ({ name: entry.name, isFolder: entry.isDirectory() })),
-    readBytes: async (path) => new Uint8Array(await readFile(path)),
-    readText: (path) => readFile(path, "utf8"),
-    changedAt: async (path) => (await stat(path)).mtimeMs,
-});
+/** All files of this computer. */
+export const createDisk = (): ProjectFiles => ({ ...createReader("/"), chooseFolder: () => Promise.resolve(null) });

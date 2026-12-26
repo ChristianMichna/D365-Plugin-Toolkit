@@ -7,10 +7,11 @@ import { loadCustomApis } from "../customApis";
 import { isDev } from "../environment";
 import { messageOf, ProblemError } from "../errors";
 import { loadHelperState } from "../helper";
+import { checkNames } from "../names";
 import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
 import { idOf, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
 import { checkKeys, readInputs } from "./readInputs";
-import { callOf, MOST_STEPS, stepsOf, summaryOf, type AgentRun } from "./report";
+import { callOf, MOST_STEPS, namesReport, stepsOf, summaryOf, type AgentRun } from "./report";
 
 export type AgentAnswer = { status: "success"; result: unknown } | { status: "error"; error: string };
 
@@ -110,6 +111,14 @@ async function list(host: AgentHost, input: Input) {
     };
 }
 
+/** Finds in the code what the environment does not have, before anything runs. */
+async function check(host: AgentHost, input: Input) {
+    const { environment, folder, files, project, build, changed } = await open(host, input);
+    const warnings = warningsOf(build, changed);
+    const names = await checkNames(files, host.actions, host.client, build);
+    return { environment, project: project.name, ...(warnings.length && { warnings }), ...namesReport(names, folder) };
+}
+
 function pickTarget(targets: Target[], wanted: string | null): Target {
     const byId = targets.filter((target) => idOf(target) === wanted);
     const found = byId.length ? byId : targets.filter((target) => wanted === target.className || wanted === nameOf(target));
@@ -166,7 +175,7 @@ export function createAgentTool() {
         return Promise.resolve(stepsOf(wanted, numberIn(input, "step"), Math.max(count, 1)));
     }
 
-    const actions: Record<string, (host: AgentHost, input: Input) => Promise<unknown>> = { list, run, recording };
+    const actions: Record<string, (host: AgentHost, input: Input) => Promise<unknown>> = { list, check, run, recording };
 
     /** The name of the wanted action, or null when there is no such thing. */
     const actionIn = (input: unknown): string | null => {
