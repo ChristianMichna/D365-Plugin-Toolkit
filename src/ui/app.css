@@ -309,6 +309,11 @@ textarea.field {
     display: block;
 }
 
+.row-text > .whole {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .plain {
     display: flex;
     flex-direction: column;

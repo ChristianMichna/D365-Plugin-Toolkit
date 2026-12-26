@@ -41,7 +41,7 @@ interface FakeRun {
     /** Whether it fits what is asked, besides the record. */
     fits?: (message: string, inputs: Input[]) => boolean;
     /** Makes it say what was asked. */
-    adapt?: typeof withPhone;
+    adapt?: (recording: string, inputs: Input[]) => string;
 }
 
 const parameter = (uniquename: string, displayname: string, type: number, isoptional = false, logicalentityname: string | null = null) => ({
@@ -83,10 +83,34 @@ const forOther = (recording: string, [id, name]: [string, string], [otherId, oth
 
 const phoneIn = (inputs: Input[]) => inputs[0]?.items?.find(({ name }) => name === "telephone1")?.value;
 
-/** The recording with the phone number the user has entered. */
+const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
+
+/** A column the way the helper writes it. */
+const written = ({ type, value, table }: Input): string =>
+    value === null ? "null" : type === "String" ? JSON.stringify(value) : type === "EntityReference" ? `${table} ${value}` : value;
+
+/** The recording with the columns the user has entered in place of the one it was made with, which stands before the id in every Target. */
+const withChanges = (recording: string, inputs: Input[]): string =>
+    recording.replace(/\\n( +)(?:telephone1|name): \\"[^"]*"(?=\\n +accountid: )/g, (_, indent: string) =>
+        (inputs[0]?.items ?? []).map((column) => inJson(`\n${indent}${column.name}: ${written(column)}`)).join(""),
+    );
+
+/** Before the plug-in has tidied up the phone number, and after it. */
 function withPhone(recording: string, inputs: Input[]): string {
-    const phone = JSON.stringify(phoneIn(inputs)).slice(1, -1);
-    return recording.replaceAll("030 12 34", phone).replaceAll("0301234", phone.replaceAll(" ", ""));
+    const phone = phoneIn(inputs) ?? "";
+    const tidy = phone.replaceAll(" ", "");
+    const [change] = inputs;
+    const items = change?.items?.map((column) => (column.name === "telephone1" ? { ...column, value: tidy } : column));
+    return (
+        recording
+            .split("\n")
+            .map((line) => withChanges(line, line.includes("0301234") && change ? [{ ...change, items }] : inputs))
+            .join("\n")
+            // One that was tidy already is no change of the plug-in.
+            .replace(tidy === phone ? /\{"name":"telephone1"[^}]*\}, / : /^$/, "")
+            .replaceAll("030 12 34", () => inJson(inJson(phone)))
+            .replaceAll("0301234", () => inJson(inJson(tidy)))
+    );
 }
 
 export function demoWorld() {
@@ -150,6 +174,16 @@ export function demoWorld() {
     });
     tables.systemuser = people("systemusers", "systemuserid", ["Anna Berger", "Ben Vogt"]);
     tables.contact = people("contacts", "contactid", ["Clara Lang", "David Roth"]);
+    const watched = (record: string): FakeRun[] => {
+        const own = (recording: string) =>
+            record === CONTOSO ? recording : forOther(recording, [CONTOSO, 'Contoso\\"'], [FABRIKAM, 'Fabrikam\\"']).replaceAll("030 99", "089 55");
+        const run = { className: "Contoso.Sales.WatchAccount", record };
+        return [
+            { ...run, recording: own(watchDelete), fits: (message) => message === "Delete" },
+            { ...run, recording: own(watchPhone), fits: (_, inputs) => Boolean(phoneIn(inputs)), adapt: withPhone },
+            { ...run, recording: own(watchName), adapt: withChanges },
+        ];
+    };
     const runs: FakeRun[] = [
         { className: "Contoso.Sales.ApproveOpportunity", record: FRAMEWORK, recording: approveCrash },
         {
@@ -157,9 +191,9 @@ export function demoWorld() {
             record: SERVICE,
             recording: forOther(approveRecording, [FRAMEWORK, "Framework 2027"], [SERVICE, "Service contract"]),
         },
-        { className: "Contoso.Sales.WatchAccount", record: null, recording: watchDelete, fits: (message) => message === "Delete" },
-        { className: "Contoso.Sales.WatchAccount", record: null, recording: watchPhone, fits: (_, inputs) => Boolean(phoneIn(inputs)), adapt: withPhone },
-        { className: "Contoso.Sales.WatchAccount", record: null, recording: watchName },
+        ...[CONTOSO, FABRIKAM].flatMap((record) => watched(record)),
+        // A new record has no id.
+        { className: "Contoso.Sales.WatchAccount", record: null, recording: watchName, adapt: withChanges },
         { className: "Contoso.Sales.PlanVisit", record: CONTOSO, recording: planVisitRecording },
         { className: "Contoso.Sales.PlanVisit", record: FABRIKAM, recording: forOther(planVisitRecording, [CONTOSO, "Contoso"], [FABRIKAM, "Fabrikam"]) },
     ];

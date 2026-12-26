@@ -18,14 +18,19 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
         ? [["Target", message === "Delete" ? m.reference : m.count(named.length)] as const]
         : named.map(({ name, type }) => [name, types[type]] as const);
     const facts = [
+        [m.registered, step.name],
         ["Message", message],
+        ...(message === "Update" ? [[m.listens, step.filter.join(", ") || m.everyChange] as const] : []),
         ["Stage", `${STAGES[stage]}, ${stage}`],
         ...inputs,
         ...images.map(({ alias, moment, columns, isMissing }) => [`${moment} "${alias}"`, isMissing ? m.missing : countOf(columns)] as const),
         [m.user, userId ? m.otherUser : m.me],
     ] as const;
     const notes: Array<[string, string]> = [
-        [m.nothingStays, !isChange ? m.operationMissing(message) : stage === "PostOperation" ? m.afterSaving : m.beforeSaving],
+        [
+            m.nothingStays,
+            !isChange ? m.operationMissing(message) : stage === "PostOperation" ? m.afterSaving : message === "Delete" ? m.beforeDelete : m.beforeSaving,
+        ],
         ...(missing.length ? [[m.missingImages, m.missingHint] as [string, string]] : []),
         ...(isAsync ? [[m.async, m.asyncHint] as [string, string]] : []),
         [m.alone, m.aloneHint],

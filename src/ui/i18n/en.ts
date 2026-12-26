@@ -166,6 +166,9 @@ export const en = {
         gets: "What your plug-in gets",
         count: (number: number) => (number === 1 ? "1 column" : `${count(number)} columns`),
         allColumns: "All columns",
+        registered: "Name",
+        listens: "Listens to",
+        everyChange: "Every change",
         missing: "Missing",
         missingImages: "Images are missing",
         missingHint: "The trial has no record from that moment. Your plug-in does not find them.",
@@ -176,6 +179,7 @@ export const en = {
         goodToKnow: "Good to know",
         nothingStays: "Nothing is saved",
         beforeSaving: "The run ends after your plug-in. You see how it has changed the Target.",
+        beforeDelete: "The run ends after your plug-in, before the record would be deleted.",
         afterSaving: "The tool makes the change first, so that your plug-in finds it in the environment. Afterwards everything is rolled back.",
         operationMissing: (message: string) =>
             `Name the parameters of ${message} yourself, such as Target. The tool does not carry out ${message}, so your plug-in finds the environment as it was before.`,

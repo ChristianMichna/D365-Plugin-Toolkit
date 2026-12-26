@@ -94,7 +94,12 @@ export function ChangeFields({ client, step, draft, problems, onDraft }: Props) 
         if (hasColumns) void findColumns();
     }, [hasColumns, findColumns]);
     useEffect(() => {
-        if (hasRecord && hasColumns) void readRecord(record?.id ?? null);
+        if (!hasRecord || !hasColumns) return;
+        const read = () => void readRecord(record?.id ?? null);
+        read();
+        // Somebody may have changed it in another window.
+        window.addEventListener("focus", read);
+        return () => window.removeEventListener("focus", read);
     }, [hasRecord, hasColumns, readRecord, record?.id]);
 
     const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });

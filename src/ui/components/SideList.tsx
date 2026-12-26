@@ -3,6 +3,7 @@ import type { Run } from "../../app/runStore";
 import type { WorkspaceState } from "../../app/workspaceStore";
 import type { KnownBuild } from "../../core/build";
 import { idOf, nameOf, type Target } from "../../core/run";
+import type { PluginStep } from "../../core/steps";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { LoadState } from "./LoadState";
@@ -22,12 +23,14 @@ interface Props {
 export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow }: Props) {
     const m = useMessages();
     const { callers } = workspace;
-    /** Another step that would read the same. */
-    const hasTwin = ({ className, step }: Target) =>
-        targets.filter(
-            (each) =>
-                each.className === className && each.step?.message === step?.message && each.step?.table === step?.table && each.step?.stage === step?.stage,
-        ).length > 1;
+    /** What tells a step from others that stand for the same change: the first of these that none of them shares. */
+    const differenceOf = (step: PluginStep): string | null => {
+        const steps = targets.flatMap((target) => target.step ?? []);
+        const twins = steps.filter((each) => (["className", "message", "table", "stage"] as const).every((key) => each[key] === step[key]));
+        if (twins.length < 2) return null;
+        const facts = (of: PluginStep) => [of.filter.join(", ") || m.step.everyChange, of.name, of.id];
+        return facts(step).find((fact, index) => twins.filter((each) => facts(each)[index] === fact).length === 1) ?? null;
+    };
     const group = (title: string, of: Target[]) =>
         of.length > 0 && (
             <div className="stack tight" role="group" aria-label={title}>
@@ -39,11 +42,11 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                             {target.step ? (
                                 <span className="secondary">
                                     {m.step.on(target.step.message, target.step.table)}, {target.step.stage}
-                                    {hasTwin(target) && `, ${target.step.name}${target.step.filter.length ? ` (${target.step.filter.join(", ")})` : ""}`}
                                 </span>
                             ) : (
                                 <span className="technical">{idOf(target)}</span>
                             )}
+                            {target.step && differenceOf(target.step) && <span className="secondary whole">{differenceOf(target.step)}</span>}
                         </span>
                     </button>
                 ))}
@@ -82,7 +85,10 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                                 <Icon name={crash ? "close" : "check"} />
                             </span>
                             <span className="row-text">
-                                <span>{nameOf(run.target)}</span>
+                                <span>
+                                    {nameOf(run.target)}
+                                    {run.target.step && `, ${run.target.step.message}`}
+                                </span>
                                 <span className="secondary">
                                     {crash ? m.list.crashed(step === null ? null : (steps[step]?.line ?? null)) : m.list.succeeded}
                                 </span>

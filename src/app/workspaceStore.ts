@@ -48,6 +48,8 @@ export interface WorkspaceState {
 const FOLDER = "folder";
 
 export function createWorkspaceStore({ client, actions, files, localStore, loadEnvironment }: WorkspaceHost): StoreApi<WorkspaceState> {
+    /** How often the callers were asked for. Only the last answer counts. */
+    let asked = 0;
     return createStore<WorkspaceState>((set, get) => {
         /** Of the helper. What is there afterwards is up to the environment to say, also after an error. */
         const change = async (work: Promise<void>) => {
@@ -127,9 +129,10 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 if (build.status !== "ready") return;
                 // The known ones stay in view until the new ones are there.
                 if (before.status !== "ready") set({ callers: { status: "loading" } });
+                const turn = ++asked;
                 const callers = await loaded(QUERY_LIMIT_MS, loadCallers(client, build.value.assembly));
                 // Nor are they lost when the environment does not answer once.
-                if (get().project === project && (before.status !== "ready" || callers.status === "ready")) set({ callers });
+                if (turn === asked && get().project === project && (before.status !== "ready" || callers.status === "ready")) set({ callers });
             },
         };
     });

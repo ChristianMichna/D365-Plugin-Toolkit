@@ -154,6 +154,26 @@ test("a build whose description comes late still gets its Custom APIs", async ()
     }
 });
 
+test("an old answer about the steps does not take the place of a newer one", async () => {
+    const { host, state, world } = await openProject();
+    const getJson = host.client.getJson.bind(host.client);
+    let answerLate = () => {};
+    const held = new Promise<void>((resolve) => (answerLate = resolve));
+    host.client.getJson = async (url) => {
+        const answer = await getJson(url);
+        if (url.startsWith("sdkmessageprocessingsteps")) await held;
+        return answer;
+    };
+    const first = state().findCallers();
+    await Promise.resolve();
+    host.client.getJson = getJson;
+    world.steps[0]!.configuration = "Ring";
+    await state().findCallers();
+    answerLate();
+    await first;
+    expect(state().callers).toMatchObject({ value: { steps: [{ configuration: null }, { configuration: "Ring" }] } });
+});
+
 test("the time limit of a second try takes nothing away that the first one has brought", async () => {
     vi.useFakeTimers();
     try {

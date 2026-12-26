@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { FakeWorld } from "../../src/adapters/fake/demoWorld";
-import { openProject, result } from "../support/openWindow";
+import { openProject, result, value } from "../support/openWindow";
 
 const CONTOSO = "6f1c2a40-0000-4000-8000-00000000acc0";
 
@@ -55,6 +56,7 @@ test("a lookup offers the tables it can point to", async () => {
     await pickRecord("ownerid", "Ben Vogt");
     await click("Probelauf starten");
     await screen.findByRole("status");
+    expect(value("context")).toMatch(/ownerid: systemuser 11111111-/);
     expect(world.asked).toMatchObject([
         { inputs: [{ items: [{ name: "ownerid", type: "EntityReference", table: "systemuser", value: "11111111-0000-4000-8000-000000000002" }] }] },
     ]);
@@ -171,11 +173,18 @@ test.each([
 });
 
 test("a table without a record is not taken for an empty value", async () => {
-    const { click, user, world, pickRecord, pickColumn } = await openStep();
+    const { click, user, world, pickRecord, pickColumn } = await openStep((each) => {
+        each.columns.account!.push("con_any");
+        each.types.con_any = "Lookup";
+    });
     await pickRecord("Datensatz", "Contoso ?6f");
     await pickColumn(1, "ownerid");
     await user.selectOptions(screen.getByRole("combobox", { name: "ownerid: Tabelle wählen" }), "team");
     await click("Probelauf starten");
+    expect(screen.getByText("Wähle einen Datensatz oder gib seine vollständige Id ein.")).toBeVisible();
+    // Also where the metadata name none.
+    await pickColumn(1, "con_any");
+    await user.type(screen.getByRole("textbox", { name: "con_any: Tabelle (logischer Name)" }), "contact");
     expect(screen.getByText("Wähle einen Datensatz oder gib seine vollständige Id ein.")).toBeVisible();
     // Where there is only one table, nobody has chosen it.
     await pickColumn(1, "primarycontactid");
@@ -199,6 +208,12 @@ test("a step that has changed since is known when the user comes back", async ()
     await pickColumn(1, "name");
     await click("Probelauf starten");
     await screen.findByRole("status");
+    await click("Eingaben ändern");
+    world.tables.account!.rows[0]!.name = "Contoso AG";
+    fireEvent.focus(window);
+    expect(await screen.findByRole("cell", { name: "Contoso AG" })).toBeVisible();
+    await click("Probelauf starten");
+    await screen.findByRole("status");
     world.steps[0]!.configuration = "Ring";
     fireEvent.focus(window);
     await waitFor(async () => {
@@ -218,5 +233,7 @@ test("two steps on the same change are told apart", async () => {
         world.steps[1] = { ...world.steps[0]!, sdkmessageprocessingstepid: world.steps[1]!.sdkmessageprocessingstepid, filteringattributes: "revenue" };
     });
     const steps = within(screen.getByRole("group", { name: "Plugin-Steps" })).getAllByRole("button");
-    expect(steps.map((step) => /\((.*)\)$/.exec(step.textContent)?.[1])).toEqual(["name, telephone1", "revenue"]);
+    expect(steps.map((step) => step.lastElementChild?.lastElementChild?.textContent)).toEqual(["name, telephone1", "revenue"]);
+    await userEvent.click(steps[1]!);
+    expect(gets().getByText("Hört auf").nextElementSibling).toHaveTextContent("revenue");
 });

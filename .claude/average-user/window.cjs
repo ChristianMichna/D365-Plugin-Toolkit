@@ -12,6 +12,12 @@ async function main(url) {
     // Playwright closes the browser on a kill signal but keeps this process, and with it the port.
     browser.on("disconnected", () => process.exit());
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    // Without a screen the lists of the browser open, but take no clicks of the mouse. Drawn by the page they do.
+    await page.addInitScript(() => {
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync("select, ::picker(select) { appearance: base-select; }");
+        document.adoptedStyleSheets.push(sheet);
+    });
     await page.goto(url);
 
     const actions = {

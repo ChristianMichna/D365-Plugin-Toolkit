@@ -126,7 +126,6 @@ describe("steps", () => {
     test("that are registered run with everything that is registered for them", async () => {
         const user = "11111111-0000-4000-8000-000000000001";
         const { world } = connect((each) => {
-            withSteps(each);
             Object.assign(each.steps[0]!, {
                 name: `${UPDATE} `,
                 mode: 1,

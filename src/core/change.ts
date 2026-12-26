@@ -24,8 +24,8 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
     const named = columns.flatMap((column, index) => {
         if (!column.name) return [];
         const { name, type, table: of } = column;
-        // Where there are several tables the user has chosen one, and still has to choose the record.
-        const isBegun = column.column?.tables && of;
+        // Where the metadata leave the table open the user has chosen one, and still has to choose the record.
+        const isBegun = column.column?.table === null && of;
         if (!column.value?.trim() && !isBegun) return [{ name, type, table: of, value: null }];
         const problem = problemOf(column);
         if (problem) problems[index] = problem;

@@ -129,6 +129,9 @@ export const de: Messages = {
         gets: "Was dein Plugin bekommt",
         count: (number) => (number === 1 ? "1 Spalte" : `${count(number)} Spalten`),
         allColumns: "Alle Spalten",
+        registered: "Name",
+        listens: "Hört auf",
+        everyChange: "Jede Änderung",
         missing: "Fehlt",
         missingImages: "Images fehlen",
         missingHint: "Der Probelauf hat keinen Datensatz aus diesem Moment. Dein Plugin findet sie nicht.",
@@ -139,6 +142,7 @@ export const de: Messages = {
         goodToKnow: "Gut zu wissen",
         nothingStays: "Gespeichert wird nichts",
         beforeSaving: "Nach deinem Plugin endet der Lauf. Du siehst, wie es das Target verändert hat.",
+        beforeDelete: "Nach deinem Plugin endet der Lauf, bevor der Datensatz gelöscht würde.",
         afterSaving: "Das Tool macht die Änderung vorher, damit dein Plugin sie in der Umgebung findet. Danach wird alles zurückgerollt.",
         operationMissing: (message) =>
             `Gib die Parameter von ${message} selbst an, zum Beispiel Target. ${message} selbst führt das Tool nicht aus. Dein Plugin findet die Umgebung also so vor, wie sie vorher war.`,

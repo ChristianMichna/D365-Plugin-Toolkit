@@ -27,10 +27,10 @@ function Values({ label, of }: { label: string; of: ChangedColumn[] }) {
     );
 }
 
-/** What a step before saving has made of the change. After it that has no effect any more. */
+/** What a step before saving has made of the change. After it that has no effect any more, and other messages have no columns. */
 function TargetChange({ step, target }: { step: PluginStep; target: ChangedColumn[] }) {
     const m = useMessages().step;
-    if (step.stage === "PostOperation") return <p className="hint">{m.seeCalls}</p>;
+    if (step.stage === "PostOperation" || !["Create", "Update"].includes(step.message)) return <p className="hint">{m.seeCalls}</p>;
     if (!target.length) return <p className="hint">{m.sameTarget}</p>;
     return (
         <>
