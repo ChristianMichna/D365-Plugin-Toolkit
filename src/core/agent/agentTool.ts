@@ -173,7 +173,7 @@ export function createAgentTool() {
 
     async function run(host: AgentHost, input: Input) {
         const opened = await open(host, input);
-        const { environment, folder, files, project, build, changed } = opened;
+        const { environment, folder, files, build, changed } = opened;
         const target = await targetIn(host, opened, input);
         const inputs = await inputsFor(host, target, input);
         const recording = await runTarget(files, host.actions, build, target, inputs, false);
@@ -200,7 +200,7 @@ export function createAgentTool() {
             target: `${idOf(target)} ${target.className}`,
             // A step can be described or registered in another way the next time.
             inputs: JSON.stringify(target.step ? { step: { ...describeStep(target.step), configuration: target.step.configuration }, inputs } : inputs),
-            root: project.folder,
+            root: build.root,
             builtAt: build.builtAt,
             recording,
             sources,

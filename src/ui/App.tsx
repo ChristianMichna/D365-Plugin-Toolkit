@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
-import { createRunStore, type Run } from "../app/runStore";
+import { createRunStore, earlierRuns, isSameInput, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import { isForEveryTable } from "../core/change";
 import { idOf, targetsOf, type Target } from "../core/run";
+import { CompareView } from "./components/CompareView";
 import { Header } from "./components/Header";
 import { Icon } from "./components/Icon";
 import { RunForm } from "./components/RunForm";
@@ -90,6 +91,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const isReady = helper.status === "ready" && helper.value.kind === "ready" && build !== null && !isSetup;
     const ofProject = runs.runs.filter((run) => run.build.assembly === build?.assembly);
     const shown = ofProject.find(({ id }) => id === runs.shown) ?? null;
+    const earlier = shown ? earlierRuns(ofProject, shown) : [];
+    const compared = earlier.find(({ id }) => id === runs.comparedWith) ?? null;
     // A class that nothing called may have got a Custom API or a step since.
     const target =
         targets.find((each) => selected && idOf(each) === idOf(selected)) ??
@@ -124,15 +127,26 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                         targets={targets}
                         selected={shown ? null : target}
                         runs={ofProject}
-                        shown={shown}
+                        shown={[shown, compared].flatMap((run) => run ?? [])}
                         onSelect={select}
                         onShow={(run) => runs.show(run.id)}
                     />
-                    {shown ? (
+                    {shown && compared ? (
+                        <CompareView
+                            before={compared}
+                            after={shown}
+                            earlier={earlier}
+                            failure={runs.failure}
+                            onBefore={(run) => runs.show(shown.id, run.id)}
+                            onBack={() => runs.show(shown.id)}
+                        />
+                    ) : shown ? (
                         <RunView
                             key={shown.id}
                             run={shown}
                             failure={runs.failure}
+                            earlier={earlier.find((run) => isSameInput(run, shown)) ?? earlier[0] ?? null}
+                            onCompare={(run) => runs.show(shown.id, run.id)}
                             onChange={() => {
                                 setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
                                 select(shown.target);

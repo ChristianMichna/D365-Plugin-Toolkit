@@ -843,6 +843,85 @@ pre.bad {
     color: var(--bad);
 }
 
+/* Two runs next to each other */
+.compare {
+    overflow: auto;
+}
+
+.compare > .panel {
+    flex: none;
+    padding: 18px 20px;
+}
+
+.compare h1 {
+    font-size: 18px;
+}
+
+.compared {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.compared :is(th, td) {
+    padding: 9px 12px 9px 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+    vertical-align: top;
+}
+
+.compared tr + tr,
+.compared tbody {
+    border-top: 1px solid var(--border-soft);
+}
+
+.compared thead th,
+.compared tbody th {
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+
+.compared tr > :first-child {
+    width: 170px;
+}
+
+.compared select.field {
+    min-height: 32px;
+    padding-block: 4px;
+}
+
+.mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+.diff {
+    flex: none;
+    max-height: 420px;
+}
+
+.diff .gone {
+    background: var(--bad-surface);
+}
+
+.diff .new {
+    background: var(--good-surface);
+}
+
+.diff .gap {
+    padding-left: 24px;
+    color: var(--text-secondary);
+}
+
+.sides {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+    gap: 12px;
+    overflow-wrap: anywhere;
+}
+
 /* The timeline */
 .timeline {
     display: flex;
@@ -984,5 +1063,9 @@ button.time-row[aria-pressed="true"] {
 
     .values {
         flex: 1 1 100%;
+    }
+
+    .compared tr > :first-child {
+        width: 100px;
     }
 }

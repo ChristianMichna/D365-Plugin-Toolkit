@@ -26,7 +26,7 @@ export async function openProject(change: (world: FakeWorld) => void = () => {},
     if (project) await opened.click(new RegExp(`^${project}`));
     await screen.findByRole("heading", { name: /starten$/ });
     const pickRecord = async (input: string, record: string) => {
-        await opened.click(new RegExp(`^${input}: `));
+        await opened.click(new RegExp(`^${input}: (?!Wert entfernen)`));
         await opened.click(new RegExp(`^${record}`));
     };
     /** A trial run for one of the opportunities. */

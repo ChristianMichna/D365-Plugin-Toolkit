@@ -7,7 +7,7 @@ import { tokensOf } from "../highlight";
 import { useMessages } from "../i18n";
 import { Icon, type IconName } from "./Icon";
 
-const Line = memo(function Line({ text }: { text: string }) {
+export const Line = memo(function Line({ text }: { text: string }) {
     return tokensOf(text).map(({ text: part, kind }, index) =>
         kind ? (
             <span key={index} className={`code-${kind}`}>

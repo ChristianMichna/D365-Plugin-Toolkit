@@ -15,7 +15,8 @@ interface Props {
     /** The one whose form is open. */
     selected: Target | null;
     runs: Run[];
-    shown: Run | null;
+    /** The one in view, or the two that are compared. */
+    shown: Run[];
     onSelect: (target: Target) => void;
     onShow: (run: Run) => void;
 }
@@ -80,7 +81,7 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                     const { crash, steps } = run.recording;
                     const step = crash?.origin.step ?? null;
                     return (
-                        <button key={run.id} type="button" className="row" aria-pressed={run === shown} onClick={() => onShow(run)}>
+                        <button key={run.id} type="button" className="row" aria-pressed={shown.includes(run)} onClick={() => onShow(run)}>
                             <span className={crash ? "mark bad" : "mark good"}>
                                 <Icon name={crash ? "close" : "check"} />
                             </span>

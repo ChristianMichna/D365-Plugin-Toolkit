@@ -203,6 +203,20 @@ test("the same project in another folder is the same code, also beside the proje
     }
 });
 
+test("a file nobody can read has the same calls in two folders, and says nothing about its exceptions", () => {
+    const of = (folder: string, message: string, builtAt: number) => {
+        const events: RawRecording["events"] = [
+            ["e", 1, 0],
+            line(1, 2),
+            ["c", 1, "Create", "task", "task", null, null, 0, 1],
+            ["x", 1, "NullReference", message],
+            line(1, 5),
+        ];
+        return { ...recorded(events, { root: `${folder}\\Sales`, file: `${folder}\\Shared\\Loop.cs`, builtAt }), sources: {} };
+    };
+    expect(compareRuns(of("C:\\one", "a", 0), of("C:\\two", "b", 1))).toMatchObject({ calls: [{ before: 0, after: 0 }], values: [], isByNumbers: true });
+});
+
 test("a long file with a change at both ends is compared in between", () => {
     const long = Array.from({ length: 2100 }, (_, index) => `line ${index};`);
     const changed = ["using X;", ...long.with(2090, "fixed;")];

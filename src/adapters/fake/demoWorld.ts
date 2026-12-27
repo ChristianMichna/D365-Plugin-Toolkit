@@ -264,6 +264,8 @@ export function demoWorld() {
         runs,
         /** What the helper was asked to run. */
         asked: [] as unknown[],
+        /** Whether the user corrects ApproveOpportunity soon after it has failed. */
+        isCorrected: false,
         /** So that a person sees that something is going on. */
         delayMs: 0,
     };

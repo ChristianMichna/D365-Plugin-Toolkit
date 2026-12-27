@@ -3,10 +3,12 @@ import { strFromU8, strToU8, unzipSync } from "fflate";
 import type { HelperRequest } from "../../core/helper";
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
 import { pack, unpack } from "../../core/wire";
-import { demoWorld, ROOT, type FakeWorld } from "./demoWorld";
+import { correct, demoWorld, ROOT, type FakeWorld } from "./demoWorld";
 
 const wait = (ms: number) => (ms ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
 
+/** Time enough to read the code of the run that has failed. */
+const CORRECTED_AFTER_MS = 3000;
 const HELPER_ID = "6f1c2a40-0000-4000-8000-0000000050f7";
 
 type Row = Record<string, unknown>;
@@ -120,6 +122,7 @@ function answer(world: FakeWorld, request: HelperRequest): string {
             (fits?.(request.message, request.inputs) ?? true),
     );
     if (!run) throw new Error("The demo has no recording for this input.");
+    if (world.isCorrected && run.recording.includes('"error": {')) setTimeout(() => correct(world), CORRECTED_AFTER_MS);
     return run.adapt?.(run.recording, request.inputs) ?? run.recording;
 }
 

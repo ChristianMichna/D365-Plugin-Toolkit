@@ -1,7 +1,8 @@
 import type { Messages } from "./en";
-import { shownMoment } from "./moment";
+import { exactTime, shownMoment } from "./moment";
 
 const count = (number: number) => number.toLocaleString("de");
+const place = (line: number, file: string | null, code: string | null) => `Zeile ${line}${file ? ` von ${file}` : ""}${code ? `: ${code}` : ""}`;
 
 export const de: Messages = {
     language: "Sprache",
@@ -210,9 +211,63 @@ export const de: Messages = {
         view: "Ansicht",
         code: "Code",
         timeline: "Zeitachse",
+        noLines: "Von deinem Code ist keine Zeile aufgezeichnet. Die Zeitachse zeigt die Aufrufe.",
         noSteps: "Zu diesem Build gibt es keine PDB, deshalb sind keine Zeilen zu sehen. Die Zeitachse zeigt die Aufrufe.",
         skipped: (number) => `Dieser Lauf war sehr lang. ${count(number)} Einträge in der Mitte fehlen.`,
         noValues: (step) => `Das Lesen der Werte hat zu lange gedauert. Ab Schritt ${count(step)} sind nur noch die Zeilen aufgezeichnet.`,
+    },
+    compare: {
+        open: "Mit früherem Lauf vergleichen",
+        back: "Zurück zum Lauf",
+        fixed: "Der Lauf stürzt nicht mehr ab",
+        broken: "Der Lauf stürzt jetzt ab",
+        sameError: "Der Lauf stürzt immer noch mit dem gleichen Fehler ab",
+        otherPlace: "Der Lauf stürzt jetzt mit dem gleichen Fehler in einer anderen Zeile ab",
+        otherError: "Der Lauf stürzt jetzt mit einem anderen Fehler ab",
+        sameResult: "Beide Läufe kommen zum gleichen Ergebnis",
+        otherResult: "Die Läufe kommen zu verschiedenen Ergebnissen",
+        sameInputs: "Gleiche Eingaben,",
+        otherInputs: "Andere Eingaben,",
+        sameBuild: "gleicher Build.",
+        builds: (before, after) => `Builds von ${before} und ${after}.`,
+        before: "Vorher",
+        after: "Nachher",
+        result: "Ergebnis",
+        target: "Änderungen am Target",
+        calls: "Aufrufe",
+        none: "Keine",
+        code: "Was sich im Code geändert hat",
+        onlyVisited: "In den Dateien, durch die die Läufe gingen. Andere Dateien sind nicht verglichen.",
+        parting: "Ab hier laufen beide auseinander",
+        partingByNumbers: "Nach den Nummern der Zeilen laufen beide ab hier auseinander",
+        sameNumbers: "Nach den Nummern der Zeilen gingen beide den gleichen Weg",
+        sameWay: "Beide sind den gleichen Weg durch den Code gegangen",
+        passed: "Das gilt für die Zeilen, die beide Builds haben. Was in geänderten Zeilen lief, ist nicht verglichen.",
+        at: (line, file, code) => `In ${place(line, file, code)}`,
+        thrownAt: (line, file, code) => `Ausgelöst in ${place(line, file, code)}`,
+        next: (line, file, code) => `Danach ${place(line, file, code)}`,
+        end: "Danach endet der Lauf.",
+        valuesBefore: "Werte, die vorher schon anders waren",
+        values: "Werte, die anders waren",
+        variable: "Variable",
+        since: (line, file) => `seit ${place(line, file, null)}`,
+        more: (number, names) => `${count(number)} weitere: ${names.join(", ")}`,
+        otherCalls: "Aufrufe, die anders waren",
+        onlyBefore: "nur vorher",
+        onlyAfter: "nur nachher",
+        unknownFiles: (files, isByNumbers) =>
+            `Von ${files} kennt das Tool nicht den Code beider Builds. Was sich dort geändert hat, ist nicht zu sehen.${isByNumbers ? " Verglichen sind nur die Nummern der Zeilen, die verrutscht sein können, und keine Werte." : ""}`,
+        hiddenChange: "Der Code, durch den beide Läufe gingen, ist gleich. Etwas anderes kann sich geändert haben, etwa eine Konstante.",
+        noSteps: (isWithoutPdb, isOtherBuild) =>
+            `Von mindestens einem der Läufe sind keine Zeilen aufgezeichnet${isWithoutPdb ? ", weil sein Build keine PDB hat" : ""}. Deshalb sind die Wege durch den Code nicht verglichen.${isOtherBuild ? " Ob sich der Code geändert hat, ist nicht bekannt." : ""}`,
+        newRecord: (number, isOfOneRun) => (number === null ? "der neue Datensatz" : `neuer Datensatz ${number}${isOfOneRun ? " nur dieses Laufs" : ""}`),
+        noWay: "Die Aufzeichnung eines der Läufe war zu groß und enthält nur sein Ende. Deshalb sind die Wege durch den Code nicht verglichen.",
+        cut: "Die Aufzeichnung hat lange Texte oder Listen gekürzt. Was dort fehlt, ist nicht verglichen.",
+        noCode: (files) => `Wie der Code von ${files} beim Build aussah, ist nicht bekannt. Deshalb siehst du von dort nur die Nummern der Zeilen.`,
+        noValues: "Das Lesen der Werte hat in mindestens einem der Läufe zu lange gedauert. Spätere Werte sind nicht verglichen.",
+        otherStep: "Der Step war bei beiden Läufen verschieden registriert, etwa mit anderen Images oder einer anderen Konfiguration.",
+        until: (steps, hasPassed, isByNumbers) =>
+            `Einer der Läufe war so lang, dass seine Mitte fehlt. Verglichen sind nur die ersten ${count(steps)} Schritte, und bis dahin gingen beide${isByNumbers ? " nach den Nummern der Zeilen" : ""} den gleichen Weg${hasPassed ? ", abgesehen von dem, was in geänderten Zeilen lief. Das ist nicht verglichen" : ""}.`,
     },
     code: {
         back: "Ein Schritt zurück",
@@ -247,5 +302,6 @@ export const de: Messages = {
     },
     ms: (number) => (number < 1000 ? `${number} ms` : `${(number / 1000).toFixed(1).replace(".", ",")} s`),
     moment: (iso, behavior) => shownMoment("de", iso, behavior),
+    exactTime: (at) => exactTime("de", at),
     time: (at) => new Date(at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" }),
 };

@@ -4,9 +4,10 @@ import type { Problem } from "../../core/errors";
 import type { InputType } from "../../core/helper";
 import type { InputProblem } from "../../core/inputs";
 import type { Stage } from "../../core/steps";
-import { shownMoment } from "./moment";
+import { exactTime, shownMoment } from "./moment";
 
 const count = (number: number) => number.toLocaleString("en");
+const place = (line: number, file: string | null, code: string | null) => `line ${line}${file ? ` of ${file}` : ""}${code ? `: ${code}` : ""}`;
 
 const problems: Record<Problem, string> = {
     timeLimit: "Dataverse took too long to answer.",
@@ -223,9 +224,64 @@ export const en = {
         view: "View",
         code: "Code",
         timeline: "Timeline",
+        noLines: "No line of your code was recorded. The timeline shows the calls.",
         noSteps: "This build has no PDB, so there are no lines to show. The timeline has the calls.",
         skipped: (number: number) => `This run was very long. ${count(number)} entries in the middle are left out.`,
         noValues: (step: number) => `Reading the values took too long. From step ${count(step)} on, only the lines are recorded.`,
+    },
+    compare: {
+        open: "Compare with earlier run",
+        back: "Back to the run",
+        fixed: "The run does not fail any more",
+        broken: "The run fails now",
+        sameError: "The run still fails with the same error",
+        otherPlace: "The run fails with the same error at another line now",
+        otherError: "The run fails with another error now",
+        sameResult: "Both runs come to the same result",
+        otherResult: "The runs come to different results",
+        sameInputs: "Same inputs,",
+        otherInputs: "Different inputs,",
+        sameBuild: "same build.",
+        builds: (before: string, after: string) => `builds of ${before} and ${after}.`,
+        before: "Before",
+        after: "After",
+        result: "Result",
+        target: "Changes of the Target",
+        calls: "Calls",
+        none: "None",
+        code: "What has changed in the code",
+        onlyVisited: "In the files the runs went through. Other files are not compared.",
+        parting: "From here on they went different ways",
+        partingByNumbers: "By the numbers of the lines, they went different ways from here on",
+        sameNumbers: "By the numbers of the lines, both went the same way",
+        sameWay: "Both went the same way through the code",
+        passed: "This is true for the lines both builds have. What ran on changed lines is not compared.",
+        at: (line: number, file: string | null, code: string | null) => `At ${place(line, file, code)}`,
+        thrownAt: (line: number, file: string | null, code: string | null) => `Thrown at ${place(line, file, code)}`,
+        next: (line: number, file: string | null, code: string | null) => `Then ${place(line, file, code)}`,
+        end: "Then the run ends.",
+        valuesBefore: "Values that were different before that",
+        values: "Values that were different",
+        variable: "Variable",
+        since: (line: number, file: string) => `since ${place(line, file, null)}`,
+        more: (number: number, names: string[]) => `${count(number)} more: ${names.join(", ")}`,
+        otherCalls: "Calls that were different",
+        onlyBefore: "only before",
+        onlyAfter: "only after",
+        unknownFiles: (files: string, isByNumbers: boolean) =>
+            `The tool does not have the code of both builds for ${files}. It cannot tell what has changed there.${isByNumbers ? " Only the numbers of its lines are compared, which may have shifted, and none of its values." : ""}`,
+        hiddenChange: "The code both runs went through is the same. Something else may have changed, such as a constant.",
+        noSteps: (isWithoutPdb: boolean, isOtherBuild: boolean) =>
+            `No lines are recorded of at least one of the runs${isWithoutPdb ? ", because its build has no PDB" : ""}, so the ways through the code are not compared.${isOtherBuild ? " Whether the code has changed is not known." : ""}`,
+        newRecord: (number: number | null, isOfOneRun: boolean) =>
+            number === null ? "the new record" : `new record ${number}${isOfOneRun ? " of this run only" : ""}`,
+        noWay: "The recording of one of the runs was too large and has only its end, so the ways through the code are not compared.",
+        cut: "The recording has shortened long texts or lists. What it has left out is not compared.",
+        noCode: (files: string) => `The code of ${files} as it was built is not known, so you only see the numbers of its lines.`,
+        noValues: "Reading the values took too long in at least one of the runs. Later values are not compared.",
+        otherStep: "The step was registered in another way for each of the runs, such as with other images or another configuration.",
+        until: (steps: number, hasPassed: boolean, isByNumbers: boolean) =>
+            `One of the runs was so long that its middle is left out. Only the first ${count(steps)} steps are compared, and up to there both went the same way${isByNumbers ? " by the numbers of the lines" : ""}${hasPassed ? ", apart from what ran on changed lines, which is not compared" : ""}.`,
     },
     code: {
         back: "One step back",
@@ -260,6 +316,7 @@ export const en = {
     },
     ms: (number: number) => (number < 1000 ? `${number} ms` : `${(number / 1000).toFixed(1)} s`),
     moment: (iso: string, behavior?: DateBehavior) => shownMoment("en", iso, behavior),
+    exactTime: (at: number) => exactTime("en", at),
     time: (at: number) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }),
 };
 

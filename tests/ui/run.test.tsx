@@ -76,7 +76,9 @@ test("says that the code is newer than the build", async () => {
 });
 
 test("without a PDB there are only the calls", async () => {
-    const { start, world } = await openProject();
+    const { start, world } = await openProject((demo) => {
+        for (const path of [...demo.files.keys()]) if (path.endsWith(".pdb")) demo.files.delete(path);
+    });
     const run = world.runs[1]!;
     const recording = JSON.parse(run.recording) as { events: unknown[][] };
     recording.events = recording.events.flatMap((event) => (event[0] === "c" ? [[event[0], 0, ...event.slice(2)]] : []));

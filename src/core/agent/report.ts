@@ -1,6 +1,6 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
 import { compareRuns, type ComparedRun, type Comparison } from "../compare";
-import type { ChangedLine } from "../matching";
+import { isSameText, type ChangedLine } from "../matching";
 import { shortName } from "../paths";
 import { setBy, variablesAt, type Call, type Variable } from "../recording";
 import type { CheckedNames } from "../names";
@@ -157,7 +157,8 @@ export function callOf(run: AgentRun, index: number) {
 export function stepsOf(run: AgentRun, wanted: number | null, count: number) {
     const { recording, warnings } = run;
     const { steps, calls, traces, exceptions, crash } = recording;
-    if (!steps.length) throw new Error("This run has no steps, because the build has no PDB. Read its calls by their number.");
+    if (!steps.length)
+        throw new Error("This run has no steps: its build has no PDB, or it ended before the code of the plug-in ran. Read its calls by their number.");
     const last = wanted ?? crash?.origin.step ?? steps.length - 1;
     if (last >= steps.length) throw new Error(`Run ${run.id} has ${steps.length} steps, counted from 0.`);
     const first = Math.max(last - count + 1, 0);
@@ -208,12 +209,10 @@ function exitOf(run: AgentRun, { step, thrown }: NonNullable<Comparison["parting
 
 /** Two texts, or null when they are the same. Of long ones the part where they begin to differ. */
 function others(before: string | null | undefined, after: string | null | undefined) {
-    if (before === after) return null;
+    if (isSameText(before, after)) return null;
     const [was, is] = [before ?? "", after ?? ""];
     let same = 0;
     while (same < was.length && was[same] === is[same]) same++;
-    // The recording has cut one of them there. What followed nobody knows.
-    if ([was, is].some((text) => same > 0 && same === text.length - 1 && text.endsWith("…"))) return null;
     const start = Math.max(was.length, is.length) > SHORT && same > SHORT / 2 ? same - CHARACTERS_AROUND : 0;
     const shown = (text: string | null | undefined) =>
         text === null || text === undefined ? null : `${start ? `(${start} characters) …` : ""}${cut(text.slice(start), SHORT)}`;
@@ -278,9 +277,7 @@ function sameWay({ parting, passed, until }: Comparison): string | true | null {
 /** What is different between two runs, and nothing of what is the same. */
 export function comparisonOf(before: AgentRun, after: AgentRun) {
     const comparison = compareRuns(before, after);
-    const { changes, parting, values, unknownFiles, until, passed, plain } = comparison;
-    const hasSteps = [before, after].every(({ recording }) => recording.steps.length > 0);
-    const isOtherBuild = before.builtAt !== after.builtAt || before.root !== after.root;
+    const { changes, parting, values, unknownFiles, isByNumbers, until, passed, plain, haveSteps, isOtherBuild } = comparison;
     const nameOfFile = (path: string) => shortName(after.folder, shortName(before.folder, path));
     const outcomeOf = (run: AgentRun) =>
         compact({
@@ -299,16 +296,16 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
             ...(before.environment === after.environment ? [] : [`The runs were in different environments: ${before.environment} and ${after.environment}.`]),
             ...(unknownFiles.length
                 ? [
-                      `Whether ${unknownFiles.map(nameOfFile).join(", ")} changed is not known, because the tool does not have the code of both builds. Lines there were only compared by their numbers.`,
+                      `Whether ${unknownFiles.map(nameOfFile).join(", ")} changed is not known, because the tool does not have the code of both builds.${isByNumbers ? " Lines there were only compared by their numbers, and values not at all." : ""}`,
                   ]
                 : []),
-            ...(isOtherBuild && !changes.length && !unknownFiles.length
+            ...(haveSteps && isOtherBuild && !changes.length && !unknownFiles.length
                 ? ["These are two builds, but the files the runs went through are the same. Something else may have changed, such as a constant."]
                 : []),
             ...(until === null
                 ? []
                 : [
-                      `Only the first ${until} steps could be compared, because a long run leaves out its middle. Up to there the runs did not part${passed.before || passed.after ? ", apart from steps on changed lines, which were not compared" : ""}.`,
+                      `Only the first ${until} steps could be compared, because a long run leaves out its middle. Up to there the runs did not part${isByNumbers ? ", as far as the numbers of the lines tell" : ""}${passed.before || passed.after ? ", apart from steps on changed lines, which were not compared" : ""}.`,
                   ]),
             ...[before, after].flatMap((run) => run.warnings.map((warning) => `Run ${run.id}: ${warning}`)),
         ],
@@ -326,7 +323,7 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
             ),
         moreOtherValues: values.slice(MOST_OTHERS).map(({ name }) => name),
         parting: parting && { before: exitOf(before, parting.before), after: exitOf(after, parting.after) },
-        sameWay: hasSteps ? sameWay(comparison) : null,
+        sameWay: haveSteps ? sameWay(comparison) : null,
         outputs: differences(before.recording.outputs, after.recording.outputs, plain),
         target: differences(before.recording.target, after.recording.target, plain),
         calls: callDifferences(before, after, comparison),
