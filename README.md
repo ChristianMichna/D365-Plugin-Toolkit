@@ -75,7 +75,7 @@ PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The A
   name other runs.
 
 An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, save or change test cases, or use an environment that is not set to "Dev". It reads
-files only below the folder it names. The last 20 runs stay in memory until PPTB closes. The tool writes only the name of the action and
+files only below the folder it names. The last 20 runs stay in memory until PPTB closes, or as many as all test cases need for two rounds. The tool writes only the name of the action and
 how it ended to the log. PPTB itself also logs the beginning of every call an AI makes, with the folder, the target and the first inputs (`agent-invocation.log`,
 on your computer).
 

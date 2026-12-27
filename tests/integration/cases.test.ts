@@ -139,6 +139,16 @@ test("tells an upsert that creates a record from one that finds it, and new reco
     writes(["UpdateMultiple", "account", update('name: "B"', 'name: "A"'), ""]);
     expect((await expectNow([both])).cases).toMatchObject([{ result: "otherResult" }]);
 
+    // Neither a choice of several values nor a text over several lines lacks anything, and the lines of a text have an order.
+    const note = (text: string) => `account ${SERVICE}\n  choices: [2]\n    1\n    2\n  description: "${text}"\n  name: "A"`;
+    const written = { name: "Update account", type: null, text: note("Offer\nCustomer: A\nAmount: 5\nThanks") };
+    writes(["Update", "account", written.text, ""]);
+    const [same] = (await expectNow([written])).cases;
+    expect(same).toMatchObject({ result: "asExpected" });
+    expect(same).not.toHaveProperty("warnings");
+    writes(["Update", "account", note("Offer\nAmount: 5\nCustomer: A\nThanks"), ""]);
+    expect((await expectNow([written])).cases).toMatchObject([{ result: "otherResult" }]);
+
     const [plan, build] = ["c0a80001-0000-4000-8000-000000000000", "c0a80002-0000-4000-8000-000000000000"];
     const phase = (name: string, id: string) => ["Create", "phase", `phase\n  name: "${name}"`, id] as [string, string, string, string];
     const taskOf = (id: string) => ["Create", "task", `task\n  phase: phase ${id}`, "c0a80003-0000-4000-8000-000000000000"] as [string, string, string, string];

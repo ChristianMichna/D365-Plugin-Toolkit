@@ -3,6 +3,7 @@ import type { Failure } from "../app/loadable";
 import { keyOf, type Attempt } from "../app/runStore";
 import { orderOf, type CaseOrder, type TestCase } from "../core/cases";
 import { differencesOf, inWords, otherLines, type Difference, type Outcome } from "../core/outcome";
+import { startOfDifference } from "../core/matching";
 import { idOf, type Target } from "../core/run";
 import type { Messages } from "./i18n";
 
@@ -69,19 +70,35 @@ export function tellOutcome(outcome: Outcome | null, m: Messages): string {
     return [...values, ...[...counts].map(([call, count]) => `${count} × ${call}`)].join(", ") || m.cases.noError;
 }
 
-function tellDifference({ kind, expected, got }: Difference, m: Messages): string {
-    const { cases } = m;
-    if (kind === "error") return got ? cases.error(plain(got.text, m)) : cases.noError;
-    const { name = "" } = expected ?? got ?? {};
-    const tell = (text: string | null) => (kind === "value" ? `${name} = ${plain(text, m)}` : name);
-    if (!got) return cases.missing(tell(expected?.text ?? null));
-    if (!expected) return cases.additional(tell(got.text));
-    if (kind === "value") {
-        const typeOf = (type: string | null) => (expected.type === got.type ? "" : ` (${type})`);
-        return cases.instead(`${tell(got.text)}${typeOf(got.type)}`, `${plain(expected.text, m)}${typeOf(expected.type)}`);
-    }
-    const [is, was] = otherLines(got.text ?? "", expected.text ?? "").map((lines) => plain(lines.join(", "), m));
-    return `${name}: ${is || was ? cases.instead(is || cases.nothing, was || cases.nothing) : cases.otherOrder}`;
+/** In the narrow list. */
+const [MOST_CHARACTERS, MOST_DIFFERENCES] = [120, 3];
+
+/** What is different in two texts, without what long ones have in common before. */
+function shorten(got: string, expected: string): [got: string, expected: string] {
+    const start = startOfDifference(got, expected, MOST_CHARACTERS);
+    const cut = (text: string) => `${start ? "…" : ""}${text.slice(start, start + MOST_CHARACTERS)}${text.length > start + MOST_CHARACTERS ? "…" : ""}`;
+    return [cut(got), cut(expected)];
 }
 
-export const tellDifferences = (differences: Difference[], m: Messages): string => differences.map((each) => tellDifference(each, m)).join("; ");
+function tellDifference({ kind, expected, got }: Difference, m: Messages): string {
+    const { cases } = m;
+    const [is, was] = shorten(plain(got?.text ?? null, m), plain(expected?.text ?? null, m));
+    if (kind === "error") return got ? cases.error(is) : cases.noError;
+    const { name = "" } = expected ?? got ?? {};
+    const tell = (text: string) => (kind === "value" ? `${name} = ${text}` : name);
+    if (!got) return cases.missing(tell(was));
+    if (!expected) return cases.additional(tell(is));
+    if (kind === "value") {
+        const typeOf = (type: string | null) => (expected.type === got.type ? "" : ` (${type})`);
+        return cases.instead(`${tell(is)}${typeOf(got.type)}`, `${was}${typeOf(expected.type)}`);
+    }
+    const [own, other] = otherLines(got.text ?? "", expected.text ?? "").map((lines) => plain(lines.join(", "), m));
+    if (!own && !other) return `${name}: ${cases.otherOrder}`;
+    return `${name}: ${cases.instead(...shorten(own || cases.nothing, other || cases.nothing))}`;
+}
+
+export const tellDifferences = (differences: Difference[], m: Messages): string =>
+    [
+        ...differences.slice(0, MOST_DIFFERENCES).map((each) => tellDifference(each, m)),
+        ...(differences.length > MOST_DIFFERENCES ? [m.cases.more(differences.length - MOST_DIFFERENCES)] : []),
+    ].join("; ");

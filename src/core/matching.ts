@@ -7,6 +7,16 @@ export function isSameText(before: string | null | undefined, after: string | nu
     return [before, after].some((text) => text.length > 1 && text.endsWith("…") && [before, after].every((each) => each.startsWith(text.slice(0, -1))));
 }
 
+/** What is shown of a long text before the place where it begins to differ. */
+const CHARACTERS_AROUND = 40;
+
+/** From where on two texts are worth showing: the beginning, or for long ones shortly before the place where they begin to differ. @param most Characters that are shown. */
+export function startOfDifference(before: string, after: string, most: number): number {
+    let same = 0;
+    while (same < before.length && before[same] === after[same]) same++;
+    return Math.max(before.length, after.length) > most && same > most / 2 ? Math.max(same - CHARACTERS_AROUND, 0) : 0;
+}
+
 /** A line that only one of two texts has, counted from 1. */
 export interface ChangedLine {
     before: number | null;

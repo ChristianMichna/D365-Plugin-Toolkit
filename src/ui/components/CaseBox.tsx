@@ -66,7 +66,7 @@ function NewCase({ store, order, outcome, names, onDone }: NewCaseProps) {
                     <label className="line">
                         <input type="checkbox" checked={isWanted} onChange={({ target }) => setWanted(target.checked)} />
                         <span>
-                            {m.expectThis} <span className="technical">{tellOutcome(outcome, messages)}</span>
+                            {m.expectThis} <span className="technical case-result">{tellOutcome(outcome, messages)}</span>
                         </span>
                     </label>
                     <p className="hint">{m.whatCounts}</p>
@@ -102,12 +102,12 @@ function SavedCase({ store, order, outcome, testCase, isChanged, onShowRun, onNe
         <div className="line wrap">
             <div className="stack tight space">
                 <strong>{isChanged ? m.isChanged(name) : m.isCase(name)}</strong>
-                <span className="secondary">
+                <span className="secondary case-result">
                     {m.expected} {tellOutcome(expected, messages)}
                 </span>
                 {expected && isIncomplete(expected) && <span className="secondary">{m.incomplete}</span>}
                 {canExpect && onShowRun && (
-                    <span className="secondary">
+                    <span className="secondary case-result">
                         {m.got} {tellOutcome(outcome, messages)}
                     </span>
                 )}

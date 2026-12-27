@@ -242,3 +242,19 @@ test("a result no longer counts when the step was registered in another way sinc
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(rowOf("Telefon")).toHaveTextContent("Mit diesem Build noch nicht gelaufen"));
 });
+
+test("shows only where a long result begins to differ", async () => {
+    const opened = await openProject();
+    const { world, click, start } = opened;
+    const change = (from: string, to: string) => {
+        for (const run of world.runs) run.recording = run.recording.replaceAll(`"type":"int","text":"${from}"`, `"type":"int","text":"${to}"`);
+    };
+    const long = "x".repeat(3000);
+    change("2", `${long}1${long}`);
+    await start("Service contract");
+    await save(opened, "Lang");
+    change(`${long}1${long}`, `${long}2${long}`);
+    await click("Alle starten");
+    await waitFor(() => expect(rowOf("Lang")).toHaveTextContent(/ApprovalCount = …x+2x+… statt …x+1x+…$/));
+    expect(rowOf("Lang").textContent.length).toBeLessThan(400);
+});

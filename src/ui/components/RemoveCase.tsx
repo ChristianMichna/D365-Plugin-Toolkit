@@ -12,6 +12,8 @@ export function RemoveCase({ name, onRemove }: { name: string; onRemove: () => v
             type="button"
             className="button"
             aria-label={`${label}: ${name}`}
+            // A key that is held is no answer either.
+            onKeyDown={(event) => event.repeat && event.preventDefault()}
             onBlur={() => setAsked(false)}
             onClick={({ detail }) => {
                 if (!isAsked) setAsked(true);

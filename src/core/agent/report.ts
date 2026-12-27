@@ -1,7 +1,7 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
 import { differencesOf, isIncomplete, outcomeOf, type Fact, type Outcome } from "../outcome";
 import { compareRuns, type ComparedRun, type Comparison } from "../compare";
-import { isSameText, type ChangedLine } from "../matching";
+import { isSameText, startOfDifference, type ChangedLine } from "../matching";
 import { shortName } from "../paths";
 import { setBy, variablesAt, type Call, type Variable } from "../recording";
 import type { CheckedNames } from "../names";
@@ -27,8 +27,6 @@ const MOST_PLACES = 5;
 const SHORT = 300;
 const MIDDLE = 1_000;
 const LONG = 4_000;
-/** What is shown of a long text before the place where it begins to differ. */
-const CHARACTERS_AROUND = 40;
 
 export const MOST_STEPS = 60;
 
@@ -212,9 +210,7 @@ function exitOf(run: AgentRun, { step, thrown }: NonNullable<Comparison["parting
 function others(before: string | null | undefined, after: string | null | undefined) {
     if (isSameText(before, after)) return null;
     const [was, is] = [before ?? "", after ?? ""];
-    let same = 0;
-    while (same < was.length && was[same] === is[same]) same++;
-    const start = Math.max(was.length, is.length) > SHORT && same > SHORT / 2 ? same - CHARACTERS_AROUND : 0;
+    const start = startOfDifference(was, is, SHORT);
     const shown = (text: string | null | undefined) =>
         text === null || text === undefined ? null : `${start ? `(${start} characters) …` : ""}${cut(text.slice(start), SHORT)}`;
     return compact({ before: shown(before), after: shown(after) });

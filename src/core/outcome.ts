@@ -36,17 +36,26 @@ interface Node {
     below: Node[];
 }
 
-/** The lines of a value the way the helper writes it: what belongs to a line stands below it, further in. */
+/** The lines of a value the way the helper writes it: what belongs to a line stands below it, further in. A text over several lines counts as one. */
 function treeOf(text: string): Node[] {
     const root: Node = { line: "", below: [] };
     const path = [{ node: root, depth: -1 }];
-    for (const line of text.split("\n")) {
-        const depth = depthOf(line);
-        while ((path.at(-1)?.depth ?? -1) >= depth) path.pop();
-        const node: Node = { line, below: [] };
-        path.at(-1)?.node.below.push(node);
-        path.push({ node, depth });
-    }
+    let open: Node | null = null;
+    const lines = text.split("\n");
+    lines.forEach((line, index) => {
+        if (open) open.line += `\n${line}`;
+        else {
+            const depth = depthOf(line);
+            while ((path.at(-1)?.depth ?? -1) >= depth) path.pop();
+            const node: Node = { line, below: [] };
+            path.at(-1)?.node.below.push(node);
+            path.push({ node, depth });
+            if (/^ *(?:[\w.]+: )?"/.test(line)) open = node;
+        }
+        // The helper writes quotes inside a text as they are, so the end is one that a column or nothing follows.
+        const next = lines[index + 1];
+        if (/"$/.test(line) && (next === undefined || /^ *(?:[\w.]+(?:: | |$)|")/.test(next))) open = null;
+    });
     return root.below;
 }
 
@@ -112,19 +121,25 @@ export function outcomeOf(recording: Recording): Outcome {
     };
 }
 
+/** A record without its columns and without an id. */
+const IS_BARE = /^(?:Target: )?[a-z]\w*$/i;
+
 /** What the recorder leaves out (ValueText.cs): the end of long texts and lists, the values of a record or list deep inside, and alternate keys. */
 function lacksSomething({ name, text }: Fact): boolean {
-    const lines = text?.split("\n") ?? [];
-    const isEmptied = (line: string, index: number) => IS_LIST.test(line) && depthOf(lines[index + 1] ?? "") <= depthOf(line);
-    /** A record without an id. For a Create that is nothing special. */
-    const isKeyed = /^(?:Update|Upsert|Delete)/.test(name) && lines.some((line) => /^(?:Target: | *)\w+$/.test(line));
+    if (!text) return false;
+    const tree = treeOf(text);
+    const isCutOff = ({ line, below }: Node): boolean =>
+        (!below.length && (IS_LIST.test(line) || /^ {6,}[a-z]\w*(?: [\da-f-]{36})?$/i.test(line))) || below.some(isCutOff);
+    /** For a Create it is nothing special to have no id. */
+    const isKeyed =
+        /^(?:Update|Upsert|Delete)/.test(name) &&
+        tree.flatMap((node) => (node.line.startsWith("Targets: ") ? node.below : [node])).some(({ line }) => IS_BARE.test(line.trim()));
     return (
         isKeyed ||
         /^(?:Execute(?:Multiple|Transaction)|UpsertMultiple)/.test(name) ||
-        lines.some(
-            (line, index) =>
-                line.includes("…") || line.includes(" 00000000-0000-0000-0000-000000000000") || /^ {6,}\w+(?: \S+-\S+)?$/.test(line) || isEmptied(line, index),
-        )
+        text.includes("…") ||
+        text.includes(" 00000000-0000-0000-0000-000000000000") ||
+        tree.some(isCutOff)
     );
 }
 
