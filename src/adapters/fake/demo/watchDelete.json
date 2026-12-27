@@ -37,7 +37,7 @@
 ["l",3,21,12],
 ["t",3,"Delete of account in stage 20, secure configuration: (secure configuration)"],
 ["l",3,22,13],
-["t",3,"6f1c2a40-0000-4000-8000-00000000acc0 mode 0 in transaction True, step 6f1c2a40-0000-4000-8000-0000000057e9"],
+["t",3,"6f1c2a40-0000-4000-8000-00000000acc0 mode 0 in transaction True, step 6f1c2a40-0000-4000-8000-0000000057e9, within Delete 30"],
 ["l",3,23,14],
 ["l",3,28,15],
 ["l",3,29,16],
