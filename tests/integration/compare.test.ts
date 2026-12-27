@@ -233,6 +233,15 @@ test("a closing brace does not part the runs, when the line before it has change
     expect(compareRuns(short, long)).toMatchObject({ parting: { before: { step: 4 }, after: { step: 5 } }, values: [{ name: "value", was: "0", is: "5" }] });
 });
 
+test("the brace that opens a block tells which one a run went into, also when all in it has changed", () => {
+    const code = ["if (value > limit)", "{", "Director();", "}", "else", "{", "Lead();", "}", "Done();"];
+    const corrected = code.with(2, "Director(deal);").with(6, "Lead(deal);");
+    const lead = run({ steps: [[1], [6], [7], [8], [9]], code });
+    const director = run({ steps: [[1], [2], [3], [4], [9]], code: corrected, builtAt: 1 });
+    const neither = run({ steps: [[1], [9]], code: corrected, builtAt: 1 });
+    for (const other of [director, neither]) expect(compareRuns(lead, other).parting).toMatchObject({ before: { step: 0 }, after: { step: 0 } });
+});
+
 test("the same text of another type is another value", () => {
     const of = (type: string) => recorded([["e", 1, 0], line(1, 2), ["v", 1, "code", type, "5"], line(1, 5)]);
     expect(compareRuns(of("int"), of("OptionSetValue")).values).toMatchObject([{ name: "code", types: { before: "int", after: "OptionSetValue" } }]);
@@ -303,10 +312,10 @@ test("a loop that leaves out one record makes one call less", () => {
 
 test("the new record of a step has another id in every run, and that is no difference", () => {
     const of = (newId: string) => {
-        const { recording, ...others } = recorded([["e", 1, 0], line(1, 2), value(1, "target", `account ${newId}`), line(1, 5)]);
+        const { recording, ...others } = recorded([["e", 1, 0], line(1, 2), value(1, "target", `account ${newId.toUpperCase()}`), line(1, 5)]);
         return { recording: { ...recording, newId }, ...others };
     };
-    const [one, other] = [of("c0a80001-0000-4000-8000-000000000000"), of("c0a80002-0000-4000-8000-000000000000")];
+    const [one, other] = [of("c0a80001-0000-4000-8000-00000000000a"), of("c0a80002-0000-4000-8000-00000000000b")];
     expect(compareRuns(one, other).values).toEqual([]);
 });
 

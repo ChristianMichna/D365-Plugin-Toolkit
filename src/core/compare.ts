@@ -114,8 +114,8 @@ function valuesAlong({ events, steps }: Recording): (step: number) => Map<string
 /** The place of a step in the code of the later build. Null for a line that only one of them has. */
 type PlaceOf = (step: Place) => string | null;
 
-/** Whether the line of a step has no word. Such a line leads nowhere, and could belong to any block. */
-type IsBrace = (step: Place) => boolean;
+/** Whether the line of a step only closes a block. It leads nowhere and could belong to any block. One that opens a block tells that the run went into it. */
+type IsEnd = (step: Place) => boolean;
 
 /** Which lines of the two builds stand for each other. */
 function matchLines(before: ComparedRun, after: ComparedRun) {
@@ -157,17 +157,17 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
             return place === null ? null : `${name}:${place}`;
         };
     };
-    const isBraceIn =
-        (run: ComparedRun): IsBrace =>
+    const isEndIn =
+        (run: ComparedRun): IsEnd =>
         ({ file, line }) =>
-            linesOf(run, file)?.[line - 1]?.search(/\w/) === -1;
+            /^\s*\}[^\w{]*$/.test(linesOf(run, file)?.[line - 1] ?? "");
     return {
         changes,
         unknownFiles,
         /** Files that only one of the runs went through. They may be new. */
         lonely,
-        isBraceBefore: isBraceIn(before),
-        isBraceAfter: isBraceIn(after),
+        isEndBefore: isEndIn(before),
+        isEndAfter: isEndIn(after),
         placeBefore: placesIn(old, (name, line) => {
             const lines = moved.get(name);
             return lines ? (lines.after[line - 1] ?? null) : line;
@@ -187,7 +187,7 @@ function createdBy({ message, answer }: Call): string[] {
 const naming =
     (names: Map<string, string>): Plain =>
     (text) =>
-        text.replace(GUID, (id) => names.get(id) ?? id);
+        text.replace(GUID, (id) => names.get(id.toLowerCase()) ?? id);
 
 /** Which calls of the two runs belong together: those of the same line with the same request, and between them those of the same line. */
 function matchCalls(
@@ -310,8 +310,8 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
             passed.after++;
             end = { before: i, after: ++j };
         } else if (was && is && goOn(was, is)) end = { before: ++i, after: ++j };
-        else if (one && matched.isBraceBefore(one)) i++;
-        else if (other && matched.isBraceAfter(other)) j++;
+        else if (one && matched.isEndBefore(one)) i++;
+        else if (other && matched.isEndAfter(other)) j++;
         else if (!was || !is) break;
         else isParted = true;
     }
