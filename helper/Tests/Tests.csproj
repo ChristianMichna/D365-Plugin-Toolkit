@@ -2,6 +2,7 @@
     <PropertyGroup>
         <!-- The sources of the helper run here under modern .NET, so the tests need no Windows. -->
         <TargetFramework>net8.0</TargetFramework>
+        <Version>$(HelperVersion)</Version>
         <ImplicitUsings>enable</ImplicitUsings>
         <RootNamespace>PluginToolkit.Tests</RootNamespace>
         <NoWarn>CS8002</NoWarn>
@@ -11,11 +12,19 @@
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
         <PackageReference Include="Microsoft.PowerPlatform.Dataverse.Client" Version="1.2.3" />
         <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+        <PackageReference Include="System.Runtime.Caching" Version="8.0.1" />
+        <PackageReference Include="System.ServiceModel.Primitives" Version="8.1.2" />
         <PackageReference Include="xunit" Version="2.9.3" />
         <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
         <!-- Built on Windows with a PDB in its old format, which nothing on Linux can write. -->
         <PackageDownload Include="Polly" Version="[4.3.0]" />
         <AssemblyMetadata Include="Polly" Value="$(NuGetPackageRoot)polly/4.3.0/lib/net45/Polly" />
+        <Compile Include="../Local/Rpc.cs" LinkBase="Local" />
+        <ProjectReference Include="../Local/PluginToolkit.Local.csproj" ReferenceOutputAssembly="false" />
+        <!-- SDKs that know only some of the interfaces of a context, columns of the metadata and requests. -->
+        <PackageDownload Include="Microsoft.CrmSdk.CoreAssemblies" Version="[8.2.0.2];[9.0.2.34]" />
+        <AssemblyMetadata Include="OldSdk" Value="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/9.0.2.34/lib/net462" />
+        <AssemblyMetadata Include="OldestSdk" Value="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/8.2.0.2/lib/net452" />
         <ProjectReference Include="../Samples/Sales/Contoso.Sales.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
         <ProjectReference Include="../Samples/Corrected/Contoso.Sales.Corrected.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
     </ItemGroup>

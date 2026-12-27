@@ -16,7 +16,8 @@ namespace PluginToolkit
         /// before for a while. That one refuses, so that the tool can ask again.
         /// </summary>
         [DataMember(Name = "helper")] public string Helper { get; set; }
-        /// <summary>"describe" lists the plug-in classes of the build, "names" the tables and columns in its code, "run" runs one of the classes.</summary>
+        /// <summary>"describe" lists the plug-in classes of the build, "names" the tables and columns in its code, "run" runs one of the classes.
+        /// For a run on the computer of the user, "context" tells what a call of the environment knows about it, and "calls" makes the calls of the code.</summary>
         [DataMember(Name = "do")] public string Do { get; set; }
         [DataMember(Name = "assembly")] public string Assembly { get; set; }
         [DataMember(Name = "symbols")] public string Symbols { get; set; }
@@ -29,6 +30,7 @@ namespace PluginToolkit
         [DataMember(Name = "step")] public Step Step { get; set; }
         /// <summary>What Dataverse has recorded of a real call of the step, to repeat it. The message and the inputs are in there then.</summary>
         [DataMember(Name = "call")] public string Call { get; set; }
+        [DataMember(Name = "calls")] public List<Call> Calls { get; set; }
         /// <summary>True keeps the data of the run. Otherwise everything is rolled back.</summary>
         [DataMember(Name = "keep")] public bool Keep { get; set; }
     }
@@ -46,7 +48,7 @@ namespace PluginToolkit
         [DataMember(Name = "stage")] public int Stage { get; set; }
         /// <summary>0 runs with the change, 1 later on its own.</summary>
         [DataMember(Name = "mode")] public int Mode { get; set; }
-        /// <summary>The one everybody may read. The helper gets the secure one itself, so that it does not travel. In the recording it is hidden as a whole.</summary>
+        /// <summary>The one everybody may read. The secure one is read when the run begins, so that it is not in the request. In the recording it is hidden as a whole.</summary>
         [DataMember(Name = "configuration")] public string Configuration { get; set; }
         /// <summary>The user the step runs as. Null for the one who has made the change.</summary>
         [DataMember(Name = "userId")] public string UserId { get; set; }
@@ -75,6 +77,31 @@ namespace PluginToolkit
         [DataMember(Name = "table")] public string Table { get; set; }
         /// <summary>The columns of a record, the records of a collection or the texts of a list.</summary>
         [DataMember(Name = "items")] public List<Input> Items { get; set; }
+    }
+
+    /// <summary>A call of the environment by code that runs on the computer of the user.</summary>
+    [DataContract]
+    public sealed class Call
+    {
+        /// <summary>Null for the system.</summary>
+        [DataMember(Name = "userId")] public string UserId { get; set; }
+        /// <summary>See <see cref="SdkText"/>.</summary>
+        [DataMember(Name = "request")] public string Request { get; set; }
+    }
+
+    /// <summary>What the last call has brought, or the first one that was refused.</summary>
+    [DataContract]
+    public sealed class Answer
+    {
+        /// <summary>See <see cref="SdkText"/>.</summary>
+        [DataMember(Name = "response")] public string Response { get; set; }
+        [DataMember(Name = "error")] public string Error { get; set; }
+        /// <summary>The details of Dataverse for the error. Null when it has none.</summary>
+        [DataMember(Name = "fault")] public string Fault { get; set; }
+        /// <summary>Why the helper itself does not do it. That ends the run.</summary>
+        [DataMember(Name = "end")] public string End { get; set; }
+        /// <summary>The place of the refused call in the list.</summary>
+        [DataMember(Name = "at")] public int At { get; set; }
     }
 
     [DataContract]
@@ -145,6 +172,8 @@ namespace PluginToolkit
     {
         [DataMember(Name = "name")] public string Name { get; set; }
         [DataMember(Name = "file")] public string File { get; set; }
+        /// <summary>Where a run can stop.</summary>
+        [DataMember(Name = "lines")] public List<int> Lines { get; set; }
     }
 
     static class Wire
@@ -157,10 +186,11 @@ namespace PluginToolkit
         /// <summary>Before the version of a helper the tool did not ask for.</summary>
         public const string OtherVersion = "PTK1-VERSION:";
 
-        public static Request Read(string packed)
+        public static T Read<T>(string packed)
         {
-            using (var zipped = new GZipStream(new MemoryStream(System.Convert.FromBase64String(packed)), CompressionMode.Decompress))
-                return (Request)new DataContractJsonSerializer(typeof(Request)).ReadObject(zipped);
+            var plain = packed.Replace('-', '+').Replace('_', '/').TrimEnd('=');
+            using (var zipped = new GZipStream(new MemoryStream(System.Convert.FromBase64String(plain.PadRight((plain.Length + 3) / 4 * 4, '='))), CompressionMode.Decompress))
+                return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(zipped);
         }
 
         public static string Write<T>(T answer)

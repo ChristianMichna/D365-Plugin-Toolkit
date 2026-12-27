@@ -3,8 +3,7 @@
         <TargetFramework>net462</TargetFramework>
         <AssemblyName>PluginToolkit.Helper</AssemblyName>
         <RootNamespace>PluginToolkit</RootNamespace>
-        <!-- Raise it with every change of the helper: the tool offers the update by this number. -->
-        <Version>1.0.0.8</Version>
+        <Version>$(HelperVersion)</Version>
         <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
         <DebugType>none</DebugType>
         <!-- Dataverse takes only signed assemblies. The key is no secret, it only gives the assembly its name. -->
@@ -16,6 +15,7 @@
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
         <PackageReference Include="Mono.Cecil" Version="0.11.6" GeneratePathProperty="true" ExcludeAssets="runtime" />
         <Reference Include="System.Runtime.Serialization" />
+        <Reference Include="System.ServiceModel" />
     </ItemGroup>
     <!-- Dataverse stores one file, so Mono.Cecil (MIT) travels inside. -->
     <Target Name="PackCecil" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolvePackageAssets">

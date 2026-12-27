@@ -15,15 +15,11 @@ namespace PluginToolkit
         {
             var assembly = Load(request, null);
             var missing = Assemblies.Missing(assembly);
-            Type[] types;
-            // A type whose base class is missing cannot be loaded, but the others can.
-            try { types = assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException some) { types = some.Types; }
             return new Description
             {
                 Assembly = assembly.GetName().Name,
                 Version = assembly.GetName().Version.ToString(),
-                Classes = types.Where(type => type != null && !type.IsAbstract && !type.ContainsGenericParameters && typeof(IPlugin).IsAssignableFrom(type))
+                Classes = Assemblies.TypesOf(assembly).Where(type => !type.IsAbstract && !type.ContainsGenericParameters && typeof(IPlugin).IsAssignableFrom(type))
                     .Select(type => type.FullName).OrderBy(name => name, StringComparer.Ordinal).ToList(),
                 Missing = missing,
             };
@@ -32,7 +28,7 @@ namespace PluginToolkit
         public static Names FindNames(Request request) =>
             NameFinder.Find(Linker.Read(Convert.FromBase64String(request.Assembly), Symbols(request), Dependencies(request)).MainModule);
 
-        public static Recording Run(Request request, IServiceProvider services)
+        public static Recording Run(Request request, IServiceProvider services, IDebugger debugger = null)
         {
             var clock = Stopwatch.StartNew();
             var methods = new List<Method>();
@@ -57,23 +53,22 @@ namespace PluginToolkit
                 step = new StepRun(context, own.UserId, factory);
                 prepare = step.Repeat;
             }
-            var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
+            var recorder = new Recorder(methods, debugger == null ? Recorder.Longest - clock.Elapsed : TimeSpan.MaxValue, debugger);
             var given = new RunServices(services, context, recorder);
             Exception error = null;
-            string secure = null;
             using (recorder.Start())
             {
                 try
                 {
-                    secure = StepRun.SecureConfiguration(request.Step, factory);
+                    recorder.Secret = StepRun.SecureConfiguration(request.Step, factory);
                     prepare();
                     // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
                     if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) given.ProxyTypesAssembly = assembly;
-                    Create(type, request.Step?.Configuration, secure).Execute(given);
+                    Create(type, request.Step?.Configuration, recorder.Secret).Execute(given);
                 }
                 catch (Exception thrown) { error = thrown; }
             }
-            var recording = recorder.Finish(context.OutputParameters, error, step?.Changes(context.InputParameters), secure);
+            var recording = recorder.Finish(context.OutputParameters, error, step?.Changes(context.InputParameters));
             recording.NewId = step?.NewId?.ToString();
             return recording;
         }

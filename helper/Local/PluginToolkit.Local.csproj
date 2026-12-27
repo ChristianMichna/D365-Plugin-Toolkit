@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <!-- The sources of the helper run here on the computer of the user, so that a run can stop in the middle. -->
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net8.0</TargetFramework>
+        <RollForward>Major</RollForward>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <AssemblyName>D365PluginToolkit.Local</AssemblyName>
+        <RootNamespace>PluginToolkit</RootNamespace>
+        <Version>$(HelperVersion)</Version>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+        <NoWarn>CS8002;NU1701</NoWarn>
+        <!-- A library with a known hole stops the build, also one that another library brings along. -->
+        <NuGetAudit>true</NuGetAudit>
+        <NuGetAuditMode>all</NuGetAuditMode>
+        <NuGetAuditLevel>low</NuGetAuditLevel>
+        <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    </PropertyGroup>
+    <!-- The ToolBox starts programs only from a public package of nuget.org. See PACKAGE.md for what is in it. -->
+    <PropertyGroup>
+        <PackAsTool>true</PackAsTool>
+        <ToolCommandName>d365-plugin-toolkit-local</ToolCommandName>
+        <PackageId>D365PluginToolkit.Local</PackageId>
+        <Authors>Christian Michna</Authors>
+        <Description>Part of the D365 Plugin Toolkit for the Power Platform ToolBox. Runs plug-in code of Dynamics 365 / Dataverse on your computer, so that it can stop at breakpoints. The ToolBox starts it, it is of no use on its own.</Description>
+        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
+        <RepositoryUrl>https://github.com/ChristianMichna/D365-Plugin-Toolkit</RepositoryUrl>
+        <PackageProjectUrl>https://github.com/ChristianMichna/D365-Plugin-Toolkit</PackageProjectUrl>
+        <PackageTags>dynamics365 dataverse plugin powerplatform</PackageTags>
+    </PropertyGroup>
+    <ItemGroup>
+        <None Include="PACKAGE.md;NOTICES.md" Pack="true" PackagePath="/" />
+        <!-- What the libraries of .NET themselves have taken from others. -->
+        <None Include="$(PkgSystem_Runtime_Caching)/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-runtime.txt" Visible="false" />
+        <None Include="$(PkgSystem_ServiceModel_Primitives)/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-wcf.txt" Visible="false" />
+        <None Include="$(NuGetPackageRoot)microsoft.extensions.objectpool/8.0.10/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-aspnetcore.txt" Visible="false" />
+    </ItemGroup>
+    <ItemGroup>
+        <Compile Include="../Helper/*.cs" LinkBase="Helper" />
+        <!-- The SDK of Microsoft may not be given away. The program takes the one that lies next to the build of the user. -->
+        <PackageDownload Include="Microsoft.CrmSdk.CoreAssemblies" Version="[9.0.2.56]" />
+        <Reference Include="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/9.0.2.56/lib/net462/Microsoft.Xrm.Sdk.dll" Private="false" />
+        <Reference Include="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/9.0.2.56/lib/net462/Microsoft.Crm.Sdk.Proxy.dll" Private="false" />
+        <PackageReference Include="Mono.Cecil" Version="0.11.6" />
+        <!-- Parts of the .NET Framework that the SDK and many plug-ins use, and modern .NET has only as packages. -->
+        <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
+        <PackageReference Include="System.Runtime.Caching" Version="8.0.1" GeneratePathProperty="true" />
+        <PackageReference Include="System.Security.Permissions" Version="8.0.0" />
+        <PackageReference Include="System.ServiceModel.Primitives" Version="8.1.2" GeneratePathProperty="true" />
+        <!-- System.ServiceModel.Primitives alone brings versions with known holes. -->
+        <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+        <PackageReference Include="System.Security.Cryptography.Xml" Version="8.0.5" />
+    </ItemGroup>
+</Project>

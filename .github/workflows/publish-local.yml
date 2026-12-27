@@ -1,0 +1,57 @@
+# Publishes the program for the computer of the user (helper/Local) on nuget.org, where the ToolBox gets it. Started by hand, only for a new version.
+# There is no key: nuget.org trusts this workflow of this repository (Trusted Publishing).
+name: Publish the local program
+
+on:
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+jobs:
+    # Tests and packages run code of others, so this job may neither sign nor publish.
+    build:
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-dotnet@v4
+              with:
+                  dotnet-version: 8.0.x
+            - run: dotnet build -c Release helper/Samples/Sales
+            - run: dotnet test helper/Tests
+            - run: dotnet pack -c Release -p:ContinuousIntegrationBuild=true -o package helper/Local
+            # nuget.org adds its own signature to the package, so the file inside is what can be checked later.
+            - run: cp helper/Local/bin/Release/net8.0/D365PluginToolkit.Local.dll package
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: package
+                  path: package
+                  if-no-files-found: error
+
+    publish:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: package
+                  path: package
+            - uses: actions/attest-build-provenance@v2
+              with:
+                  subject-path: package/*
+            - uses: actions/setup-dotnet@v4
+              with:
+                  dotnet-version: 8.0.x
+            - uses: NuGet/login@v1
+              id: login
+              with:
+                  user: ChristianMichna
+            - run: dotnet nuget push package/*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$KEY"
+              env:
+                  KEY: ${{ steps.login.outputs.NUGET_API_KEY }}

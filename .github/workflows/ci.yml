@@ -22,6 +22,7 @@ jobs:
               with:
                   dotnet-version: 8.0.x
             - run: dotnet format --verify-no-changes helper/Helper
+            - run: dotnet format --verify-no-changes helper/Local
             - run: dotnet format --verify-no-changes helper/Tests
             - run: dotnet format --verify-no-changes helper/Samples/Sales
             - run: dotnet format --verify-no-changes helper/Samples/Corrected

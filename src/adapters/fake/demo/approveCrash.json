@@ -4,9 +4,9 @@
 "target": [],
 "error": {"type":"Microsoft.Xrm.Sdk.InvalidPluginExecutionException","message":"The operation failed: Object reference not set to an instance of an object.","at":38},
 "methods": [
-{"name":"PluginBase.Execute","file":"C:\\Source\\Contoso\\Sales\\PluginBase.cs"},
-{"name":"ApproveOpportunity.Run","file":"C:\\Source\\Contoso\\Sales\\ApproveOpportunity.cs"},
-{"name":"ApproveOpportunity.ReadLimit","file":"C:\\Source\\Contoso\\Sales\\ApproveOpportunity.cs"}
+{"name":"PluginBase.Execute","file":"C:\\Source\\Contoso\\Sales\\PluginBase.cs","lines":[10,11,12,13,15,16,17,18,19,20,21,23]},
+{"name":"ApproveOpportunity.Run","file":"C:\\Source\\Contoso\\Sales\\ApproveOpportunity.cs","lines":[9,10,11,14,15,16,18,19,20,25,27,28,29]},
+{"name":"ApproveOpportunity.ReadLimit","file":"C:\\Source\\Contoso\\Sales\\ApproveOpportunity.cs","lines":[32,33,34,35,36,37]}
 ],
 "events": [
 ["e",1,0],

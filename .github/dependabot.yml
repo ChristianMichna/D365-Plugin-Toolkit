@@ -9,6 +9,7 @@ updates:
     - package-ecosystem: nuget
       directories:
           - /helper/Helper
+          - /helper/Local
           - /helper/Tests
           - /helper/Samples/Pricing
           - /helper/Samples/Sales

@@ -12,8 +12,8 @@ export function helperFile(): Plugin {
         async load(id) {
             if (id !== "\0virtual:helper") return;
             const file = await readFile(dll).catch(() => this.error("The helper is not built yet. Run `npm run helper`, which needs the .NET SDK."));
-            const version = /<Version>([\d.]+)<\/Version>/.exec(await readFile(new URL("Helper.csproj", helper), "utf8"))?.[1];
-            if (!version) this.error("Helper.csproj names no version.");
+            const version = /<HelperVersion>([\d.]+)<\/HelperVersion>/.exec(await readFile(new URL("../Directory.Build.props", helper), "utf8"))?.[1];
+            if (!version) this.error("Directory.Build.props names no version.");
             return `export const dll = ${JSON.stringify(file.toString("base64"))};\nexport const version = ${JSON.stringify(version)};`;
         },
     };

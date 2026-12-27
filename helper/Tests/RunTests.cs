@@ -2,6 +2,9 @@
 using System.Reflection;
 using Xunit;
 
+// One test measures the memory of the whole process.
+[assembly: CollectionBehavior(DisableTestParallelization = true)]
+
 namespace PluginToolkit.Tests;
 
 public class RunTests
@@ -24,7 +27,7 @@ public class RunTests
         var (rolledBack, text) = new Sandbox().Send(new Request { Do = "describe", Assembly = Sandbox.File("Contoso.Sales.dll"), Dependencies = [Sandbox.File("Contoso.Pricing.dll")] });
         var build = Sandbox.Read<Description>(text);
         Assert.False(rolledBack);
-        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CodeShapes", "Contoso.Sales.Names", "Contoso.Sales.PlanVisit", "Contoso.Sales.WatchAccount"], build.Classes);
+        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CallShapes", "Contoso.Sales.Careless", "Contoso.Sales.CodeShapes", "Contoso.Sales.Names", "Contoso.Sales.Parallel", "Contoso.Sales.PlanVisit", "Contoso.Sales.WatchAccount"], build.Classes);
         Assert.Equal(("Contoso.Sales", "1.5.0.0"), (build.Assembly, build.Version));
         Assert.Empty(build.Missing);
     }
@@ -310,13 +313,14 @@ public class RunTests
         var recorder = new Recorder(methods, TimeSpan.FromSeconds(3));
         var endless = build.GetType("Contoso.Sales.CodeShapes")!.GetMethod(method, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!;
         Exception? error = null;
+        var before = GC.GetTotalMemory(true);
         using (recorder.Start())
         {
             try { endless.Invoke(null, null); }
             catch (Exception stopped) { error = stopped.InnerException; }
         }
         // Dataverse stops a sandbox that takes too much memory, and the recording would be lost.
-        Assert.InRange(GC.GetTotalMemory(true), 0, 60_000_000);
+        Assert.InRange(GC.GetTotalMemory(true) - before, 0, 40_000_000);
         var run = new Recorded(recorder.Finish([], error));
         Assert.Equal("System.TimeoutException", run.Raw.Error.Type);
         Assert.NotEmpty(run.Lines("CodeShapes." + (method == "Swallowed" ? "Endless" : method)));

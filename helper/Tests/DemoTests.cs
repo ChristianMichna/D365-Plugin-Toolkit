@@ -96,7 +96,7 @@ public class DemoTests
             if (!used.Contains(number)) used.Add(number);
             entry[2] = used.IndexOf(number);
         }
-        var methods = used.Select(number => recording.Methods[number]).Select(method => new JsonObject { ["name"] = method.Name, ["file"] = InDemo(method.File) });
+        var methods = used.Select(number => recording.Methods[number]).Select(method => new JsonObject { ["name"] = method.Name, ["file"] = InDemo(method.File), ["lines"] = JsonSerializer.SerializeToNode(method.Lines) });
         var error = recording.Error == null ? null : new JsonObject { ["type"] = recording.Error.Type, ["message"] = recording.Error.Message, ["at"] = recording.Error.At };
         var outputs = recording.Outputs.Select(output => new JsonObject { ["name"] = output.Name, ["type"] = output.Type, ["text"] = output.Text });
         var target = recording.Target.Select(column => new JsonObject { ["name"] = column.Name, ["type"] = column.Type, ["text"] = column.Text });
