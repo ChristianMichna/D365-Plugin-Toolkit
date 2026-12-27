@@ -37,7 +37,7 @@ export function Header({ environment, build, locale, onLocale, onChangeProject, 
                 </button>
             )}
             <select
-                className="tile"
+                className="tile quiet"
                 aria-label={m.language}
                 value={locale}
                 onChange={({ target }) => {

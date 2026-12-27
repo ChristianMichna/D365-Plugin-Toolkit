@@ -355,8 +355,6 @@ textarea.field {
     gap: 16px;
     height: 100vh;
     padding: 16px;
-    background-image: radial-gradient(var(--dots) 1.2px, transparent 1.3px);
-    background-size: 22px 22px;
 }
 
 .app > header {
@@ -378,6 +376,16 @@ textarea.field {
     color: var(--text);
     font: 600 13px/1.3 var(--font);
     white-space: nowrap;
+}
+
+/* What is always there steps back, so that the box is left for the project and the environment. */
+.tile.quiet {
+    border-color: transparent;
+    background: none;
+}
+
+.tile.quiet:hover {
+    background: var(--surface-raised);
 }
 
 .tile:disabled {

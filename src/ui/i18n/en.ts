@@ -130,7 +130,6 @@ export const en = {
         noClasses: "This build has no plug-in class.",
         notRegistered: (environment: string) => `Not registered in "${environment}" yet`,
         runs: "Earlier runs",
-        open: "Not run yet",
         failed: "Failed",
         good: "Completed",
         crashed: (line: number | null) => (line === null ? "Failed" : `Failed at line ${line}`),

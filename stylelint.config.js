@@ -8,6 +8,16 @@ export default {
         "selector-class-pattern": null,
         "custom-property-pattern": null,
         "no-descending-specificity": null,
+
+        // What makes an interface look generated, as far as a machine can see it (.claude/skills/no-slop-ui).
+        "declaration-property-value-disallowed-list": {
+            "text-transform": ["uppercase"],
+            "font-variant": ["/caps/"],
+            "letter-spacing": ["/^\\+?[0-9.]*[1-9]/"],
+            "/^(backdrop-)?filter$/": ["/blur/"],
+            "/^(-webkit-)?background-clip$/": ["text"],
+            "/^transition/": ["/\\ball\\b/"],
+        },
     },
     overrides: [
         {
