@@ -1,5 +1,7 @@
 node_modules
 dist
+marketplace
+.wrangler
 coverage
 bin
 obj
