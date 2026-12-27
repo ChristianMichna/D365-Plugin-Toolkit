@@ -557,7 +557,7 @@ pre.bad {
     flex: 1 1 0;
 }
 
-/* Wraps within itself, so that the way to start stays in the first line. */
+/* Wraps within itself, so that the way to start stays in the first line. It takes the free width before `.space` does. */
 .from-api {
     flex: 1000 1 260px;
 }
