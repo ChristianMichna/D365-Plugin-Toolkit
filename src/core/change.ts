@@ -25,7 +25,8 @@ export const listensTo = ({ message, filter }: PluginStep, columns: string[]): b
 /** A column without a value is emptied, which is a change like every other. Problems also stand under "record" and "columns". */
 export function prepareChange({ message, table }: ChangeStep, record: string | null, columns: TypedInput[]): Prepared {
     const problems: Prepared["problems"] = {};
-    const named = columns.flatMap((column, index) => {
+    // Deleting changes no columns, and what is new has no id. Something may still be there from another message.
+    const named = (message === "Delete" ? [] : columns).flatMap((column, index) => {
         if (!column.name) return [];
         const { name, type } = column;
         const of = column.table?.trim();
@@ -38,7 +39,7 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
     });
     if (message !== "Create" && !record) problems.record = "id";
     if (message !== "Delete" && !named.length) problems.columns = "columns";
-    return { inputs: targetOf(message, table, record, named), problems };
+    return { inputs: targetOf(message, table, message === "Create" ? null : record, named), problems };
 }
 
 /** What a record holds. */

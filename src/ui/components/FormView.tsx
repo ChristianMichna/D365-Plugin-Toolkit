@@ -5,6 +5,7 @@ import { loadColumns } from "../../core/columns";
 import { asInput } from "../draft";
 import { useMessages } from "../i18n";
 import { useQuery } from "../query";
+import { LoadState } from "./LoadState";
 import { RecordPanel } from "./RecordPanel";
 import { RunForm } from "./RunForm";
 import { StepPanel } from "./StepPanel";
@@ -66,7 +67,10 @@ export function FormView({ children, ...form }: Props) {
                             onChange={addColumn}
                         />
                     ) : (
-                        <StepPanel step={step} draft={draft} />
+                        <>
+                            {values.answer.status === "failed" && <LoadState of={values.answer} onRetry={values.askAgain} />}
+                            <StepPanel step={step} draft={draft} />
+                        </>
                     )}
                 </aside>
             )}

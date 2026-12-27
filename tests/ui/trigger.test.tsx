@@ -133,3 +133,38 @@ test("a test case of a class goes on after its step is registered", async () => 
     await expect.poll(() => world.asked).toHaveLength(2);
     expect(world.asked[1]).toMatchObject({ step: { id: registered.sdkmessageprocessingstepid } });
 });
+
+test("what was entered for a change of a record does not go into a new one, nor into deleting it", async () => {
+    const { click, user, world, pickTable, pickRecord, pickColumn } = await openClass();
+    const setMessage = (message: string) => user.selectOptions(screen.getByRole("combobox", { name: "Bei" }), message);
+    await pickTable("Account");
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await pickColumn(1, "revenue");
+    await user.type(screen.getByRole("textbox", { name: "revenue" }), "viel");
+    await setMessage("Delete");
+    // Its columns do not matter any more, so nothing can be wrong with them.
+    expect(screen.getByRole("button", { name: "Als Testfall speichern" })).toBeVisible();
+    await setMessage("Create");
+    await pickColumn(1, "accountid");
+    await pickColumn(1, "name");
+    await user.type(screen.getByRole("textbox", { name: "name" }), "Neu");
+    await click("Probelauf starten");
+    await screen.findByRole("status");
+    expect(world.asked).toMatchObject([{ message: "Create", inputs: [{ value: null, items: [{ name: "name", value: "Neu" }] }] }]);
+    // Some columns can only be set in a new record.
+    await click("Eingaben ändern");
+    await setMessage("Update");
+    expect(screen.queryByRole("textbox", { name: "name" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Datensatz: Datensatz wählen" })).toBeVisible();
+});
+
+test("says why the values of a record are missing, also beside what the plug-in gets", async () => {
+    const { click, host, pickTable, pickRecord } = await openClass();
+    await pickTable("Account");
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await click("Was dein Plugin bekommt");
+    const getJson = host.client.getJson.bind(host.client);
+    host.client.getJson = (url) => (/^accounts\(/.test(url) ? Promise.reject(new Error("503")) : getJson(url));
+    await pickRecord("Datensatz", "Fabrikam");
+    expect(await screen.findByText("503")).toBeVisible();
+});

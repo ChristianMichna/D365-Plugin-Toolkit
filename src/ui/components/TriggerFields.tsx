@@ -1,7 +1,7 @@
 /** Asks what a class is meant for that no step calls yet. */
 import { useId, useState } from "react";
 import type { DataverseClient } from "../../core/ports";
-import { STAGES, type Stage, type Trigger } from "../../core/steps";
+import { STAGES, type Stage } from "../../core/steps";
 import { loadTables, type Table } from "../../core/tables";
 import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
@@ -12,6 +12,8 @@ import { Choice, Picker, SearchBox } from "./Picker";
 
 const MESSAGES = ["Create", "Update", "Delete"];
 const OWN = "own";
+/** What no longer fits what the class is meant for. */
+const NOTHING = { inputs: [], record: null };
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -45,13 +47,13 @@ export function TriggerFields({ client, draft, isTableMissing, onDraft }: Props)
     const m = useMessages();
     const id = useId();
     const { trigger } = draft;
-    const tables = useQuery(() => loadTables(client), "all");
-    const change = (changed: Partial<Trigger>) => trigger && onDraft({ ...draft, trigger: { ...trigger, ...changed } });
+    const tables = useQuery(() => loadTables(client), trigger && "all");
     const setMessage = (message: string) => {
-        if (message === OWN) onDraft({ ...draft, trigger: null, inputs: [] });
-        else if (trigger) change({ message });
+        if (message === OWN) onDraft({ ...draft, trigger: null, ...NOTHING });
+        // A new record has no id, and can set other columns than a later change.
+        else if (trigger) onDraft({ ...draft, trigger: { ...trigger, message }, ...([message, trigger.message].includes("Create") && NOTHING) });
         // The inputs are columns from now on.
-        else onDraft({ ...draft, trigger: { message, table: null, stage: "PreOperation" }, inputs: [], record: null, keep: false });
+        else onDraft({ ...draft, trigger: { message, table: null, stage: "PreOperation" }, ...NOTHING, keep: false });
     };
     const table = trigger?.table ?? null;
     const label = tables.answer.status === "ready" && tables.answer.value.find(({ name }) => name === table)?.label;
@@ -84,7 +86,7 @@ export function TriggerFields({ client, draft, isTableMissing, onDraft }: Props)
                                         onClose={close}
                                         onPick={(name) => {
                                             // Another table has other records and columns.
-                                            if (name !== table) onDraft({ ...draft, trigger: { ...trigger, table: name }, inputs: [], record: null });
+                                            if (name !== table) onDraft({ ...draft, trigger: { ...trigger, table: name }, ...NOTHING });
                                             close();
                                         }}
                                     />
@@ -94,7 +96,11 @@ export function TriggerFields({ client, draft, isTableMissing, onDraft }: Props)
                         </div>
                         <label className="stack tight">
                             {m.trigger.stage}
-                            <select className="field" value={trigger.stage} onChange={({ target }) => change({ stage: target.value as Stage })}>
+                            <select
+                                className="field"
+                                value={trigger.stage}
+                                onChange={({ target }) => onDraft({ ...draft, trigger: { ...trigger, stage: target.value as Stage } })}
+                            >
                                 {(Object.keys(STAGES) as Stage[]).map((stage) => (
                                     <option key={stage} value={stage}>
                                         {capitalized(m.step.when[stage])}
