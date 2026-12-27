@@ -22,7 +22,7 @@ export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" |
     /** An assembly with a step that has an image. */
     assemblyOfSteps: string;
     account: { id: string; name: string };
-    /** Registers a step with an image for the phone number of accounts, whose plug-in refuses every change. `click` tries one. */
+    /** Registers a step with an image for the phone number of accounts, whose plug-in refuses every change. `click` tries one, and leaves nothing behind. */
     refusingStep: (message: "Create" | "Update", stage: Stage) => Promise<{ id: string; click: () => Promise<unknown> }>;
 }
 
@@ -79,9 +79,9 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
         try {
             await startCapture(host, "https://contract.example", id, "contract");
             expect(await states()).toEqual({ setting: 2, isMarked: true });
-            // Not every server of Dataverse knows at once that it has to record, and a row can take half a minute.
+            // Not every server of Dataverse knows the step and the settings at once, and a row can take half a minute.
             for (let tries = 0; tries < 40 && !calls.length; tries++) {
-                await expect(click()).rejects.toThrow();
+                await click().catch(() => {});
                 calls = await loadRealCalls(client, id);
                 if (!calls.length) await new Promise((resolve) => setTimeout(resolve, 2000));
             }

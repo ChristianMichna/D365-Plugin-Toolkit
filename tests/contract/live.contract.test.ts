@@ -64,8 +64,11 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
         const { name } = host.account;
         return {
             id,
-            click: () =>
-                message === "Create" ? live.create("accounts", { name, telephone1 }) : live.actions.update("account", host.account.id, { telephone1 }),
+            click: async () => {
+                if (message === "Create") return live.actions.remove("account", await live.create("accounts", { name, telephone1 }));
+                await live.actions.update("account", host.account.id, { telephone1 });
+                return live.actions.update("account", host.account.id, { telephone1: "030 99" });
+            },
         };
     };
 
