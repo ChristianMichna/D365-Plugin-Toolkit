@@ -1,6 +1,7 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { click as clickInApp, type FakeWorld } from "../../src/adapters/fake/demoWorld";
+import { App } from "../../src/ui/App";
 import { openProject, result } from "../support/openWindow";
 
 const STEP = "6f1c2a40-0000-4000-8000-0000000057e0";
@@ -74,14 +75,42 @@ test("says so too when the connection is no Dev environment any more", async () 
     await waitFor(() => expect(world.plugintracelogsetting).toBe(0));
 }, 15_000);
 
+/** From now on Dataverse changes nothing, until the function is called. */
+function refuseChanges({ actions }: Pick<Awaited<ReturnType<typeof openWaiting>>["host"], "actions">) {
+    const { update } = actions;
+    actions.update = () => Promise.reject(new Error("No answer."));
+    return () => void (actions.update = update);
+}
+
+test("warns next to the run, too, and after another connection", async () => {
+    const { world, host, click } = await openWaiting();
+    refuseChanges(host);
+    clickInApp(world, STEP);
+    await screen.findByRole("button", { name: /Ohne Fehler fertig/, pressed: true }, SOON);
+    await click("Probelauf starten");
+    await screen.findByText(/^Mit dem echten Aufruf von/);
+    expect(await screen.findByRole("alert")).toHaveTextContent("vielleicht noch eingeschaltet");
+    expect(screen.getByRole("button", { name: "Erneut versuchen" })).toBeVisible();
+    act(() => host.connect({ id: "adatum", address: "https://adatum.example", name: "Adatum", stage: "Dev" }));
+    expect(await screen.findByText(/Das Plug-in-Ablaufprotokoll von „Contoso“ bleibt an/)).toBeVisible();
+}, 15_000);
+
+test("warns before a project is open when a closed window has left the settings on", async () => {
+    const { host } = await openWaiting();
+    refuseChanges(host);
+    cleanup();
+    render(<App host={host} locale="de" />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("vielleicht noch eingeschaltet");
+    expect(screen.getByRole("button", { name: "Ordner wählen" })).toBeVisible();
+}, 15_000);
+
 test("says when the settings of the environment are not back, and tries again", async () => {
     const { world, host, click } = await openWaiting();
-    const { update } = host.actions;
-    host.actions.update = () => Promise.reject(new Error("No answer."));
+    const acceptAgain = refuseChanges(host);
     await click("Nicht mehr warten");
     const note = await screen.findByRole("alert", undefined, SOON);
     expect(note).toHaveTextContent("Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.");
-    host.actions.update = update;
+    acceptAgain();
     await click("Erneut versuchen");
     await screen.findByRole("button", { name: "Auf den nächsten Aufruf warten" });
     expect(within(document.body).queryByRole("alert")).toBeNull();

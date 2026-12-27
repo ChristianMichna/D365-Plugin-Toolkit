@@ -234,12 +234,13 @@ export const en = {
         isOff: "This step is switched off in the environment, so nothing in the app sets it off.",
         with: (time: string) => `With the real call of ${time}`,
         same: "The same as in the real call",
-        sameHint: "Inputs, images and user are as Dataverse has recorded them. Only the configuration is the one the step has now.",
+        sameHint: "Inputs, images, user and stage are as Dataverse has recorded them. Only the configuration is the one the step has now.",
         now: "The environment is as it is now",
         nowHint: "What your plug-in reads there may have changed since the call.",
         operationMissing: (message: string) =>
             `The tool does not carry out ${message} itself. If Dataverse has refused the call, your plug-in does not find its change in the environment.`,
-        afterSaving: "When the change of the call is not there, the tool makes it again first. Afterwards everything is rolled back.",
+        rolledBack:
+            "A step after saving finds the change of the call. When it is not there, the tool makes it again first. Afterwards everything is rolled back.",
     },
     types,
     inputProblems,

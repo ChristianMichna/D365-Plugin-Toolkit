@@ -28,9 +28,10 @@ function Values({ label, of }: { label: string; of: ChangedColumn[] }) {
     );
 }
 
-function TargetChange({ step, target }: { step: PluginStep; target: ChangedColumn[] }) {
+function TargetChange({ step, target, isReal }: { step: PluginStep; target: ChangedColumn[]; isReal: boolean }) {
     const m = useMessages().step;
-    if (!changesTarget(step)) return <p className="hint">{m.seeCalls}</p>;
+    // A real call can be from a time when the step was registered for another stage.
+    if (isReal ? !target.length : !changesTarget(step)) return <p className="hint">{m.seeCalls}</p>;
     if (!target.length) return <p className="hint">{m.sameTarget}</p>;
     return (
         <>
@@ -65,7 +66,7 @@ function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "
                         {m.result.reported} {crash.message}
                     </p>
                 )}
-                {!crash && trigger && <TargetChange step={trigger} target={target} />}
+                {!crash && trigger && <TargetChange step={trigger} target={target} isReal={Boolean(run.call)} />}
                 {!crash && outputs.length > 0 && <Values label={m.result.outputs} of={outputs} />}
                 {!crash && !outputs.length && !trigger && <p className="hint">{m.result.noOutputs}</p>}
             </div>

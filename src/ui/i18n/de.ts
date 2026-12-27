@@ -198,12 +198,13 @@ export const de: Messages = {
         isOff: "Dieser Step ist in der Umgebung ausgeschaltet. In der App löst ihn also nichts aus.",
         with: (time) => `Mit dem echten Aufruf von ${time}`,
         same: "Dasselbe wie beim echten Aufruf",
-        sameHint: "Eingaben, Images und Benutzer sind so, wie Dataverse sie mitgeschnitten hat. Nur die Konfiguration ist die, die der Step jetzt hat.",
+        sameHint: "Eingaben, Images, Benutzer und Stage sind so, wie Dataverse sie mitgeschnitten hat. Nur die Konfiguration ist die, die der Step jetzt hat.",
         now: "Die Umgebung ist die von jetzt",
         nowHint: "Was dein Plugin dort liest, kann sich seit dem Aufruf geändert haben.",
         operationMissing: (message) =>
             `${message} selbst führt das Tool nicht aus. Hat Dataverse den Aufruf abgelehnt, findet dein Plugin die Änderung nicht in der Umgebung.`,
-        afterSaving: "Wenn die Änderung des Aufrufs nicht da ist, macht das Tool sie vorher noch einmal. Danach wird alles zurückgerollt.",
+        rolledBack:
+            "Ein Step nach dem Speichern findet die Änderung des Aufrufs. Ist sie nicht da, macht das Tool sie vorher noch einmal. Danach wird alles zurückgerollt.",
     },
     types: {
         Boolean: "Ja oder Nein",

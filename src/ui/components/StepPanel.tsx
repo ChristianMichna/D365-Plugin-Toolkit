@@ -27,8 +27,8 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
         ...(isReal ? [] : [...inputs, ...imageFacts, [m.user, runsAsSystem(step) ? m.system : userId ? m.otherUser : m.me] as const]),
     ] as const;
     const beforeSaving = message === "Delete" ? m.beforeDelete : m.beforeSaving;
-    const afterSaving = isReal ? capture.afterSaving : m.afterSaving;
-    const what = !changesRecord(message) ? (isReal ? capture : m).operationMissing(message) : stage === "PostOperation" ? afterSaving : beforeSaving;
+    const ofChange = isReal ? capture.rolledBack : stage === "PostOperation" ? m.afterSaving : beforeSaving;
+    const what = changesRecord(message) ? ofChange : (isReal ? capture : m).operationMissing(message);
     const lacks = lacksOf(step);
     const notes: Array<[string, string]> = [
         ...(isReal ? [[capture.same, capture.sameHint] as [string, string]] : []),

@@ -136,7 +136,9 @@ const recordedOf = (step: string) => ({ filter: `pluginstepid eq ${step} and pro
 
 /** Of the same calls as `loadRealCalls`. A recording can be large, so nobody asks for all of them again and again. */
 export const loadRealCallIds = async (client: DataverseClient, step: string): Promise<string[]> =>
-    (await getRows<LogRow>(client, collectionUrl("plugintracelogs", { select: ["plugintracelogid"], ...recordedOf(step) }))).map((row) => row.plugintracelogid);
+    (await getRows<Pick<LogRow, "plugintracelogid">>(client, collectionUrl("plugintracelogs", { select: ["plugintracelogid"], ...recordedOf(step) }))).map(
+        (row) => row.plugintracelogid,
+    );
 
 /** The newest calls of the step in the log, which Dataverse clears after a day. A row can take half a minute to get there. */
 export async function loadRealCalls(client: DataverseClient, step: string): Promise<RealCall[]> {

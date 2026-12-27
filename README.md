@@ -59,7 +59,7 @@ put back as soon as a call is there, when you stop, or after ten minutes.
 
 - If the window was closed before that, the next window of the tool for this environment does it. That also ends the wait of a window that is still open, which
   then says so.
-- When PPTB gives a waiting window another connection, the settings of the environment before stay changed until the tool is opened for it again. The window says so.
+- When PPTB gives a waiting window another connection, the settings of the environment before stay changed until the tool is opened for it again. The window says so, for the last such environment.
 - The tool only knows of its own windows on your computer. When a colleague waits in the same environment, whoever is done first ends the wait of the other.
 
 Once turned on, Dataverse needs up to half a minute until it misses no call. The recorded calls stay in the plug-in trace log, with all values, until Dataverse

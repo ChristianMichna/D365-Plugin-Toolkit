@@ -90,7 +90,7 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
         }
         expect(await states()).toEqual(before);
         expect(await loadRealCallIds(client, id)).toContain(calls[0]?.id);
-        expect(calls[0]).toMatchObject({ message, table: "account", error: expect.any(String) as string });
+        expect(calls[0]).toMatchObject({ message, table: "account", error: expect.not.stringContaining("Exception") as string });
         const target = { className: "Contoso.Sales.WatchAccount", api: null, step };
         return await runTarget(host.files, actions, await openBuild(host), target, [], false, calls[0]);
     } finally {

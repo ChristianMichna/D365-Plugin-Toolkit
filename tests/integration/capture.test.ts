@@ -37,6 +37,10 @@ test("records only until the next call is there, which stands before the earlier
     const done = store.getState().wait();
     await isWaiting();
     expect(settings()).toEqual({ log: 2, isMarked: true });
+    // Not every server knows at once that it has to record. This one only logs the call.
+    world.steps[0]!.enablepluginprofiler = false;
+    click(world, STEP);
+    world.steps[0]!.enablepluginprofiler = true;
     await vi.advanceTimersByTimeAsync(5000);
     expect(store.getState().phase).toBe("waiting");
     click(world, STEP, "The phone number is not complete.");
@@ -207,13 +211,16 @@ test("a window says so when another one ends its wait, and leaves the wait of th
     expect(settings()).toEqual({ log: 0, isMarked: false });
 });
 
-test("one query without an answer does not end the wait", async () => {
+test("a query without an answer now and then does not end the wait", async () => {
     vi.useFakeTimers();
     const { world, host, store, isWaiting } = await openCapture();
     const done = store.getState().wait();
     await isWaiting();
-    vi.spyOn(host.client, "getJson").mockRejectedValueOnce(new Error("No answer."));
-    await vi.advanceTimersByTimeAsync(3000);
+    const getJson = vi.spyOn(host.client, "getJson");
+    for (let times = 0; times < 4; times++) {
+        getJson.mockRejectedValueOnce(new Error("No answer."));
+        await vi.advanceTimersByTimeAsync(5000);
+    }
     expect(store.getState()).toMatchObject({ phase: "waiting", failure: null });
     click(world, STEP);
     await vi.advanceTimersByTimeAsync(3000);
