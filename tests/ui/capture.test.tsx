@@ -5,7 +5,7 @@ import { App } from "../../src/ui/App";
 import { inputs, openProject, result, runs, value } from "../support/openWindow";
 
 const STEP = "6f1c2a40-0000-4000-8000-0000000057e0";
-/** The window looks every two seconds. */
+/** The window looks every half second, and at the settings every five. */
 const SOON = { timeout: 5000 };
 
 async function openWaiting(change?: (world: FakeWorld) => void) {
@@ -80,13 +80,47 @@ test("runs a call once more when another plug-in has changed its values, and say
     // What the user looks at stays until they want to see the other one.
     expect(value("telephone1")).toBe('"0301234"');
     expect(calls()).toHaveLength(1);
-    await click("Lauf mit den geänderten Werten zeigen");
+    await user.click(await result().findByRole("button", { name: "Lauf mit den geänderten Werten zeigen" }, SOON));
     expect(value("telephone1")).toBe('"03099"');
     expect(result().queryByText(/Ein anderes Plugin hat die Werte/)).toBeNull();
     // From now on the call has the right values, whichever run is in view.
     await click("Frühere Läufe");
     await user.click(runs()[1]!);
     expect(value("telephone1")).toBe('"0301234"');
+    await run();
+    expect(value("telephone1")).toBe('"03099"');
+}, 20_000);
+
+test("a call whose second run has failed starts again with the changed values", async () => {
+    const { world, host, run, user } = await openWaiting((world) => (world.logsAfterMs = 2500));
+    clickInApp(world, STEP, null, { changedTo: "030 99" });
+    await waitFor(() => expect(value("telephone1")).toBe('"0301234"'), SOON);
+    const { execute } = host.actions;
+    host.actions.execute = () => Promise.reject(new Error("The sandbox is busy."));
+    expect(await inputs().findByText(/The sandbox is busy/, undefined, SOON)).toBeVisible();
+    host.actions.execute = execute;
+    expect(result().getByText(/Ein anderes Plugin hat die Werte/)).toBeVisible();
+    await user.click(calls()[0]!);
+    await run();
+    expect(value("telephone1")).toBe('"03099"');
+    expect(result().queryByText(/Ein anderes Plugin hat die Werte/)).toBeNull();
+}, 20_000);
+
+test("who waits again gets the values the log has brought meanwhile", async () => {
+    const { world, run, click, user } = await openWaiting((world) => {
+        // Somebody else has the log on, so it goes on after the wait.
+        world.plugintracelogsetting = 2;
+        world.steps[0]!.enablepluginprofiler = true;
+        world.logsAfterMs = 2500;
+    });
+    clickInApp(world, STEP, null, { changedTo: "030 99" });
+    await waitFor(() => expect(value("telephone1")).toBe('"0301234"'), SOON);
+    await click("Selbst eingeben");
+    await waitFor(() => expect(world.log).toHaveLength(1), SOON);
+    await click("Echter Klick in D365");
+    await waitFor(() => expect(calls()).toHaveLength(1), SOON);
+    await user.click(calls()[0]!);
+    expect(result().getByText(/Ein anderes Plugin hat die Werte/)).toBeVisible();
     await run();
     expect(value("telephone1")).toBe('"03099"');
 }, 20_000);

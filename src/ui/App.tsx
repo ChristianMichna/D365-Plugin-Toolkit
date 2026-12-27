@@ -10,6 +10,7 @@ import { createRunStore, isOfTarget, orderKey, type Run, type RunState } from ".
 import { workOf } from "../app/work";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import type { KnownBuild } from "../core/build";
+import type { RealCall } from "../core/capture";
 import { isSameFile } from "../core/debug";
 import type { Environment, ProjectFiles } from "../core/ports";
 import { findCode, nameOf, targetsOf, type Target } from "../core/run";
@@ -32,6 +33,8 @@ export const LANGUAGE = "language";
 /** The runs of a project. */
 const ofBuild = ({ runs }: RunState, build: KnownBuild | null): Run[] => runs.filter((run) => run.build.assembly === build?.assembly);
 
+const callsOf = ({ calls }: CaptureState): RealCall[] => (calls.status === "ready" ? calls.value : []);
+
 function createStores(host: WorkspaceHost) {
     const workspace = createWorkspaceStore(host);
     const runs = createRunStore(host, workspace.getState());
@@ -45,7 +48,7 @@ function createStores(host: WorkspaceHost) {
         const isWanted = () => capture.getState().step === id && capture.getState().phase === "waiting";
         /** The first one shows itself, and none takes the place of one the user looks at or has chosen. */
         const isAwaited = () => {
-            const work = workOf(targets, desk.getState(), ofBuild(runs.getState(), build.value), runs.getState());
+            const work = workOf(targets, desk.getState(), ofBuild(runs.getState(), build.value), runs.getState(), callsOf(capture.getState()));
             return work !== null && work.target === target && work.draft.isReal && !work.call;
         };
         if (target) void runs.getState().follow({ target, inputs: [], record: null, call }, { isWanted, isAwaited });
@@ -174,7 +177,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const ofProject = ofBuild(runs, build);
     const runsOf = (of: Target) => ofProject.filter((run) => isOfTarget(run, of));
     // What a class is asked for depends on what calls it.
-    const work = areCallersKnown ? workOf(targets, desk, ofProject, runs) : null;
+    const work = areCallersKnown ? workOf(targets, desk, ofProject, runs, callsOf(capture)) : null;
     const realStep = isReady && work?.draft.isReal ? (work.target.step?.id ?? null) : null;
     useEffect(() => {
         const { step, open } = stores.capture.getState();
@@ -211,7 +214,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     };
     const select = (target: Target) => {
         desk.show(target);
-        const chosen = workOf(targets, stores.desk.getState(), ofProject, runs);
+        const chosen = workOf(targets, stores.desk.getState(), ofProject, runs, callsOf(capture));
         // What stands on the left belongs to it.
         const run = ofProject.find((each) => isOfTarget(each, target) && orderKey(each) === chosen?.key);
         if (run) runs.show(run.id);

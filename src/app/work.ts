@@ -15,7 +15,7 @@ export interface Work {
     /** The user has not chosen a class of this project yet, and the first one is in view. */
     isUnchosen: boolean;
     draft: Draft;
-    /** The real call that is chosen, with the values its last run has got. */
+    /** The real call that is chosen. */
     call: RealCall | null;
     order: Omit<Order, "keep">;
     /** Of the order, see `orderKey`. */
@@ -29,6 +29,8 @@ export interface Work {
     shown: Run | null;
     /** Whether the one in view has other inputs than those that are entered. */
     isStale: boolean;
+    /** Another plug-in had changed the values of the real call in view just before it was the turn of the step. With the run that has got them. */
+    changed: { run: Run | null } | null;
     /** Those before the one in view that can be compared with it. */
     earlier: Run[];
     compared: Run | null;
@@ -41,8 +43,11 @@ const isListed = (targets: Target[], { selected }: DeskState): boolean =>
 const inView = (targets: Target[], selected: Target | null): Target | undefined =>
     targets.find((each) => selected && idOf(each) === idOf(selected)) ?? targets.find(({ className }) => className === selected?.className) ?? targets[0];
 
-/** @param runs Those of the project. */
-export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: seen, compared }: RunState): Work | null {
+/**
+ * @param runs Those of the project.
+ * @param calls Those of the step in view that Dataverse has recorded, as far as the window knows them.
+ */
+export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: seen, compared }: RunState, calls: RealCall[]): Work | null {
     const target = inView(targets, desk.selected);
     if (!target) return null;
     const entered = draftFor(target, desk.drafts);
@@ -54,13 +59,20 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
     const seenRun = own.find((run) => run.id === last);
     // The first call opens itself, so it is chosen until the user chooses another one.
     const chosen = draft.isReal ? (draft.call ?? seenRun?.call ?? null) : null;
-    const call = own.find(({ call }) => call && call.id === chosen?.id)?.call ?? chosen;
+    /** With the values of the log, once it has the call. */
+    const asLogged = (call: RealCall): RealCall => {
+        const known = [call, ...calls, ...own.flatMap((run) => run.call ?? [])];
+        return known.find(({ id, isLogged }) => isLogged && id === call.id) ?? call;
+    };
+    const call = chosen && asLogged(chosen);
     const order = { target: tried, inputs: draft.inputs, record: draft.record, call };
     const key = orderKey(order);
     // One the user has not looked at yet only comes up with its own inputs.
     const shown = seenRun ?? own.find((run) => orderKey(run) === key) ?? null;
     const { problems } = prepare(tried, draft.inputs, draft.record?.id ?? null);
     const earlier = shown ? earlierRuns(own, shown) : [];
+    const { recorded } = shown?.call ? asLogged(shown.call) : {};
+    const hasOldValues = shown?.call && recorded !== undefined && !hasSameValues(shown.call.recorded, recorded);
     return {
         target,
         tried,
@@ -77,6 +89,7 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
         runs: own,
         shown,
         isStale: shown !== null && orderKey(shown) !== key,
+        changed: hasOldValues ? { run: own.find(({ call }) => call && call.id === shown.call?.id && hasSameValues(call.recorded, recorded)) ?? null } : null,
         earlier,
         compared: (compared?.run === shown?.id && earlier.find((run) => run.id === compared?.before)) || null,
     };
@@ -85,9 +98,3 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
 /** The last run with the same inputs and another build. What a correction has done shows between the two. */
 export const beforeCorrection = ({ shown, earlier }: Work): Run | null =>
     (shown && earlier.find((run) => isSameInput(run, shown) && run.build.builtAt !== shown.build.builtAt)) ?? null;
-
-/** The last run of the same real call, when that has got other values: another plug-in had changed them just before it was the turn of the step. */
-export function withChangedValues({ shown, runs }: Work): Run | null {
-    const last = shown?.call && runs.find(({ call }) => call?.id === shown.call?.id);
-    return last?.call && shown?.call && !hasSameValues(last.call.recorded, shown.call.recorded) ? last : null;
-}

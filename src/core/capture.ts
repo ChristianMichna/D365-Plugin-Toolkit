@@ -51,8 +51,8 @@ interface Host {
 
 /** Of `plugintracelogsetting`: every call is logged, not only a failed one. */
 const ALL = 2;
-/** Dataverse ends a call after two minutes, and the tool makes two. */
-const LONGEST_CHANGE_MS = 5 * 60_000;
+/** Dataverse ends a call after two minutes, and the tool makes three. */
+const LONGEST_CHANGE_MS = 7 * 60_000;
 /** More than one click sets off. */
 const MOST_CALLS = 50;
 

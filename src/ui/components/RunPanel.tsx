@@ -35,6 +35,7 @@ interface FinishedProps {
     /** With the same inputs and the build before. */
     before: Run | null;
     onCompare: (before: Run) => void;
+    hasOldValues: boolean;
     onShowChanged: (() => void) | null;
     /** The next one is on its way. */
     isRunning: boolean;
@@ -51,6 +52,7 @@ function Finished({
     isNewBuild,
     before,
     onCompare,
+    hasOldValues,
     onShowChanged,
     isRunning,
     debug,
@@ -81,7 +83,7 @@ function Finished({
             {(onMove) => (
                 <>
                     <Outcome
-                        tone={isRunning ? "busy" : isStale || isBeforeEnded || onShowChanged ? "warn" : crash ? "bad" : "good"}
+                        tone={isRunning ? "busy" : isStale || isBeforeEnded || hasOldValues ? "warn" : crash ? "bad" : "good"}
                         title={isRunning ? m.form.running : title}
                         actions={
                             <>
@@ -91,13 +93,11 @@ function Finished({
                         }
                     >
                         {(isStale || isBeforeEnded) && !isRunning && <p className="stale">{isBeforeEnded ? m.debug.isBeforeEnded : m.result.isStale}</p>}
+                        {hasOldValues && !isRunning && <p className="stale">{m.result.hasOldValues}</p>}
                         {onShowChanged && !isRunning && (
-                            <>
-                                <p className="stale">{m.result.isChanged}</p>
-                                <button type="button" className="link" onClick={onShowChanged}>
-                                    {m.result.showChanged}
-                                </button>
-                            </>
+                            <button type="button" className="link" onClick={onShowChanged}>
+                                {m.result.showChanged}
+                            </button>
                         )}
                         {isBlind && !isRunning && <p className="stale">{m.debug.isBlind}</p>}
                         {isKept && <p className="stale">{m.result.isKept}</p>}
@@ -141,7 +141,9 @@ interface Props {
     /** With the same inputs and the build before. */
     before: Run | null;
     onCompare: (before: Run) => void;
-    /** The real call has run once more, because another plug-in had changed its values. Null when it has not. */
+    /** Another plug-in had changed the values of the real call after the tool has heard them. */
+    hasOldValues: boolean;
+    /** Null when it has not run with the changed values. */
     onShowChanged: (() => void) | null;
     /** The user has ended a run after the one in view. */
     isBeforeEnded: boolean;
@@ -173,6 +175,7 @@ export function RunPanel({
     isNewBuild,
     before,
     onCompare,
+    hasOldValues,
     onShowChanged,
     isBeforeEnded,
     isRunning,
@@ -223,6 +226,7 @@ export function RunPanel({
                             isNewBuild={isNewBuild}
                             before={before}
                             onCompare={onCompare}
+                            hasOldValues={hasOldValues}
                             onShowChanged={onShowChanged}
                             isBeforeEnded={isBeforeEnded}
                             isRunning={isRunning}

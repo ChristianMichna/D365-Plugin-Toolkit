@@ -15,6 +15,9 @@ namespace PluginToolkit
         /// <summary>The window needs not be there any more to end it.</summary>
         static readonly TimeSpan Longest = TimeSpan.FromHours(1);
 
+        /// <summary>Dataverse ends everything when plug-ins set each other off more often than that.</summary>
+        const int Deepest = 8;
+
         readonly string configuration;
 
         /// <param name="configuration">When it ends, who waits, the largest note, then the id and the name of the step it listens for.</param>
@@ -27,6 +30,7 @@ namespace PluginToolkit
                 var parts = configuration.Split(new[] { ' ' }, 5);
                 if (DateTime.UtcNow > DateTime.Parse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal)) return;
                 var context = (IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext));
+                if (context.Depth >= Deepest) return;
                 var body = Convert.ToBase64String(RealCall.Write(context, new EntityReference("sdkmessageprocessingstep", Guid.Parse(parts[3])) { Name = parts[4] }));
                 if (body.Length <= int.Parse(parts[2], CultureInfo.InvariantCulture)) Note(context.OwningExtension.Id, Guid.Parse(parts[1]), body, AsSystem(services));
             }

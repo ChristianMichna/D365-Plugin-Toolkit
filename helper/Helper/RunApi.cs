@@ -29,7 +29,7 @@ namespace PluginToolkit
         {
             var request = Wire.Read<Request>(packed);
             if (request.Helper != Version) throw new InvalidPluginExecutionException(Wire.OtherVersion + Version);
-            // These change nothing, so there is nothing to roll back.
+            // There is nothing to roll back: what listens has to stay, and the others change nothing.
             keep = true;
             if (request.Do == "describe") return Wire.Write(Runner.Describe(request));
             if (request.Do == "names") return Wire.Write(Runner.FindNames(request));

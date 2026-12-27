@@ -41,9 +41,13 @@ public class ListenTests
     static Entity Listening(Sandbox sandbox) => sandbox.Rows.Single(row => row.LogicalName == "sdkmessageprocessingstep" && row.Id == Listener);
 
     /// <summary>The call Dataverse makes to the step that listens. It only differs in the step.</summary>
-    static RealCall Heard()
+    static RealCall Heard(byte depth = 3)
     {
-        var call = RealCall.Read(Convert.ToBase64String(RealCallTests.Update));
+        var bytes = RealCallTests.Update.ToArray();
+        // Field 22 is the depth, and the parent with its own comes after it.
+        bytes[bytes.AsSpan().IndexOf(new byte[] { 176, 1, 3 }) + 2] = depth;
+        var call = RealCall.Read(Convert.ToBase64String(bytes));
+        Assert.Equal(depth, call.Depth);
         call.OwningExtension.Id = Listener;
         return call;
     }
@@ -93,6 +97,8 @@ public class ListenTests
         ((Entity)large.InputParameters["Target"])["description"] = new string('x', 4_000_000);
         sandbox.Listen(configuration, large);
         sandbox.Listen("", Heard());
+        // The note would be one plug-in too deep for Dataverse.
+        sandbox.Listen(configuration, Heard(depth: 8));
         Assert.DoesNotContain(sandbox.Rows, row => row.LogicalName == "annotation");
         // Whoever administrates the environment can allow less.
         sandbox.Row("organization")["maxuploadfilesize"] = 1000;

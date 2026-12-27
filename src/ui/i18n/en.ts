@@ -326,7 +326,7 @@ export const en = {
         newBuild: (time: string) => `First run with the build of ${time}`,
         isBefore: "Below is still the run before.",
         isStale: "The inputs have changed. This is still the run before.",
-        isChanged: "Another plug-in changed the values in D365 before it was this step's turn. Your code has run once more with those.",
+        hasOldValues: "Another plug-in changed the values in D365 before it was this step's turn. This run still has the old ones.",
         showChanged: "Show the run with the changed values",
         keeps: "This run changes data for good",
         crashAt: (line: number, file: string) => `Failed at line ${line} of ${file}`,

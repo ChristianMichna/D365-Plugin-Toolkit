@@ -311,7 +311,7 @@ export const de: Messages = {
         newBuild: (time) => `Erster Lauf mit dem Build von ${time}`,
         isBefore: "Darunter ist noch der Lauf davor zu sehen.",
         isStale: "Die Eingaben sind geändert. Zu sehen ist noch der Lauf davor.",
-        isChanged: "Ein anderes Plugin hat die Werte in D365 noch geändert, bevor dieser Step dran war. Dein Code ist damit noch einmal gelaufen.",
+        hasOldValues: "Ein anderes Plugin hat die Werte in D365 noch geändert, bevor dieser Step dran war. Dieser Lauf hat noch die alten.",
         showChanged: "Lauf mit den geänderten Werten zeigen",
         keeps: "Dieser Lauf ändert Daten dauerhaft",
         crashAt: (line, file) => `Absturz in Zeile ${line} von ${file}`,

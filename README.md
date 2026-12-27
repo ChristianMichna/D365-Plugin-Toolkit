@@ -89,7 +89,7 @@ needs up to half a minute to log a call, so the helper also listens along: it re
 it, and the call comes out of the log. Another plug-in of the same rank can change the values after the helper has heard them and before it is the turn of your
 step. When the log shows that, the call runs once more with those values. Before the helper listens, it tries out whether the environment takes such a note at
 all, because a refused one would end the change it belongs to. Where it does not, only the log is left. The step never makes a change fail, writes nothing any
-more after an hour, and other plug-ins and flows do not see its notes.
+more after an hour, and other plug-ins and flows are left out when it writes. When the tool deletes the notes, those that wait for that are set off.
 
 Everything is put back, and the step and its notes are deleted, when you stop, look at something else, or no call has come for ten minutes. Until then the tool
 goes on waiting, and runs each new call with your code. Calls that a trial of the tool sets off itself are left out.

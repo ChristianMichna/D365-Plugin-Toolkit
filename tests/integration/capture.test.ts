@@ -159,6 +159,25 @@ test("the settings are back although a note cannot be deleted, and the next try 
     expect(store.getState()).toMatchObject({ isClean: true, leftOn: null });
 });
 
+test("two windows that clean up at the same time do not alarm anybody", async () => {
+    vi.useFakeTimers();
+    const { world, host, store, listening, isWaiting } = await openCapture();
+    const done = store.getState().wait();
+    await isWaiting();
+    click(world, STEP);
+    const { remove } = host.actions;
+    // Another window is always a little faster.
+    host.actions.remove = async (table, id) => {
+        await remove(table, id);
+        await remove(table, id);
+    };
+    store.getState().stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(listening()).toEqual({ steps: 0, notes: 0 });
+    expect(store.getState()).toMatchObject({ isClean: true, leftOn: null });
+});
+
 test("waits again after an answer that did not come", async () => {
     const { host, store, isWaiting, settings } = await openCapture();
     const getJson = host.client.getJson.bind(host.client);
@@ -327,7 +346,7 @@ test("looks again when a window was closed while Dataverse still changed the set
     const next = await openWindow(host);
     await next.getState().restore();
     expect(next.getState().leftOn).toMatchObject({ reason: "unsettled" });
-    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    await vi.advanceTimersByTimeAsync(7 * 60_000);
     expect(settings()).toEqual({ log: 2, isMarked: false });
     await next.getState().restore();
     expect(next.getState().leftOn).toBeNull();
