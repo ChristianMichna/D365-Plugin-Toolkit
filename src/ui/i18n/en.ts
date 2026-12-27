@@ -466,7 +466,7 @@ export const en = {
             check: {
                 short: "Finds wrong table and column names",
                 text: "Looks up the names from your code in the environment, without running it.",
-                ask: ["Does my plug-in project use tables or columns that this environment does not have?"],
+                ask: ["Does my plug-in project in C:\\Source\\Contoso use tables or columns that this environment does not have?"],
             },
             run: {
                 short: "Runs your code and finds the error",
@@ -475,17 +475,17 @@ export const en = {
             },
             recording: {
                 short: "Shows a run line by line",
-                text: "What each line has set and what Dataverse has answered. Only for runs your AI has started, until the ToolBox closes.",
+                text: "What each line has set and what Dataverse has answered. Only for the last runs your AI has started, until the ToolBox closes.",
                 ask: ["In which line does the discount become 0, and why?"],
             },
             compare: {
                 short: "Compares two runs",
-                text: "Finds the step from which they differ. Only for runs your AI has started, until the ToolBox closes.",
+                text: "Finds the step from which they differ. Only for the last runs your AI has started, until the ToolBox closes.",
                 ask: ["What does the code do differently since your correction?"],
             },
             test: {
                 short: "Runs your test cases",
-                text: "Those you have saved in this window. Names the ones that come out differently now.",
+                text: "Those you have saved in this window. Names the ones that come out differently now. What run does not roll back stays here, too.",
                 ask: ["Run my test cases. Does everything still come out as expected?"],
             },
         },
@@ -500,8 +500,9 @@ export const en = {
             'Click "Connect" for Claude Desktop (needs Node.js) or Visual Studio Code.',
             'Restart Claude Desktop. In Visual Studio Code, press Ctrl+Shift+P, choose "MCP: List Servers" and start "pptb".',
         ],
-        claudeCode: 'Claude Code instead needs this command, with the "Auth Header Value" from the MCP page as TOKEN:',
-        privacy: 'It only works in environments set to "Dev" in PPTB. The provider of your AI gets your code and real data of the environment.',
+        claudeCode: 'For Claude Code, run this command instead of steps 2 and 3, with the "Auth Header Value" from the MCP page as TOKEN:',
+        privacy:
+            'It only works in environments that are set to "Dev" in PPTB and have the helper. The provider of your AI gets your code and real data of the environment. PPTB also tells it the names and addresses of your connections.',
     },
 };
 

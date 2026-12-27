@@ -451,7 +451,7 @@ export const de: Messages = {
             check: {
                 short: "Findet falsche Tabellen- und Spaltennamen",
                 text: "Schlägt die Namen aus deinem Code in der Umgebung nach, ohne ihn auszuführen.",
-                ask: ["Benutzt mein Plugin-Projekt Tabellen oder Spalten, die es in dieser Umgebung nicht gibt?"],
+                ask: ["Benutzt mein Plugin-Projekt in C:\\Source\\Contoso Tabellen oder Spalten, die es in dieser Umgebung nicht gibt?"],
             },
             run: {
                 short: "Führt deinen Code aus und findet den Fehler",
@@ -460,17 +460,17 @@ export const de: Messages = {
             },
             recording: {
                 short: "Zeigt einen Lauf Zeile für Zeile",
-                text: "Was jede Zeile gesetzt und was Dataverse geantwortet hat. Nur für Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
+                text: "Was jede Zeile gesetzt und was Dataverse geantwortet hat. Nur für die letzten Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
                 ask: ["In welcher Zeile wird der Rabatt 0, und warum?"],
             },
             compare: {
                 short: "Vergleicht zwei Läufe",
-                text: "Findet den Schritt, ab dem sie sich unterscheiden. Nur für Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
+                text: "Findet den Schritt, ab dem sie sich unterscheiden. Nur für die letzten Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
                 ask: ["Was macht der Code seit deiner Korrektur anders?"],
             },
             test: {
                 short: "Führt deine Testfälle aus",
-                text: "Die, die du in diesem Fenster gespeichert hast. Nennt die, bei denen jetzt etwas anderes herauskommt.",
+                text: "Die, die du in diesem Fenster gespeichert hast. Nennt die, bei denen jetzt etwas anderes herauskommt. Was run nicht zurückrollt, bleibt auch hier.",
                 ask: ["Führ meine Testfälle aus. Kommt noch überall das Erwartete heraus?"],
             },
         },
@@ -485,7 +485,8 @@ export const de: Messages = {
             "Klick bei Claude Desktop (braucht Node.js) oder Visual Studio Code auf „Connect“.",
             "Starte Claude Desktop neu. In Visual Studio Code drückst du Strg+Umschalt+P, wählst „MCP: List Servers“ und startest „pptb“.",
         ],
-        claudeCode: "Claude Code braucht stattdessen diesen Befehl, mit dem „Auth Header Value“ von der MCP-Seite als TOKEN:",
-        privacy: "Das geht nur in Umgebungen, die in PPTB als „Dev“ eingetragen sind. Der Anbieter deiner KI bekommt deinen Code und echte Daten der Umgebung.",
+        claudeCode: "Für Claude Code führst du statt Schritt 2 und 3 diesen Befehl aus, mit dem „Auth Header Value“ von der MCP-Seite als TOKEN:",
+        privacy:
+            "Das geht nur in Umgebungen, die in PPTB als „Dev“ eingetragen sind und den Helfer haben. Der Anbieter deiner KI bekommt deinen Code und echte Daten der Umgebung. PPTB nennt ihm auch die Namen und Adressen deiner Verbindungen.",
     },
 };
