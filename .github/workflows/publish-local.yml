@@ -1,5 +1,6 @@
 # Publishes the program for the computer of the user (helper/Local) on nuget.org, where the ToolBox gets it. Started by hand, only for a new version.
 # There is no key: nuget.org trusts this workflow of this repository (Trusted Publishing).
+# The actions are named by their commit, because a tag can be moved to other code later.
 name: Publish the local program
 
 on:
@@ -15,8 +16,8 @@ jobs:
         runs-on: ubuntu-latest
         timeout-minutes: 15
         steps:
-            - uses: actions/checkout@v4
-            - uses: actions/setup-dotnet@v4
+            - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+            - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
               with:
                   dotnet-version: 8.0.x
             - run: dotnet build -c Release helper/Samples/Sales
@@ -24,7 +25,7 @@ jobs:
             - run: dotnet pack -c Release -p:ContinuousIntegrationBuild=true -o package helper/Local
             # nuget.org adds its own signature to the package, so the file inside is what can be checked later.
             - run: cp helper/Local/bin/Release/net8.0/D365PluginToolkit.Local.dll package
-            - uses: actions/upload-artifact@v4
+            - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
               with:
                   name: package
                   path: package
@@ -38,17 +39,17 @@ jobs:
             id-token: write
             attestations: write
         steps:
-            - uses: actions/download-artifact@v4
+            - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
               with:
                   name: package
                   path: package
-            - uses: actions/attest-build-provenance@v2
+            - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
               with:
                   subject-path: package/*
-            - uses: actions/setup-dotnet@v4
+            - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
               with:
                   dotnet-version: 8.0.x
-            - uses: NuGet/login@v1
+            - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
               id: login
               with:
                   user: ChristianMichna
