@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -30,9 +30,9 @@ function run(command: string, args: string[], cwd: string, env: Record<string, s
     return result.stdout;
 }
 
-function commit(root: string, date: string): void {
+function commit(root: string): void {
     const identity = ["-c", "user.name=Ada", "-c", "user.email=ada@example.com", "-c", "commit.gpgsign=false"];
-    run("git", [...identity, "commit", "--quiet", "--allow-empty", "--no-verify", "-m", "change"], root, { GIT_COMMITTER_DATE: date });
+    run("git", [...identity, "commit", "--quiet", "--allow-empty", "--no-verify", "-m", "change"], root);
 }
 
 /** A tiny built tool in a git repository: what a build leaves behind, as far as the marketplace needs it. */
@@ -57,11 +57,19 @@ function builtTool(version = "0.1.0"): string {
     writeFileSync(join(root, "src", "secret.ts"), "export {}");
     writeFileSync(join(root, ".env.local"), "TOKEN=1");
     run("git", ["init", "--quiet"], root);
-    commit(root, "2026-12-26T14:31:05Z");
+    commit(root);
     return root;
 }
 
 const publish = (root: string, key = KEY) => run(process.execPath, [script], root, { MARKETPLACE_KEY: key });
+
+/** What a build server gets: the newest commit without the ones before it. */
+function shallowClone(root: string): string {
+    const clone = join(temporaryFolder(), "clone");
+    run("git", ["clone", "--quiet", "--depth", "1", `file://${root}`, clone], root);
+    cpSync(root, clone, { recursive: true, filter: (path) => !path.startsWith(join(root, ".git")) });
+    return clone;
+}
 
 const readRegistry = (root: string) => JSON.parse(readFileSync(join(root, "marketplace", KEY, "registry.json"), "utf8")) as Registry;
 
@@ -91,8 +99,9 @@ describe("Building the files of the private marketplace", () => {
 
     it("gives every later commit a higher version, so the ToolBox offers the update, also after the version was raised by hand", () => {
         const root = builtTool();
-        const versions = ["2026-12-26T14:31:06Z", "2026-12-26T23:59:59Z", "2027-01-01T00:00:00Z"].map((date) => {
-            commit(root, date);
+        // Enough to get from one digit to two.
+        const versions = Array.from({ length: 10 }, () => {
+            commit(root);
             publish(root);
             return readRegistry(root).tools[0]!.version;
         });
@@ -101,6 +110,24 @@ describe("Building the files of the private marketplace", () => {
         versions.push(readRegistry(root).tools[0]!.version);
 
         for (const [index, version] of versions.slice(1).entries()) expect(isUpdate(version, versions[index]!)).toBe(true);
+    });
+
+    it("counts all commits, also where only the newest one was fetched", () => {
+        const root = builtTool();
+        commit(root);
+        commit(root);
+        const clone = shallowClone(root);
+
+        publish(clone);
+
+        expect(readRegistry(clone).tools[0]!.version).toBe("0.1.3");
+    });
+
+    it("refuses to build when the other commits cannot be fetched, because the count would be too low for an update", () => {
+        const clone = shallowClone(builtTool());
+        run("git", ["remote", "remove", "origin"], clone);
+
+        expect(() => publish(clone)).toThrow(/origin/);
     });
 
     it("gives the same commit the same version, so building it again offers no update", () => {
@@ -115,7 +142,7 @@ describe("Building the files of the private marketplace", () => {
     it("serves only the newest archive", () => {
         const root = builtTool();
         publish(root);
-        commit(root, "2026-12-27T08:00:00Z");
+        commit(root);
         publish(root);
 
         expect(readdirSync(join(root, "marketplace", KEY)).sort()).toEqual(["registry.json", readRegistry(root).tools[0]!.downloadUrl].sort());

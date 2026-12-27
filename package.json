@@ -1,6 +1,6 @@
 {
     "name": "d365-plugin-toolkit",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "private": true,
     "description": "Run local plug-in code directly in a Dev environment of Dynamics 365 / Dataverse, and see what every line did.",
     "license": "MIT",
