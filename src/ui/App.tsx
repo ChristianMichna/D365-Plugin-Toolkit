@@ -217,13 +217,13 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         <div className="app">
             <Header environment={environment} build={isReady ? build : null} locale={locale} onLocale={onLocale} onChangeProject={() => setSetup(true)}>
                 <AiGuide copyText={(text) => host.copyText(text)} />
-                {/* A run that changes data is only started from its form, where the user confirms it. */}
-                {isReady && shown && !shown.keep && !isDebugShown && (
+                {isReady && shown && !isDebugShown && (
                     <>
                         <DebugButton debug={debug} onClick={() => startDebug(orderOf(shown))} />
                         <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => void runs.start(orderOf(shown))}>
                             <Icon name="play" />
-                            {runs.current ? m.form.running : m.result.again}
+                            {/* A run that changes data is only started from its form, where the user confirms it. */}
+                            {runs.current ? m.form.running : shown.keep ? m.form.startTrial : m.result.again}
                         </button>
                     </>
                 )}

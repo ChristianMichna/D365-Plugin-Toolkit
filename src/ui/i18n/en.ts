@@ -126,7 +126,7 @@ export const en = {
         runs: "Runs",
         noRuns: "No run yet.",
         crashed: (line: number | null) => (line === null ? "Failed" : `Failed at line ${line}`),
-        succeeded: "Completed",
+        succeeded: (isKept: boolean): string => (isKept ? "Completed, data kept" : "Completed"),
         missing: (files: string) => `The build needs files that are not next to it: ${files}. Code that uses them will fail.`,
     },
     form: {

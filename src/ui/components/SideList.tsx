@@ -116,7 +116,7 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                                     {run.target.step && `, ${run.target.step.message}`}
                                 </span>
                                 <span className="secondary">
-                                    {crash ? m.list.crashed(step === null ? null : (steps[step]?.line ?? null)) : m.list.succeeded}
+                                    {crash ? m.list.crashed(step === null ? null : (steps[step]?.line ?? null)) : m.list.succeeded(run.keep)}
                                 </span>
                             </span>
                             <span className="secondary">{m.time(run.at)}</span>

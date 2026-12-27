@@ -952,6 +952,16 @@ button.line-number:hover {
     background: var(--accent-surface);
 }
 
+/* The name of an exception or a type is one long word. */
+.value > strong,
+.value .line > * {
+    overflow-wrap: anywhere;
+}
+
+.value .line {
+    flex-wrap: wrap;
+}
+
 .value .name {
     font-family: var(--font-mono);
     font-weight: 500;

@@ -1,4 +1,4 @@
-import { act, screen, waitForElementToBeRemoved } from "@testing-library/react";
+import { act, screen, within, waitForElementToBeRemoved } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { openProject } from "../support/openWindow";
 
@@ -42,10 +42,18 @@ test("keeps data only after the user has confirmed it, and never by running agai
     await user.click(start);
     expect(await screen.findByText("Daten behalten")).toBeVisible();
     expect(world.asked).toMatchObject([{ keep: true }]);
-    expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
-    // The next run has to be confirmed anew.
+    // The next one has to be confirmed anew.
     await click("Eingaben ändern");
     expect(screen.getByRole("button", { name: "Ausführen und Daten behalten" })).toBeDisabled();
+    // The same inputs again are a trial, and the button says so.
+    const kept = () => within(screen.getByRole("group", { name: "Läufe" })).getAllByRole("button", { name: /Daten behalten/ });
+    await user.click(kept()[0]!);
+    expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Mit Haltepunkten starten" })).toBeEnabled();
+    await click("Probelauf starten");
+    expect(await screen.findByText("Alles zurückgerollt")).toBeVisible();
+    expect(world.asked).toMatchObject([{ keep: true }, { keep: false }]);
+    expect(kept()).toHaveLength(1);
 });
 
 test("a class without a Custom API gets inputs of the user, records with columns too", async () => {
