@@ -557,6 +557,11 @@ pre.bad {
     flex: 1 1 0;
 }
 
+/* Wraps within itself, so that the way to start stays in the first line. */
+.from-api {
+    flex: 1000 1 260px;
+}
+
 .menu {
     position: relative;
     min-width: 0;

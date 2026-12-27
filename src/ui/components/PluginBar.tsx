@@ -156,7 +156,7 @@ export function PluginBar({ build, callers, onFindCallers, environment, selected
             <div className="line wrap">
                 {selected && <ClassMenu {...menu} selected={selected} isKnown={isKnown} />}
                 {selected?.api ? (
-                    <span className="space">{m.form.fromApi(selected.api.name)}</span>
+                    <span className="from-api">{m.form.fromApi(selected.api.name)}</span>
                 ) : (
                     selected && (
                         <button type="button" className="button large when" aria-expanded={isOpen} onClick={() => setOpened(!isOpen)}>
@@ -166,7 +166,7 @@ export function PluginBar({ build, callers, onFindCallers, environment, selected
                     )
                 )}
                 {isOther && isKnown && <span className="hint">{m.list.notRegistered(environment)}</span>}
-                {!selected?.api && <span className="space" />}
+                <span className="space" />
                 {tried && (
                     <span className={keep ? "safe warn" : "safe"}>
                         <Icon name={keep ? "save" : "undo"} />

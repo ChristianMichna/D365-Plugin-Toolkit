@@ -43,6 +43,7 @@ function ProjectStep({ workspace }: { workspace: WorkspaceState }) {
     const { project: m } = useMessages().setup;
     const { projects, project, build } = workspace;
     const isHelperReady = workspace.helper.status === "ready" && workspace.helper.value.kind === "ready";
+    const canChoose = isHelperReady && projects.status !== "loading";
     const found = projects.status === "ready" ? projects.value : null;
     return (
         <section className="panel step" aria-labelledby="project-step">
@@ -74,8 +75,8 @@ function ProjectStep({ workspace }: { workspace: WorkspaceState }) {
                 <LoadState of={build} busy={m.reading} onRetry={() => void workspace.selectProject(project)} />
                 <button
                     type="button"
-                    className={isHelperReady && !found ? "button primary" : "button"}
-                    disabled={!isHelperReady || projects.status === "loading"}
+                    className={canChoose && !found ? "button primary" : "button"}
+                    disabled={!canChoose}
                     onClick={() => void workspace.chooseFolder()}
                 >
                     <Icon name="folder" />
