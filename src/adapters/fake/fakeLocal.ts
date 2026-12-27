@@ -35,8 +35,13 @@ export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) 
             exited();
         };
         crash = exit;
+        const ask = (what: string) =>
+            environment({ request: pack({ helper: world.helper, do: what }) }).catch((error: unknown) => {
+                // Of an error only the words reach another program.
+                throw new Error(messageOf(error));
+            });
         const run = async (request: RunRequest): Promise<{ recording: string }> => {
-            await environment({ request: pack({ helper: world.helper, do: "context" }) });
+            await ask("context");
             const recording = JSON.parse(record(request)) as RawRecording;
             const name = request.className.slice(request.className.lastIndexOf(".") + 1);
             const methods = new Map<number, number>();
@@ -51,7 +56,7 @@ export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) 
                 }
                 if (event[0] === "c") {
                     try {
-                        await environment({ request: pack({ helper: world.helper, do: "calls" }) });
+                        await ask("calls");
                     } catch (error) {
                         // The real one also comes back with what it has until then.
                         const soFar = { ...recording, outputs: [], target: [], events: recording.events.slice(0, index) };
