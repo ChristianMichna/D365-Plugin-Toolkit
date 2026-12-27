@@ -32,6 +32,8 @@ function matches(row: Row, filter: string): boolean {
         return String(row[contains[1] ?? ""])
             .toLowerCase()
             .includes((contains[2] ?? "").replaceAll("''", "'").toLowerCase());
+    const filled = /^(\w+) ne null$/.exec(filter)?.[1];
+    if (filled) return row[filled] !== null;
     const equals = /^([\w/]+) eq (?:'(.*)'|([\w-]+))$/.exec(filter);
     if (!equals) throw new Error(`The demo does not know this filter: ${filter}`);
     const value = (equals[1] ?? "").split("/").reduce<unknown>((within, name) => (within as Row)[name], row);
@@ -95,7 +97,7 @@ function createClient(world: FakeWorld): DataverseClient {
                 return { ...row };
             }
             const filter = options.get("$filter");
-            const rows = rowsOf(path).filter((row) => !filter || matches(row, filter));
+            const rows = rowsOf(path).filter((row) => !filter || filter.split(" and ").every((part) => matches(row, part)));
             const [order, direction] = options.get("$orderby")?.split(" ") ?? [];
             if (order) rows.sort((a, b) => String(a[order]).localeCompare(String(b[order])) * (direction === "desc" ? -1 : 1));
             const found = rows.slice(0, Number(options.get("$top") ?? rows.length));

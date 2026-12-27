@@ -42,7 +42,7 @@ namespace PluginToolkit
             var factory = (IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory));
             var made = request.Call == null ? new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request, factory) : null;
             var context = made ?? (IPluginExecutionContext)RealCall.Read(request.Call);
-            var step = made == null ? new StepRun(request.Step, context, factory) : made.Step;
+            var step = made == null ? new StepRun(context, factory) : made.Step;
             var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
             var own = new RunServices(services, context, recorder);
             Exception error = null;

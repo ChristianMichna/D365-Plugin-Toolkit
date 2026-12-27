@@ -2,7 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { WorkspaceHost } from "../../src/app/workspaceStore";
 import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../src/core/build";
-import { endCapture, loadRealCalls, startCapture, type RealCall } from "../../src/core/capture";
+import { endCapture, loadRealCallIds, loadRealCalls, startCapture, type RealCall } from "../../src/core/capture";
 import { loadValues } from "../../src/core/change";
 import { loadColumns } from "../../src/core/columns";
 import { loadCustomApis } from "../../src/core/customApis";
@@ -77,7 +77,7 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
         const step = (await loadSteps(client, host.assembly)).find((each) => each.id === id)!;
         let calls: RealCall[] = [];
         try {
-            await startCapture(host, "https://contract.example", id);
+            await startCapture(host, "https://contract.example", id, "contract");
             expect(await states()).toEqual({ setting: 2, isMarked: true });
             // Not every server of Dataverse knows at once that it has to record, and a row can take half a minute.
             for (let tries = 0; tries < 40 && !calls.length; tries++) {
@@ -89,6 +89,7 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
             await endCapture(host, "https://contract.example");
         }
         expect(await states()).toEqual(before);
+        expect(await loadRealCallIds(client, id)).toContain(calls[0]?.id);
         expect(calls[0]).toMatchObject({ message, table: "account", error: expect.any(String) as string });
         const target = { className: "Contoso.Sales.WatchAccount", api: null, step };
         return await runTarget(host.files, actions, await openBuild(host), target, [], false, calls[0]);

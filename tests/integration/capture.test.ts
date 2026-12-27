@@ -67,6 +67,70 @@ test("the next window puts back what a closed one has left on", async () => {
     expect(settings()).toEqual({ log: 1, isMarked: false });
 });
 
+test.each(["sdkmessageprocessingstep", "organization"])("puts everything back when Dataverse changes the %s only after the tool has given up", async (slow) => {
+    vi.useFakeTimers();
+    const { host, store, settings } = await openCapture();
+    const { update } = host.actions;
+    let isSlow = true;
+    host.actions.update = async (table, ...change) => {
+        if (table === slow && isSlow) {
+            isSlow = false;
+            await new Promise((resolve) => setTimeout(resolve, 70_000));
+        }
+        return update(table, ...change);
+    };
+    const done = store.getState().wait();
+    await vi.advanceTimersByTimeAsync(65_000);
+    await done;
+    expect(store.getState()).toMatchObject({ phase: "off", isBack: false, failure: { reason: "timeLimit" }, leftOn: { reason: "timeLimit" } });
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(settings()).toEqual({ log: 0, isMarked: false });
+    expect(store.getState().leftOn).toBeNull();
+});
+
+test("a step that somebody else has marked stays so", async () => {
+    const { store, settings, isWaiting } = await openCapture((world) => (world.steps[0]!.enablepluginprofiler = true));
+    const done = store.getState().wait();
+    await isWaiting();
+    store.getState().stop();
+    await done;
+    expect(settings()).toEqual({ log: 0, isMarked: true });
+});
+
+test("a window says so when another one ends its wait, and leaves the wait of that one alone", async () => {
+    vi.useFakeTimers();
+    const { host, store, settings, isWaiting } = await openCapture();
+    const done = store.getState().wait();
+    await isWaiting();
+    const other = await openWindow(host);
+    await other.getState().restore();
+    await other.getState().open(STEP);
+    const othersDone = other.getState().wait();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(store.getState()).toMatchObject({ phase: "off", isBack: false, failure: { reason: "otherWindow" } });
+    expect(other.getState().phase).toBe("waiting");
+    expect(settings()).toEqual({ log: 2, isMarked: true });
+    other.getState().stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    await othersDone;
+    expect(settings()).toEqual({ log: 0, isMarked: false });
+});
+
+test("one query without an answer does not end the wait", async () => {
+    vi.useFakeTimers();
+    const { world, host, store, isWaiting } = await openCapture();
+    const done = store.getState().wait();
+    await isWaiting();
+    vi.spyOn(host.client, "getJson").mockRejectedValueOnce(new Error("No answer."));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(store.getState()).toMatchObject({ phase: "waiting", failure: null });
+    click(world, STEP);
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+    expect(store.getState()).toMatchObject({ failure: null, isBack: true, calls: { value: [{}] } });
+});
+
 test("a setting somebody else has changed in the meantime stays", async () => {
     const { world, store, settings, isWaiting } = await openCapture();
     const done = store.getState().wait();

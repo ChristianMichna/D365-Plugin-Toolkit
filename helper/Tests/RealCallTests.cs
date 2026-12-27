@@ -124,6 +124,17 @@ public class RealCallTests
         Assert.Single(sandbox.Saved);
     }
 
+    [Fact]
+    public void A_step_that_was_registered_anew_since_does_not_change_what_the_call_was()
+    {
+        var sandbox = new Sandbox();
+        Assert.Null(sandbox.Record(Run(Written("Update", 40, Account(Sandbox.Account, "030 1"), after: new Entity("account", Sandbox.Account) { ["telephone1"] = "030 1" }), stage: 20)).Error);
+        Assert.Equal(["Update CustomSync"], sandbox.Saved);
+        var before = sandbox.Record(Run(Written("Update", 20, Account(Sandbox.Account, "030 1"), new Entity("account", Sandbox.Account)), stage: 40));
+        Assert.Contains(before.Raw.Target, column => column.Name == "telephone1");
+        Assert.Single(sandbox.Saved);
+    }
+
     [Theory]
     [InlineData(new byte[] { 1, 2, 3 })]
     [InlineData(new byte[] { 0x08, 0x01 })]

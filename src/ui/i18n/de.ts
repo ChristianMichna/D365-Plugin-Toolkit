@@ -19,6 +19,7 @@ export const de: Messages = {
         noStep: "Diesen Step gibt es in der Umgebung nicht mehr.",
         managed:
             "Dieser Step gehört zu einer verwalteten Solution. Ein Mitschnitt würde eine Änderung über dieser Solution hinterlassen, deshalb macht das Tool das nicht.",
+        otherWindow: "Ein anderes Fenster dieses Tools hat übernommen, deshalb wartet dieses nicht mehr.",
     },
     header: {
         built: (time) => `gebaut ${time}`,
@@ -197,6 +198,8 @@ export const de: Messages = {
         sameHint: "Eingaben, Images, Benutzer und alles andere sind so, wie Dataverse sie mitgeschnitten hat.",
         now: "Die Umgebung ist die von jetzt",
         nowHint: "Was dein Plugin dort liest, kann sich seit dem Aufruf geändert haben.",
+        operationMissing: (message) =>
+            `${message} selbst führt das Tool nicht aus. Hat Dataverse den Aufruf abgelehnt, findet dein Plugin die Änderung nicht in der Umgebung.`,
         afterSaving: "Wenn die Änderung des Aufrufs nicht da ist, macht das Tool sie vorher noch einmal. Danach wird alles zurückgerollt.",
     },
     types: {

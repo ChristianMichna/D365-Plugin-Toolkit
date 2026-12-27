@@ -50,8 +50,9 @@ namespace PluginToolkit
             Record = (target as Entity)?.Id ?? (target as EntityReference)?.Id ?? Guid.Empty;
         }
 
-        /// <summary>For a real call, which has its own images.</summary>
-        public StepRun(Step step, IPluginExecutionContext call, IOrganizationServiceFactory factory) : this(step, call.InputParameters, call.InitiatingUserId, factory) { }
+        /// <summary>For a real call, which has its own images. The step may be registered in another way by now.</summary>
+        public StepRun(IPluginExecutionContext call, IOrganizationServiceFactory factory)
+            : this(new Step { Message = call.MessageName, Stage = call.Stage }, call.InputParameters, call.InitiatingUserId, factory) { }
 
         /// <summary>
         /// Brings the record to where it was when Dataverse made the call. When the plug-in has refused the change, Dataverse has taken it back.

@@ -19,6 +19,7 @@ const problems: Record<Problem, string> = {
     noTable: "This environment has no such table:",
     noStep: "This step is not in the environment any more.",
     managed: "This step belongs to a managed solution. Recording its calls would leave a change on top of that solution, so the tool does not do it.",
+    otherWindow: "Another window of this tool has taken over, so this one does not wait any more.",
 };
 
 const inputProblems: Record<InputProblem, string> = {
@@ -233,6 +234,8 @@ export const en = {
         sameHint: "Inputs, images, user and everything else are as Dataverse has recorded them.",
         now: "The environment is as it is now",
         nowHint: "What your plug-in reads there may have changed since the call.",
+        operationMissing: (message: string) =>
+            `The tool does not carry out ${message} itself. If Dataverse has refused the call, your plug-in does not find its change in the environment.`,
         afterSaving: "When the change of the call is not there, the tool makes it again first. Afterwards everything is rolled back.",
     },
     types,

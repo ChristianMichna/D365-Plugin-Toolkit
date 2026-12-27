@@ -48,19 +48,19 @@ Before a new record is saved, these are missing, and default values of its other
 needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). From PreOperation on, a step on Delete runs as SYSTEM like in
 Dataverse, or as the user it is registered for. The secure configuration is never in the request or the recording as a whole: there it says "(secure
 configuration)". A part of it that the plug-in takes out can still show, and one of less than four characters always does. A new record can use up a number of
-an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` cannot be run, because a list of records cannot be entered yet. For every other message
+an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` can only be run with a real call, because a list of records cannot be entered yet. For every other message
 the plug-in runs without the operation itself, with the parameters it is given.
 
 ### Real calls of a step
 
 While you wait for a real click, Dataverse records the calls of the step the way it does for Microsoft's own profiler: the tool marks the step
 (`enablepluginprofiler`) and turns on the plug-in trace log of the whole environment, for which your user needs the privilege to change its settings. Both are
-put back as soon as a call is there, when you stop, or after ten minutes. If the window was closed before that, the next window of the tool for this environment does it. Once turned on,
+put back as soon as a call is there, when you stop, or after ten minutes. If the window was closed before that, the next window of the tool for this environment does it. That also ends the wait of a window that is still open, which then says so. Once turned on,
 Dataverse needs up to half a minute until it misses no call. The recorded calls stay in the plug-in trace log, with all values, until Dataverse deletes
 them after a day. Steps of managed solutions are left alone.
 
-A run with a real call has the inputs, images and user of that call, and finds the environment as it is now. For a step in PostOperation the helper makes the change
-of the call again, except when a new record is already there or a deleted one is already gone. Only the window can record and run real calls, not an AI, and they cannot be saved as test cases.
+A run with a real call has the inputs, images and user of that call, and finds the environment as it is now. For a Create, Update or Delete in PostOperation the helper makes the change
+of the call again, except when a new record is already there or a deleted one is already gone. Other messages, such as `UpdateMultiple`, run without the operation itself. Only the window can record and run real calls, not an AI, and they cannot be saved as test cases.
 
 ### Limits
 

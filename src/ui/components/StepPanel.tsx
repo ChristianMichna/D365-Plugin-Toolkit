@@ -28,11 +28,11 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
     ] as const;
     const beforeSaving = message === "Delete" ? m.beforeDelete : m.beforeSaving;
     const afterSaving = isReal ? capture.afterSaving : m.afterSaving;
-    const what = !isChange && !isReal ? m.operationMissing(message) : stage === "PostOperation" ? afterSaving : beforeSaving;
+    const what = !changesRecord(message) ? (isReal ? capture : m).operationMissing(message) : stage === "PostOperation" ? afterSaving : beforeSaving;
     const lacks = lacksOf(step);
     const notes: Array<[string, string]> = [
         ...(isReal ? [[capture.same, capture.sameHint] as [string, string]] : []),
-        ...(isReal && !changesRecord(message) ? [] : [[m.nothingStays, what] as [string, string]]),
+        [m.nothingStays, what],
         ...(isReal ? [[capture.now, capture.nowHint] as [string, string]] : []),
         ...(lacks && !isReal ? [[m.lacks, m.lacksHint[lacks]] as [string, string]] : []),
         ...(missing.length && !isReal ? [[m.missingImages, m.missingHint] as [string, string]] : []),
