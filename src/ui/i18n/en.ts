@@ -27,6 +27,7 @@ const problems: Record<Problem, string> = {
     noDownload: "PPTB could not get the program from nuget.org. Check your internet connection or the proxy.",
     noSdk: "The SDK of Microsoft is not next to your build, and the code needs it on your computer. Build the project so that it ends up in the output folder:",
     programEnded: "The program on your computer has ended in the middle of the run. That happens, for example, when a method calls itself without end.",
+    notEnded: "PPTB could not end the program on your computer. The next start with breakpoints tries again.",
 };
 
 const actions: Record<Resume, string> = { continue: "Continue", over: "Next line", into: "Step in", out: "Step out" };

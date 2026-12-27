@@ -168,9 +168,10 @@ test("a breakpoint that is set while PPTB still asks counts", async () => {
     expect(await stopped(20)).toBeVisible();
 });
 
-/** PPTB refuses, the way its windows get to hear of it. */
+/** PPTB does not start the program, and says why the way its windows get to hear of it. */
 function refuse(world: FakeWorld, code: string) {
-    const connect = () => Promise.reject(new Error(`Worker API: ${code}`));
+    const ready = () => Promise.reject(new Error(`Worker API: ${code}`));
+    const connect = () => Promise.resolve({ ready: ready() } as unknown as ToolBoxAPI.WorkerSession);
     world.consent = () => createPptbLocalStart({ connect })({ environment: () => Promise.reject(new Error()), stopped() {}, exited() {} }).ready;
 }
 
@@ -211,4 +212,19 @@ test("says so when the code takes the program down", async () => {
     await stopped(9);
     host.crashLocal();
     expect(await screen.findByText(/mitten im Lauf beendet/)).toBeVisible();
+});
+
+test("a program that PPTB could not end is ended before the next run", async () => {
+    const { click, host, world } = await openWithRecord();
+    await click(START);
+    await stopped(9);
+    const works = world.beforeStop;
+    world.beforeStop = () => Promise.reject(new Error("Worker API: STOP_FAILED"));
+    await click(/^Beenden/);
+    expect(await screen.findByText(/nicht beenden/)).toBeVisible();
+    world.beforeStop = works;
+    await click(START);
+    expect(await stopped(9)).toBeVisible();
+    expect(screen.queryByText(/nicht beenden/)).toBeNull();
+    expect(host.localPrograms()).toBe(1);
 });

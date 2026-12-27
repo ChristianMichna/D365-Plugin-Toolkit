@@ -9,7 +9,8 @@ export function FailureNote({ of: { reason, message }, title, onRetry }: { of: F
     return (
         <div className="failure" role="alert">
             <div className="stack tight">
-                {title && <strong>{title}</strong>}
+                {/* That one is not about the run. */}
+                {title && reason !== "notEnded" && <strong>{title}</strong>}
                 {reason !== "error" && <span>{m.problems[reason]}</span>}
                 {!SAID.has(reason) && <span className="details">{message}</span>}
             </div>

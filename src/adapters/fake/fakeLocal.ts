@@ -20,7 +20,10 @@ export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) 
         const start = async () => {
             if (isTaken) throw new Error("Worker API: ALREADY_STARTED");
             await new Promise((resolve) => setTimeout(resolve, world.delayMs * 4));
-            await world.consent();
+            await world.consent().catch((error: unknown) => {
+                exit();
+                throw error;
+            });
         };
         let breakpoints: Breakpoints = [];
         let resume: (how: string) => void = () => {};
@@ -77,6 +80,7 @@ export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) 
                 return Promise.resolve();
             },
             async stop() {
+                await world.beforeStop();
                 await new Promise((resolve) => setTimeout(resolve, world.delayMs / 5));
                 exit();
             },

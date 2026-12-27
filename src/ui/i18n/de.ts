@@ -28,6 +28,7 @@ export const de: Messages = {
         noSdk: "Neben deinem Build liegt das SDK von Microsoft nicht, das der Code auf deinem Rechner braucht. Baue das Projekt so, dass es im Ausgabeordner landet:",
         programEnded:
             "Das Programm auf deinem Rechner hat sich mitten im Lauf beendet. Das passiert zum Beispiel, wenn sich eine Methode ohne Ende selbst aufruft.",
+        notEnded: "PPTB konnte das Programm auf deinem Rechner nicht beenden. Der nächste Start mit Haltepunkten versucht es noch einmal.",
     },
     header: {
         built: (time) => `gebaut ${time}`,

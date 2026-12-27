@@ -1,7 +1,7 @@
 /** A run on the computer of the user that stops at breakpoints (helper/Local). The window passes its calls on to the helper in the environment. */
 import { join, readFile, type KnownBuild } from "./build";
 import type { RealCall } from "./capture";
-import { ProblemError } from "./errors";
+import { messageOf, ProblemError } from "./errors";
 import { sendToHelper, type Input } from "./helper";
 import type { DataverseActions, FileReader, LocalProgram, StartLocalProgram } from "./ports";
 import { readRecording, type RawRecording, type Recording } from "./recording";
@@ -84,7 +84,8 @@ export function startDebugging(
             const started = startLocal({
                 environment: async ({ request }) => ({ answer: await sendToHelper(actions, request) }),
                 stopped: (at) => void Promise.resolve(at).then(readStop).then(onStop).catch(reject),
-                exited: () => reject(new ProblemError("programEnded", "The program on the computer has ended.")),
+                // PPTB also says so when it could not even start it. Then `ready` knows why.
+                exited: () => void started.ready.then(() => reject(new ProblemError("programEnded", "The program on the computer has ended.")), reject),
             });
             program = started;
             const goThrough = async () => {
@@ -109,7 +110,9 @@ export function startDebugging(
         },
         async end() {
             isEnded = true;
-            await program?.stop();
+            await program?.stop().catch((error: unknown) => {
+                throw new ProblemError("notEnded", messageOf(error));
+            });
         },
     };
 }
