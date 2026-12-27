@@ -40,7 +40,7 @@ function TargetChange({ step, target }: { step: PluginStep; target: ChangedColum
     );
 }
 
-function Result({ run, onChange }: { run: Run; onChange: () => void }) {
+function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure">) {
     const m = useMessages();
     const { recording } = run;
     const { crash, outputs, target, steps } = recording;
@@ -73,6 +73,11 @@ function Result({ run, onChange }: { run: Run; onChange: () => void }) {
                 <Icon name={isKept ? "save" : "undo"} size={13} />
                 {isKept ? m.result.kept : m.result.rolledBack}
             </span>
+            {earlier && (
+                <button type="button" className="button" onClick={() => onCompare(earlier)}>
+                    {m.compare.open}
+                </button>
+            )}
             <button type="button" className="button" onClick={onChange}>
                 {m.result.change}
             </button>
@@ -84,10 +89,13 @@ interface Props {
     run: Run;
     /** Why the run after this one has no recording. */
     failure: Failure | null;
+    /** The one to compare it with. */
+    earlier: Run | null;
+    onCompare: (earlier: Run) => void;
     onChange: () => void;
 }
 
-export function RunView({ run, failure, onChange }: Props) {
+export function RunView({ run, failure, ...actions }: Props) {
     const m = useMessages();
     const { recording } = run;
     const { steps, crash } = recording;
@@ -109,7 +117,7 @@ export function RunView({ run, failure, onChange }: Props) {
         <>
             <main className="run">
                 {failure && <FailureNote of={failure} title={m.form.failed} />}
-                <Result run={run} onChange={onChange} />
+                <Result run={run} {...actions} />
                 <section className="panel recording">
                     <div className="segments" role="group" aria-label={m.result.view}>
                         {segment("code")}

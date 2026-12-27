@@ -12,6 +12,8 @@ export interface Project {
 
 export interface Build {
     name: string;
+    /** The folder of its project. */
+    root: string;
     folder: string;
     dll: string;
     /** Null when the build has none next to it. */
@@ -115,6 +117,7 @@ export async function findBuild(files: FileReader, project: Project): Promise<Bu
     const pdb = (await files.list(newest.folder)).find(({ name }) => name.toLowerCase() === dllName.replace(/dll$/, "pdb"));
     return {
         name: project.name,
+        root: project.folder,
         folder: newest.folder,
         dll: join(newest.folder, newest.name),
         pdb: pdb ? join(newest.folder, pdb.name) : null,

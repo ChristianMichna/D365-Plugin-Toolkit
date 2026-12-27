@@ -31,7 +31,8 @@ const createPptbHost = (): WorkspaceHost => ({
 });
 
 /** Outside PPTB (`npm run dev`) the window works on a small demo. The build holds none of it. */
-const createHost = (): WorkspaceHost => (import.meta.env.PROD || hasPptbHost() ? createPptbHost() : createFakeHost({ ...demoWorld(), delayMs: 250 }));
+const createHost = (): WorkspaceHost =>
+    import.meta.env.PROD || hasPptbHost() ? createPptbHost() : createFakeHost(Object.assign(demoWorld(), { isCorrected: true, delayMs: 250 }));
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing in index.html");

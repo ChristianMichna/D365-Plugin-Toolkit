@@ -31,13 +31,23 @@ export interface RunState {
     /** The newest first. */
     runs: Run[];
     shown: number | null;
+    /** An earlier run next to the one shown, to compare them. */
+    comparedWith: number | null;
     /** On its way. */
     current: Order | null;
     /** Why the last one has no recording. */
     failure: (Failure & { mayHaveWritten: boolean }) | null;
     start: (order: Order) => Promise<void>;
-    show: (id: number | null) => void;
+    show: (id: number | null, comparedWith?: number) => void;
 }
+
+/** The runs before one that can be compared with it, the newest first. */
+export const earlierRuns = (runs: Run[], { id, target }: Run): Run[] => {
+    const nameOf = ({ step, className, api }: Target) => [className, api?.name, step?.id ?? step?.name].join(" ");
+    return runs.filter((run) => run.id < id && nameOf(run.target) === nameOf(target));
+};
+
+export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify([run.inputs, run.record?.id]) === JSON.stringify([other.inputs, other.record?.id]);
 
 interface Workspace {
     /** The build as it is now. */
@@ -56,6 +66,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
     return createStore<RunState>((set, get) => ({
         runs: [],
         shown: null,
+        comparedWith: null,
         current: null,
         failure: null,
         async start(order) {
@@ -75,12 +86,12 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
             };
             const run = await loaded(RUN_LIMIT_MS, work());
-            if (run.status === "ready") set({ runs: [run.value, ...get().runs].slice(0, MOST_RUNS), shown: run.value.id });
+            if (run.status === "ready") set({ runs: [run.value, ...get().runs].slice(0, MOST_RUNS), shown: run.value.id, comparedWith: null });
             if (run.status === "failed") set({ failure: { ...run, mayHaveWritten: order.keep && UNKNOWN_END.has(run.reason) } });
             set({ current: null });
             // Somebody else may have removed or updated the helper.
             if (run.status === "failed") await workspace.checkHelper();
         },
-        show: (id) => set({ shown: id, failure: null }),
+        show: (id, comparedWith) => set({ shown: id, comparedWith: comparedWith ?? null, failure: null }),
     }));
 }
