@@ -181,6 +181,7 @@ export function RunPanel({
     return (
         <main className="panel run">
             {failure && !isRunning && <FailureNote of={failure} title={m.form.failed} />}
+            {failure && run && !isRunning && <p className="notice">{m.result.isBefore}</p>}
             {failure?.mayHaveWritten && !isRunning && <p className="problem">{m.form.mayHaveWritten}</p>}
             {isDebugged ? (
                 <DebugPanel className={className} debug={debug} isStale={isOtherDebugged} onOpenRecord={onOpenRecord}>

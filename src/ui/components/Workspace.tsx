@@ -82,7 +82,7 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
         void runs.startAll(
             known.flatMap(({ order, testCase }) => (order?.isFit ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [])),
         );
-    const failure = runs.failure && idOf(runs.failure.target) === idOf(tried) ? runs.failure : null;
+    const failure = runs.failure && orderKey(runs.failure.order) === key ? runs.failure : null;
     const compare = (run: Run) => shown && runs.show(shown.id, run.id);
     return (
         <div className="workspace">

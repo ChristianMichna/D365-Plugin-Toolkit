@@ -50,12 +50,13 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
     const draft = tried.step ? { ...entered, keep: false } : { ...entered, isReal: false };
     const own = runs.filter((run) => isOfTarget(run, target));
     const last = seen.find((id) => own.some((run) => run.id === id));
-    // A real call that has come in meanwhile waits for the user in its list.
-    const shown = own.find((run) => (last === undefined ? !run.isNew : run.id === last)) ?? null;
+    const seenRun = own.find((run) => run.id === last);
     // The first call opens itself, so it is chosen until the user chooses another one.
-    const call = draft.isReal ? (draft.call ?? shown?.call ?? null) : null;
+    const call = draft.isReal ? (draft.call ?? seenRun?.call ?? null) : null;
     const order = { target: tried, inputs: draft.inputs, record: draft.record, call };
     const key = orderKey(order);
+    // One the user has not looked at yet only comes up with its own inputs.
+    const shown = seenRun ?? own.find((run) => orderKey(run) === key) ?? null;
     const { problems } = prepare(tried, draft.inputs, draft.record?.id ?? null);
     const earlier = shown ? earlierRuns(own, shown) : [];
     return {

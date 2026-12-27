@@ -129,6 +129,11 @@ test("a start that has failed shows with the class it belongs to", async () => {
     host.actions.execute = execute;
     await choose(/^ApproveOpportunity/);
     expect(await screen.findByText(/The sandbox is busy/)).toBeVisible();
+    // Nor does it say anything of other inputs.
+    await pickRecord("Target", "Service contract");
+    expect(screen.queryByText(/The sandbox is busy/)).toBeNull();
+    await pickRecord("Target", "Framework 2027");
+    expect(screen.getByText(/The sandbox is busy/)).toBeVisible();
 });
 
 test("says that the code is newer than the build", async () => {

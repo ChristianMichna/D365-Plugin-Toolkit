@@ -52,7 +52,8 @@ export interface Attempt {
 }
 
 export interface FailedStart extends Failure {
-    target: Target;
+    /** Its inputs, because it says nothing of others. */
+    order: Omit<Order, "keep">;
     /** The code may have run all the same, and was told to keep its data. */
     mayHaveWritten: boolean;
 }
@@ -202,7 +203,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 set({ failure: null, isAwaited: true });
                 const done = await run(order);
                 if (done.status === "ready") set({ shown: [done.value.id, ...get().shown], failure: null });
-                if (done.status === "failed") set({ failure: { ...done, target: order.target, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
+                if (done.status === "failed") set({ failure: { ...done, order, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
                 set({ current: null, isAwaited: false });
                 void workspace.checkSources();
                 // Somebody else may have removed or updated the helper.

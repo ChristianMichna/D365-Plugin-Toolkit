@@ -73,6 +73,18 @@ interface Body {
     shared: number | null;
 }
 
+/** Whether another statement stands behind the one that begins at a place of a line. A stop there can be either of them. */
+function isFollowed(line: string, column: number): boolean {
+    let open = 0;
+    for (let at = column; at < line.length; at++) {
+        const sign = line[at] ?? "";
+        if ("({[".includes(sign)) open++;
+        if (")}]".includes(sign)) open--;
+        if (sign === ";" && open === 0) return line.slice(at + 1).trim() !== "";
+    }
+    return false;
+}
+
 /** The lines of what an `if` runs when its condition is met. Null when it is not clear which those are. The first line is 1. @param code Without texts and comments. */
 function bodyOf(code: string[], line: number): Body | null {
     // Behind the bracket of another branch the recording may only know the bracket.
@@ -85,9 +97,11 @@ function bodyOf(code: string[], line: number): Body | null {
     const isBlock = rest.startsWith("{");
     const begin = rest ? end.line : code.findIndex((text, index) => index > end.line && text.trim());
     if (begin < 0) return null;
-    if (!isBlock && !code[begin]?.trim().startsWith("{")) return { first: begin + 1, last: begin + 1, shared: null };
-    const close = closingOf(code, { line: begin, column: rest ? end.column : 0 }, ["{", "}"]);
-    if (!close) return null;
+    const column = rest ? end.column + 1 : 0;
+    if (!isBlock && !code[begin]?.trim().startsWith("{"))
+        return isFollowed(code[begin] ?? "", column) ? null : { first: begin + 1, last: begin + 1, shared: null };
+    const close = closingOf(code, { line: begin, column }, ["{", "}"]);
+    if (!close || (close.line === begin && code[begin]?.slice(close.column + 1).trim())) return null;
     const isShared = close.line > begin && code[close.line]?.trim() !== "}";
     return isShared ? { first: begin + 1, last: close.line, shared: close.line + 1 } : { first: begin + 1, last: close.line + 1, shared: null };
 }
@@ -106,6 +120,8 @@ function conditionOf(recording: Recording, number: number, code: string[]): bool
     // A build for release has no stop at a `return` or `continue`, nor at the head of an endless loop, so it can go on anywhere either way.
     const isDebugBuild = [...(stoppable.get(step.file) ?? [])].some((line) => code[line - 1]?.trim() === "{");
     if (!isDebugBuild && (body.last === step.line || next.line === step.line)) return null;
+    // The next round of a `for (;;)` without brackets comes back to the same line as well.
+    if (next.line === step.line && /\bfor\s*\([^)]*;\s*\)\s*$/.test(code[step.line - 2] ?? "")) return null;
     if (next.line >= body.first && next.line <= body.last) return true;
     if (next.line === body.shared) return null;
     if (body.last === step.line) return false;

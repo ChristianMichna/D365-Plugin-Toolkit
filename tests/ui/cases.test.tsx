@@ -85,6 +85,22 @@ test("keeps the cases on the computer, for this environment only", async () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Vertrag/ })).toBeNull());
 });
 
+test("shows what came of the inputs that are open when all are checked, and not of others", async () => {
+    const opened = await openProject();
+    for (const [record, name] of [
+        ["Service contract", "Vertrag"],
+        ["Framework 2027", "Rahmen"],
+    ] as const) {
+        await opened.pickRecord("Target", record);
+        await save(opened, name);
+    }
+    await opened.click(/^Vertrag/);
+    await opened.click("Alle prüfen");
+    await waitFor(() => expect(rowOf("Rahmen")).toHaveTextContent("Nicht wie erwartet"));
+    expect(result().getByRole("heading")).toHaveTextContent("Ohne Fehler durchgelaufen");
+    expect(result().queryByText(/noch der Lauf davor/)).toBeNull();
+});
+
 test("expects a refusal when the user wants that, and what a step makes of its Target", async () => {
     const opened = await openProject();
     const { choose, change, run, click, user, pickRecord, start } = opened;

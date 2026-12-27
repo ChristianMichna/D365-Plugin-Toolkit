@@ -308,6 +308,7 @@ export const de: Messages = {
         noneHint: "Klick links neben eine Zeile, um dort anzuhalten.",
         compare: (time) => `Mit dem Build von ${time} vergleichen`,
         newBuild: (time) => `Erster Lauf mit dem Build von ${time}`,
+        isBefore: "Darunter ist noch der Lauf davor zu sehen.",
         isStale: "Die Eingaben sind geändert. Zu sehen ist noch der Lauf davor.",
         keeps: "Dieser Lauf ändert Daten dauerhaft",
         crashAt: (line, file) => `Absturz in Zeile ${line} von ${file}`,

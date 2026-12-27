@@ -4,7 +4,7 @@ export const indentOf = (line: string): number => line.search(/\S|$/);
 
 /** A comment, or a text in one of the ways C# writes it. One that has no end ends with its line, or with the file where it may go over lines. */
 const NO_CODE =
-    /\/\/.*|\/\*[\s\S]*?(?:\*\/|$(?![\s\S]))|"""[\s\S]*?"""|(?:@\$?|\$@)"(?:[^"]|"")*(?:"|$(?![\s\S]))|\$?"(?:[^"\\\n]|\\.)*(?:"|$)|'(?:[^'\\\n]|\\.)+'/gm;
+    /\/\/.*|\/\*[\s\S]*?(?:\*\/|$(?![\s\S]))|\$*"""[\s\S]*?"""|(?:@\$?|\$@)"(?:[^"]|"")*(?:"|$(?![\s\S]))|\$"(?:\{(?:[^{}"\n]|"[^"\n]*")*\}|[^"\\\n{]|\\.)*"|\$?"(?:[^"\\\n]|\\.)*(?:"|$)|'(?:[^'\\\n]|\\.)+'/gm;
 
 /** The same lines with blanks in place of texts and comments, so that only the brackets and words of the code are left. */
 export const codeOnly = (lines: string[]): string[] =>
@@ -42,7 +42,7 @@ export interface Excerpt {
 export function insideOf(code: string[], names: string[] = []): Excerpt {
     const whole = { first: 1, last: code.length, indent: 0 };
     const headOf = (name: string) => code.findIndex((line) => new RegExp(`\\bclass\\s+${name}\\b`).test(line));
-    const head = [...names, "\\w+"].map(headOf).find((line) => line >= 0);
+    const head = [...names.filter((name) => /^\w+$/.test(name)), "\\w+"].map(headOf).find((line) => line >= 0);
     if (head === undefined) return whole;
     const open = code.findIndex((line, index) => index >= head && line.includes("{"));
     if (open < 0) return whole;

@@ -70,6 +70,11 @@ test.each<[string, string[], number[], string[] | undefined, number[]?]>([
     ["a condition over two lines, with a bracket in a text", ['if (a == ")"', "    && b)", "{", "    // why", "    c();", "}", "d();"], [1, 5, 7], ["true"]],
     ["the same line again", ["if (a) return;", "b();", "{"], [1, 1], ["true"]],
     ["another line instead", ["if (a) return;", "b();", "{"], [1, 2], ["false"]],
+    ["another statement behind it", ["if (a) b(); c();", "{"], [1, 1], undefined],
+    ["another statement behind it in the next line", ["if (a)", "    b(); c();", "{"], [1, 2], undefined],
+    ["another statement behind its brackets", ["if (a) { b(); } c();", "{"], [1, 1], undefined],
+    ["a lambda in the statement", ["if (a) b(() => { c(); });", "d();", "{"], [1, 1], ["true"]],
+    ["a text within a text", ['if ($"{b(")", c)}" != "")', "    d();", "e();"], [1, 2], ["true"]],
     // As recorded from real builds: one for release has no stop at the jump, nor at the head of an endless loop.
     ["a jump in a build for release", ["if (a) continue;", "b();", "}"], [1, 2], undefined],
     ["the next round of a loop in a build for release", ["if (a) {", "    b();", "}"], [1, 1], undefined],
@@ -106,6 +111,10 @@ test("says nothing about a condition that a method it calls has ended with an ex
         ["l", 1, 4, 0],
     ];
     expect(told(run([1], thrown), "if (Check(a))\n    b();\n}\ncatch (Exception) { }")[1]).toBeUndefined();
+});
+
+test("says nothing about a condition below a loop that has no stop of its own", () => {
+    expect(told(run([2, 2]), "for (;;)\n    if (a) break;\n{")[2]).toBeUndefined();
 });
 
 test("says nothing about a condition when the recording has a gap behind it", () => {
@@ -152,6 +161,7 @@ test("finds a class among others, and its end behind a text that is not indented
         "}",
     ]);
     expect(insideOf(code, ["Second"])).toMatchObject({ first: 7, last: 11 });
+    expect(insideOf(code, ["C++Helper", "Second"])).toMatchObject({ first: 7 });
     expect(insideOf(code, ["Third"])).toMatchObject({ first: 3, last: 3 });
 });
 

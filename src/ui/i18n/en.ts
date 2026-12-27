@@ -323,6 +323,7 @@ export const en = {
         noneHint: "Click left of a line to stop there.",
         compare: (time: string) => `Compare with the build of ${time}`,
         newBuild: (time: string) => `First run with the build of ${time}`,
+        isBefore: "Below is still the run before.",
         isStale: "The inputs have changed. This is still the run before.",
         keeps: "This run changes data for good",
         crashAt: (line: number, file: string) => `Failed at line ${line} of ${file}`,

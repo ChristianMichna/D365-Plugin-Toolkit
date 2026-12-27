@@ -117,7 +117,7 @@ export function createDebugStore(
                 } catch (error) {
                     if (!isWanted()) return;
                     finish();
-                    runs.getState().fail({ ...failureOf(error), target: order.target });
+                    runs.getState().fail({ ...failureOf(error), order });
                     // Somebody else may have removed or updated the helper.
                     await workspace.checkHelper();
                 }
@@ -140,7 +140,7 @@ export function createDebugStore(
                 finish();
                 if (!order) return;
                 set({ ended: { target: order.target, at } });
-                void session?.end().catch((error: unknown) => runs.getState().fail({ ...failureOf(error), target: order.target }));
+                void session?.end().catch((error: unknown) => runs.getState().fail({ ...failureOf(error), order }));
             },
         };
     });
