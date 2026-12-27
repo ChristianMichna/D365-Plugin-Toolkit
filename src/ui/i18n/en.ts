@@ -486,7 +486,7 @@ export const en = {
             },
             test: {
                 short: "Runs your test cases",
-                text: "Those you have saved in this window. Names the ones that come out differently now. The same things as with “run” are not rolled back.",
+                text: 'Those you have saved in this window. Names the ones that come out differently now. The same things as with "run" are not rolled back.',
                 ask: ["Run my test cases. Does everything still come out as expected?"],
             },
         },
