@@ -103,6 +103,14 @@ test.each(["true", "false"])("a lambda on the line of a condition is no other ti
     for (const isLast of [false, true]) expect(told(raw, code, isLast)[2]).toEqual([isMet]);
 });
 
+test("what a lambda on the line does stands beside it, also when it runs later", () => {
+    const inLambda = (frame: number, ...then: RawRecording["events"]): RawRecording["events"] => [["e", frame, 1], ["l", frame, 2, 0], ...then];
+    const create: RawRecording["events"][number] = ["c", 2, "Create", "task", "", "", null, 0, 1];
+    const raw = run([1, 2], [...inLambda(2, create), ["l", 1, 3, 0], ...inLambda(3, ["x", 3, "System.Exception", "No."])]);
+    raw.methods.push({ name: "A.Run", file: "A.cs", lines: [2] });
+    expect(told(raw, "{\nvar ids = rows.Select(row => service.Create(row));\nreturn ids.Last();")).toEqual({ 2: ["System.Exception", "Create task"] });
+});
+
 test("says nothing about a condition that a method it calls has ended with an exception", () => {
     const thrown: RawRecording["events"] = [
         ["e", 2, 0],

@@ -35,6 +35,8 @@ export interface Run extends Order {
     sources: Record<string, Source>;
     /** How often it has stopped on the computer of the user. Null for a run in the environment. */
     stops: number | null;
+    /** It went past the breakpoints, because only its recording says how the build spells its files. The next one stops. */
+    isBlind?: boolean;
 }
 
 /** What became of the last try to run something. */

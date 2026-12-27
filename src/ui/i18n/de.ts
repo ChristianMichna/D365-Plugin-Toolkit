@@ -201,6 +201,7 @@ export const de: Messages = {
         isBeforeEnded: "Du hast den letzten Lauf beendet, bevor der Code fertig war. Zu sehen ist noch der Lauf davor.",
         endHint: "Den Lauf abbrechen, ohne Aufzeichnung",
         openCalls: "Offene Aufrufe",
+        isBlind: "Er lief an deinen Haltepunkten vorbei, weil der Build den Ordner anders schreibt. Starte noch einmal, dann hält er an.",
         wasLocal: (stops) =>
             `Auf deinem Rechner gelaufen, ${stops === 0 ? "ohne anzuhalten" : stops === 1 ? "einmal angehalten" : `${count(stops)}-mal angehalten`}.`,
         waits: (name, line) => `${name} hält in Zeile ${line}`,

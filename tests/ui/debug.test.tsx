@@ -102,6 +102,10 @@ test("stops although the build spells the path in another way than the disk", as
     await pickRecord("Target", "Framework 2027");
     await click("Haltepunkt in Zeile 14");
     await click(START);
+    // Only a recording says how. The code does not run a second time without the user.
+    expect(await screen.findByText(/lief an deinen Haltepunkten vorbei/)).toBeVisible();
+    expect(opened.world.asked).toHaveLength(1);
+    await click(START);
     await stopped(14);
     expect(breakpoint(14)).toHaveAttribute("aria-pressed", "true");
     await user.keyboard("{F5}");

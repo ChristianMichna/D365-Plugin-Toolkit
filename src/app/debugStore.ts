@@ -87,33 +87,29 @@ export function createDebugStore(
                     const build = await workspace.refresh();
                     const earlier = runs.getState().runs.find((run) => run.build.assembly === build.assembly);
                     if (earlier) learn(earlier.recording);
-                    const goThrough = async (): Promise<Recording | null> => {
-                        await last?.end();
-                        if (!isWanted()) return null;
-                        const session = startDebugging(host, { ...order, build, inputs: sent(order) }, get().breakpoints, {
-                            onStart: () => isWanted() && set({ phase: "running" }),
-                            onStop(stop) {
-                                const number = ++stops;
-                                const thrown = stop.recording.exceptions.slice(exceptions);
-                                exceptions = stop.recording.exceptions.length;
-                                if (learn(stop.recording)) own.session?.stopAt(get().breakpoints);
-                                void readNew(stop.recording, build).then((sources) => {
-                                    if (isWanted() && number === stops)
-                                        set({ phase: "stopped", place: { ...stop, target: order.target, build, sources, number, thrown } });
-                                });
-                            },
-                        });
-                        own.session = last = session;
-                        return session.done;
-                    };
-                    let recording = await goThrough();
-                    // Only a recording says how the build calls its files. Without that the first run goes past every breakpoint, but nothing of it stays.
-                    if (recording && learn(recording) && !stops) recording = await goThrough();
-                    if (!recording) return;
+                    await last?.end();
+                    if (!isWanted()) return;
+                    const session = startDebugging(host, { ...order, build, inputs: sent(order) }, get().breakpoints, {
+                        onStart: () => isWanted() && set({ phase: "running" }),
+                        onStop(stop) {
+                            const number = ++stops;
+                            const thrown = stop.recording.exceptions.slice(exceptions);
+                            exceptions = stop.recording.exceptions.length;
+                            if (learn(stop.recording)) own.session?.stopAt(get().breakpoints);
+                            void readNew(stop.recording, build).then((sources) => {
+                                if (isWanted() && number === stops)
+                                    set({ phase: "stopped", place: { ...stop, target: order.target, build, sources, number, thrown } });
+                            });
+                        },
+                    });
+                    own.session = last = session;
+                    const recording = await session.done;
+                    // Not once more by itself: what the code has told other services is not taken back.
+                    const isBlind = learn(recording) && !stops && recording.steps.some((step) => get().breakpoints.some((each) => isSame(each, step)));
                     const read = await readNew(recording, build);
                     if (!isWanted()) return;
                     finish();
-                    runs.getState().add({ ...order, keep: false, at, build, recording, sources: read, stops });
+                    runs.getState().add({ ...order, keep: false, at, build, recording, sources: read, stops, isBlind });
                 } catch (error) {
                     if (!isWanted()) return;
                     finish();

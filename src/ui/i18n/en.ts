@@ -245,6 +245,7 @@ export const en = {
         isBeforeEnded: "You ended the last run before the code was through. This is still the run before.",
         endHint: "End the run without a recording",
         openCalls: "Open calls",
+        isBlind: "It went past your breakpoints, because the build spells the folder in another way. Start again, then it stops.",
         wasLocal: (stops: number) =>
             `Ran on your computer, ${stops === 0 ? "without stopping" : stops === 1 ? "stopped once" : `stopped ${count(stops)} times`}.`,
         waits: (name: string, line: number) => `${name} waits at line ${line}`,

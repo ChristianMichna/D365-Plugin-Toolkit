@@ -45,7 +45,7 @@ interface FinishedProps {
 
 function Finished({ run, isStale, isBeforeEnded, isNewBuild, before, onCompare, isRunning, debug, onOpenRecord, actions, children }: FinishedProps) {
     const m = useMessages();
-    const { recording, sources, target, keep, stops, call, build } = run;
+    const { recording, sources, target, keep, stops, isBlind, call, build } = run;
     const { crash, steps, durationMs } = recording;
     const [step, setStep] = useState(() => (steps.length ? (crash?.origin.step ?? firstStep(recording, sources, target)) : null));
     const at = crash && crash.origin.step !== null ? steps[crash.origin.step] : undefined;
@@ -77,6 +77,7 @@ function Finished({ run, isStale, isBeforeEnded, isNewBuild, before, onCompare, 
                         }
                     >
                         {(isStale || isBeforeEnded) && !isRunning && <p className="stale">{isBeforeEnded ? m.debug.isBeforeEnded : m.result.isStale}</p>}
+                        {isBlind && <p className="stale">{m.debug.isBlind}</p>}
                         {isKept && <p className="stale">{m.result.isKept}</p>}
                         {crash && (
                             <p>

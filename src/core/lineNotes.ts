@@ -129,11 +129,26 @@ function conditionOf(recording: Recording, number: number, code: string[]): bool
     return [...(stoppable.get(step.file) ?? [])].some((line) => line >= body.first && line <= body.last && line !== step.line) ? false : null;
 }
 
+/** The steps of lambdas on the line of a visit, up to the next visit of that line. Some run only later, when somebody asks for their result. */
+function lambdasOf(recording: Recording, first: number, last: number): number[] {
+    const { steps } = recording;
+    const inside: number[] = [];
+    const begin = steps[first];
+    for (let number = first + 1; begin && number < steps.length; number++) {
+        const step = steps[number];
+        if (step?.file !== begin.file || step.line !== begin.line) continue;
+        if (hasGap(recording, begin, step) || (step.length >= begin.length && number > last)) break;
+        if (step.length < begin.length) inside.push(number);
+    }
+    return inside;
+}
+
 /** What a line has done at one of the times it was run. @param first The step that time begins with. @param code Its file as `codeOnly` leaves it, if it is known. */
 export function notesOf(recording: Recording, first: number, code: string[] = []): LineNote[] {
     const { calls, traces, exceptions, crash } = recording;
     const visit = stepsOfVisit(recording, first);
-    const isHere = ({ step }: { step: number | null }) => step !== null && visit.includes(step);
+    const all = new Set([...visit, ...lambdasOf(recording, first, visit.at(-1) ?? first)]);
+    const isHere = ({ step }: { step: number | null }) => step !== null && all.has(step);
     const changes = visit.flatMap((number) =>
         setBy(recording, number).flatMap((variable) => {
             const change = saysNothing(variable) ? null : changeOf(recording, number, variable);
