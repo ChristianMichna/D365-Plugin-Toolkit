@@ -21,7 +21,10 @@ namespace Contoso.Sales
             var context = (IPluginExecutionContext)provider.GetService(typeof(IPluginExecutionContext));
             var trace = (ITracingService)provider.GetService(typeof(ITracingService));
             var service = ((IOrganizationServiceFactory)provider.GetService(typeof(IOrganizationServiceFactory))).CreateOrganizationService(context.UserId);
-            ((ILogger)provider.GetService(typeof(ILogger)))?.LogInformation("begins");
+            var log = (ILogger)provider.GetService(typeof(ILogger));
+            log.LogInformation("begins");
+            log.Execute("inside", () => trace.Trace("inside the log"));
+            log.ExecuteAsync("inside", () => Task.Run(() => trace.Trace("inside the log, later"))).Wait();
             Console.WriteLine("begins");
 
             var made = new Account { Name = "A\r\nB\u0001<&>" };
@@ -31,6 +34,10 @@ namespace Contoso.Sales
 
             var rating = (RateResponse)service.Execute(new RateRequest { Record = made.ToEntityReference(), Words = new[] { "good", "fast" } });
             var stars = rating.Stars;
+
+            // Of no table, the way a Custom API answers with an open type.
+            var open = (Entity)service.Execute(new OrganizationRequest("con_Open")).Results["Result"];
+            trace.Trace("{0}", open["anything"]);
 
             var several = new ExecuteMultipleRequest { Requests = new OrganizationRequestCollection(), Settings = new ExecuteMultipleSettings { ReturnResponses = true } };
             several.Requests.Add(new CreateRequest { Target = new Entity("task") { ["subject"] = "Call", ["regardingobjectid"] = made.ToEntityReference() } });

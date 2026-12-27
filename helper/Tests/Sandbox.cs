@@ -115,7 +115,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
 
     public static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
-    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : type == typeof(IServiceEndpointNotificationService) ? System.Reflection.DispatchProxy.Create(type, typeof(Notifications)) : null;
+    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : type == typeof(IServiceEndpointNotificationService) ? System.Reflection.DispatchProxy.Create(type, typeof(Notifications)) : type.Name == "ILogger" ? System.Reflection.DispatchProxy.Create(type, typeof(Log)) : null;
     IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId)
     {
         Users.Add(userId);
@@ -206,6 +206,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
                 answers.AddRange(requests.Select((inner, at) => new ExecuteMultipleResponseItem { RequestIndex = at, Response = Plain(inner) }));
                 return new ExecuteMultipleResponse { ["Responses"] = answers, ["IsFaulted"] = false };
         }
+        if (request.RequestName == "con_Open") return new OrganizationResponse { ["Result"] = new Entity { ["anything"] = 42 } };
         Assert.Equal(("con_Rate", "good fast"), (request.RequestName, string.Join(" ", (string[])request["Words"])));
         // Only a build with a class of its own for the answer gets that one.
         var own = ProxyTypesAssembly?.GetTypes().Single(type => type.GetCustomAttribute<ResponseProxyAttribute>()?.Name == request.RequestName);
@@ -286,4 +287,14 @@ sealed class Recorded(Recording recording)
 public class Notifications : System.Reflection.DispatchProxy
 {
     protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) => throw new NotSupportedException();
+}
+
+/// <summary>Runs what it is given, as the log of Dataverse does.</summary>
+public class Log : System.Reflection.DispatchProxy
+{
+    protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
+    {
+        args!.OfType<Action>().SingleOrDefault()?.Invoke();
+        return args!.OfType<Func<Task>>().SingleOrDefault()?.Invoke();
+    }
 }

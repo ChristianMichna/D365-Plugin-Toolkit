@@ -33,13 +33,14 @@ are in the memory of this program for as long as it runs. The recording says "(s
   transaction, so that the code finds them. Other plug-ins on these tables run again each time, and what cannot be rolled back happens again: numbers of autonumber
   columns, calls of other services by those plug-ins, and what those plug-ins or Custom APIs write to elastic and virtual tables. That stays, as after any call that Dataverse rolls back.
 - Records the code creates keep their id during the run, whether with a Create or an Upsert. Those that Dataverse creates for other messages, such as `QualifyLead`, get a new id with each
-  call, and so do those of an Upsert in a batch that does not return its responses.
+  call, and so do those of an Upsert in a batch that does not return its responses, and new related records inside an Update or an Upsert.
 - The code itself cannot create, change, delete or connect rows of elastic and virtual tables, because Dataverse takes nothing back there. The run ends with a message that says so.
-- The code runs on .NET 8 or newer instead of the .NET Framework. What exists only there does not work, such as `AppDomain.CreateDomain`. The language is the one of
-  Dataverse, but modern .NET writes some values differently (`0.1 + 0.2` becomes `0.30000000000000004` instead of `0.3`), and the time zone is the one of your computer.
+- The code runs on .NET 8 or newer instead of the .NET Framework. What exists only there does not work, such as `AppDomain.CreateDomain`.
+  `OrganizationServiceContext.AddObject` of the SDK needs Windows. The language is the one of Dataverse, but modern .NET writes some values differently
+  (`0.1 + 0.2` becomes `0.30000000000000004` instead of `0.3`), and the time zone is the one of your computer.
 - After a write that Dataverse refuses, the code can go on here when it catches the error. In Dataverse the next call may then fail.
-- The code gets the context, the tracing service and the organization service. An `ILogger` is there but writes nothing. The run ends when the code uses another service, such as the one
-  for service endpoints.
+- The code gets the context, the tracing service and the organization service. An `ILogger` is there: it runs what the code gives it to run, but writes nothing. The run ends when
+  the code uses another service, such as the one for service endpoints.
 
 ## Check it yourself
 
@@ -47,10 +48,10 @@ GitHub builds and publishes this package from the public source. No person uploa
 project is signed with its origin. Unpack the package (it is a ZIP file) and run
 
 ```
-gh attestation verify tools/net8.0/any/D365PluginToolkit.Local.dll --repo ChristianMichna/D365-Plugin-Toolkit
+gh attestation verify tools/net8.0/any/D365PluginToolkit.Local.dll --repo ChristianMichna/D365-Plugin-Toolkit --format json
 ```
 
-The answer names the commit and the workflow run the file comes from. The source is in `helper/Local` and `helper/Helper`.
+The command fails when the file does not come from there. Its answer names the commit (`sourceRepositoryDigest`) and the workflow run (`runInvocationURI`). The source is in `helper/Local` and `helper/Helper`.
 
 ## Licences
 

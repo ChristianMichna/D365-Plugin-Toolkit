@@ -61,7 +61,7 @@ sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IPr
                 call.Request = Write(sent);
                 done.Add(call);
             }
-            return own?.Of(response) ?? response;
+            return own == null ? response : OrEnd("The classes of your build do not fit the answer of Dataverse", () => own.Of(response));
         }
     }
 
@@ -104,7 +104,7 @@ sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IPr
             case ({ RequestName: "UpsertMultiple" }, _):
                 foreach (var (record, upsert) in ((EntityCollection)request["Targets"]).Entities.Zip((UpsertResponse[])response.Results["Results"])) Keep(record, upsert);
                 break;
-            case (ExecuteMultipleRequest batch, ExecuteMultipleResponse { Responses: var answers }):
+            case (ExecuteMultipleRequest batch, ExecuteMultipleResponse { Responses: { } answers }):
                 foreach (var answer in answers.Where(answer => answer.Response != null)) KeepIds(batch.Requests[answer.RequestIndex], answer.Response);
                 break;
             case (ExecuteTransactionRequest batch, ExecuteTransactionResponse { Responses: { } answers }):
@@ -157,11 +157,15 @@ public class RemoteContext : DispatchProxy
     }
 }
 
-/// <summary>A log nobody reads.</summary>
+/// <summary>A log nobody reads. What the code runs inside it runs all the same.</summary>
 public class Silent : DispatchProxy
 {
-    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
-        method!.ReturnType.IsValueType && method.ReturnType != typeof(void) ? Activator.CreateInstance(method.ReturnType) : null;
+    protected override object? Invoke(MethodInfo? method, object?[]? args)
+    {
+        if (args!.OfType<Func<Task>>().SingleOrDefault() is { } later) return later();
+        args!.OfType<Action>().SingleOrDefault()?.Invoke();
+        return method!.ReturnType.IsValueType && method.ReturnType != typeof(void) ? Activator.CreateInstance(method.ReturnType) : null;
+    }
 }
 
 /// <summary>A service of Dataverse that is not there on the computer of the user.</summary>

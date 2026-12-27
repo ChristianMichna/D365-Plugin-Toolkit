@@ -36,6 +36,6 @@ sealed class OwnTypes(Assembly build)
         if (value is not Entity record) return value;
         foreach (var column in record.Attributes.Where(column => column.Value is EntityCollection)) Typed(column.Value);
         foreach (var related in record.RelatedEntities.Values) Typed(related);
-        return records.TryGetValue(record.LogicalName, out var type) ? typeof(Entity).GetMethod(nameof(Entity.ToEntity))!.MakeGenericMethod(type).Invoke(record, null) : record;
+        return record.LogicalName != null && records.TryGetValue(record.LogicalName, out var type) ? typeof(Entity).GetMethod(nameof(Entity.ToEntity))!.MakeGenericMethod(type).Invoke(record, null) : record;
     }
 }
