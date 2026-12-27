@@ -77,7 +77,7 @@ function readStartError(error: unknown): unknown {
     return problem ? new ProblemError(problem, messageOf(error)) : error;
 }
 
-/** PPTB gets the program from nuget.org, asks the user before it starts the first time, and ends it with the window. See `workers` in pptb.config.json. */
+/** PPTB gets the program from nuget.org, asks the user before it starts, unless they have allowed this version, and ends it with the window. See `workers` in pptb.config.json. */
 export const createPptbLocalStart =
     (workers: Pick<ToolBoxAPI.WorkersAPI, "connect">): StartLocalProgram =>
     ({ environment, stopped, exited }) => {

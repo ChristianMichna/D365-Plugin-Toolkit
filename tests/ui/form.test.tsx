@@ -1,4 +1,4 @@
-import { act, screen, waitForElementToBeRemoved } from "@testing-library/react";
+import { act, screen, within, waitForElementToBeRemoved } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { openProject } from "../support/openWindow";
 
@@ -42,10 +42,15 @@ test("keeps data only after the user has confirmed it, and never by running agai
     await user.click(start);
     expect(await screen.findByText("Daten behalten")).toBeVisible();
     expect(world.asked).toMatchObject([{ keep: true }]);
-    expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
-    // The next run has to be confirmed anew.
+    // The next one has to be confirmed anew.
     await click("Eingaben ändern");
     expect(screen.getByRole("button", { name: "Ausführen und Daten behalten" })).toBeDisabled();
+    // The same inputs again are a trial, and the button says so.
+    await user.click(within(screen.getByRole("group", { name: "Läufe" })).getByRole("button"));
+    expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
+    await click("Probelauf starten");
+    expect(await screen.findByText("Alles zurückgerollt")).toBeVisible();
+    expect(world.asked).toMatchObject([{ keep: true }, { keep: false }]);
 });
 
 test("a class without a Custom API gets inputs of the user, records with columns too", async () => {
