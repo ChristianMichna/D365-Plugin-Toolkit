@@ -17,7 +17,7 @@ namespace PluginToolkit
                 var lines = method.DebugInformation.SequencePoints.Where(point => !point.IsHidden).ToList();
                 if (lines.Count == 0) continue;
                 new MethodWeaver(method, probe).Weave(lines, methods.Count);
-                methods.Add(new Method { Name = NameOf(method), File = lines[0].Document.Url });
+                methods.Add(new Method { Name = NameOf(method), File = lines[0].Document.Url, Lines = lines.Select(point => point.StartLine).Distinct().OrderBy(line => line).ToList() });
             }
             foreach (var reference in module.AssemblyReferences.Where(reference => reference.Name == typeof(Probe).Assembly.GetName().Name)) reference.Name = Assemblies.SelfName;
         }

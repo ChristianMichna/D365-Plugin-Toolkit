@@ -121,6 +121,7 @@ public class RealCallTests
         // Ben need not have the privilege to leave out the other plug-ins.
         Assert.DoesNotContain(Ben, sandbox.Users);
         // Now it is there, as after a real call that has gone well.
+        sandbox.Rows.Add(new("account", id) { ["telephone1"] = "1" });
         Assert.Null(sandbox.Record(create).Error);
         Assert.Equal(2, sandbox.Saved.Count);
     }

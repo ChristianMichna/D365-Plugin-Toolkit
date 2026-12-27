@@ -9,6 +9,9 @@
     <ItemGroup>
         <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.56" />
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+        <Reference Include="System.Runtime.Caching" />
+        <Reference Include="System.Runtime.Serialization" />
+        <Reference Include="System.ServiceModel" />
         <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
         <ProjectReference Include="../Pricing/Contoso.Pricing.csproj" />
     </ItemGroup>

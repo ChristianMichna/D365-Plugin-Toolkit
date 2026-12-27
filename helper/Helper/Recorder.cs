@@ -9,6 +9,13 @@ using Microsoft.Xrm.Sdk;
 
 namespace PluginToolkit
 {
+    /// <summary>Lets a run on the computer of the user wait before a line. It stops the thread of the code by not coming back.</summary>
+    interface IDebugger
+    {
+        /// <param name="depth">How many methods of the build are open on this thread.</param>
+        void Before(Recorder recorder, int depth, Method method, int line);
+    }
+
     /// <summary>
     /// Writes down one run. An event is a list that starts with its kind. A frame is one call of a method, 0 where no code of the
     /// build is running. Times are in ms.
@@ -41,21 +48,25 @@ namespace PluginToolkit
         readonly Stopwatch reading = new Stopwatch();
         /// <summary>The frames each thread is in, the last one on top. A later frame has a higher number.</summary>
         readonly ThreadLocal<Stack<int>> open = new ThreadLocal<Stack<int>>(() => new Stack<int>());
-        /// <summary>The values of the variables in each open frame.</summary>
-        readonly Dictionary<int, Dictionary<string, string>> last = new Dictionary<int, Dictionary<string, string>>();
+        readonly Dictionary<int, Frame> last = new Dictionary<int, Frame>();
         readonly ConditionalWeakTable<Exception, object[]> thrown = new ConditionalWeakTable<Exception, object[]>();
         readonly List<Method> methods;
         readonly TimeSpan longest;
+        readonly IDebugger debugger;
         volatile bool ended;
         /// <summary>The error of a run that was stopped, even when the code has made nothing of it.</summary>
         volatile Exception stopped;
         int frames;
 
-        internal Recorder(List<Method> methods, TimeSpan? longest = null)
+        internal Recorder(List<Method> methods, TimeSpan? longest = null, IDebugger debugger = null)
         {
             this.methods = methods;
             this.longest = longest ?? Longest;
+            this.debugger = debugger;
         }
+
+        /// <summary>Stands in no recording, because an AI may read it.</summary>
+        internal string Secret { get; set; }
 
         internal IDisposable Start()
         {
@@ -65,10 +76,10 @@ namespace PluginToolkit
             return new Stop(this);
         }
 
-        /// <param name="secret">Stands in no recording, because an AI may read it.</param>
-        internal Recording Finish(ParameterCollection outputs, Exception error, List<Output> target = null, string secret = null)
+        /// <summary>The recording so far. It can go on after that.</summary>
+        internal Recording Finish(ParameterCollection outputs, Exception error, List<Output> target = null)
         {
-            var hidden = new SecretText(secret);
+            var hidden = new SecretText(Secret);
             lock (log)
             {
                 error = stopped ?? error;
@@ -94,7 +105,7 @@ namespace PluginToolkit
             lock (log)
             {
                 log.Add(new object[] { "e", ++frames, method });
-                last[frames] = new Dictionary<string, string>();
+                last[frames] = new Frame(methods[method]);
                 open.Value.Push(frames);
                 return frames;
             }
@@ -120,10 +131,22 @@ namespace PluginToolkit
         internal void Line(int frame, int line, bool endsCalls = true)
         {
             if (clock.Elapsed > longest) throw stopped = new TimeoutException("The run was stopped because it took too long. Dataverse allows two minutes.");
+            Frame known;
             lock (log)
             {
                 if (endsCalls) Close(frame + 1);
                 log.Add(new object[] { "l", frame, line, clock.ElapsedMilliseconds });
+                // A line can have several places the PDB knows, like the head of a loop.
+                if (debugger == null || !last.TryGetValue(frame, out known) || known.Line == line) return;
+                known.Line = line;
+            }
+            busy = true;
+            clock.Stop();
+            try { debugger.Before(this, open.Value.Count, known.Method, line); }
+            finally
+            {
+                clock.Start();
+                busy = false;
             }
         }
 
@@ -138,9 +161,9 @@ namespace PluginToolkit
                 reading.Start();
                 var text = isStandIn ? TypeName.Of(type) : Quietly(() => ValueText.Of(value, ValueText.Short));
                 reading.Stop();
-                if (!known.TryGetValue(name, out var before) || before != text)
+                if (!known.Values.TryGetValue(name, out var before) || before != text)
                 {
-                    known[name] = text;
+                    known.Values[name] = text;
                     log.Add(new object[] { "v", frame, name, TypeName.Of(isStandIn || value == null ? type : value.GetType()), text });
                 }
                 if (reading.Elapsed > LongestReading) log.Add(new object[] { "novalues" });
@@ -231,6 +254,15 @@ namespace PluginToolkit
             try { return work(); }
             catch (Exception problem) { return "(" + problem.GetType().Name + ")"; }
             finally { busy = before; }
+        }
+
+        /// <summary>One open call of a method.</summary>
+        sealed class Frame
+        {
+            public readonly Method Method;
+            public readonly Dictionary<string, string> Values = new Dictionary<string, string>();
+            public int Line;
+            public Frame(Method method) { Method = method; }
         }
 
         sealed class Stop : IDisposable

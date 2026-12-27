@@ -24,11 +24,15 @@ contract against a real environment.
 - `Helper/` is the plug-in behind the Custom API `plugkit_Run`, one signed file for .NET Framework 4.6.2. It gets a build with the call, puts a call of the
   recorder before every line (`Weaver.cs`, Mono.Cecil), runs it in the transaction of the call and answers with the recording. A trial run ends with an error on
   purpose, because only that rolls everything back.
+- `Local/` runs the sources of the helper on the computer of the user (.NET 8), so that a run can stop at a breakpoint. The window talks to it over JSON-RPC
+  (`Rpc.cs`), and passes its calls on to the helper in the environment (`Calls.cs`), which takes everything back. PPTB starts it only as a public package of
+  nuget.org: `publish-local.yml` publishes it, only when the owner says so, because a version can never be changed or deleted there. Never put the SDK of
+  Microsoft into it, its licence does not allow that. `PACKAGE.md` is what customers read about it, so keep it true.
 - `Samples/` are builds the way a user has them. A new kind of code gets a sample there first.
   `Samples/Corrected` is Sales after a correction, to compare two runs.
 - `Tests/` runs the sources of the helper under modern .NET, against a few rows in memory. `dotnet test helper/Tests` needs
   `dotnet build -c Release helper/Samples/Sales` once before.
-- Raise the last number of `Version` in `Helper.csproj` with every change of the helper. The window refuses any other version, and environments keep the one
+- Raise the last number of `HelperVersion` in `helper/Directory.Build.props` with every change of the helper. The window refuses any other version, and environments keep the one
   they have until the user updates it.
 
 ## How we work

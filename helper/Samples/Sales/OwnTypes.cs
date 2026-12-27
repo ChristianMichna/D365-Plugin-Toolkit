@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Runtime.Serialization;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
 using Newtonsoft.Json;
@@ -12,6 +13,7 @@ using Newtonsoft.Json.Converters;
 namespace Contoso.Sales
 {
     /// <summary>A table the way the generator of Microsoft writes it.</summary>
+    [DataContract]
     [EntityLogicalName("account")]
     public class Account : Entity, INotifyPropertyChanged
     {

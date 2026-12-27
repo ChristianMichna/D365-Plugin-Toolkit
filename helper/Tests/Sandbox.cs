@@ -1,6 +1,7 @@
 #nullable enable
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.ServiceModel;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
 using Microsoft.Xrm.Sdk.Messages;
@@ -47,6 +48,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     /// <summary>Where the rows of a virtual table come from.</summary>
     public Guid? DataProvider { get; set; }
 
+    public List<Entity> Rows => rows;
     public Entity Row(string table) => rows.First(row => row.LogicalName == table);
 
     public Sandbox WithValue(decimal value)
@@ -74,9 +76,20 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public (bool RolledBack, string Text) Send(Request request)
     {
         request.Helper ??= Version;
-        context.InputParameters["Request"] = Pack(request);
+        return Send(Pack(request));
+    }
+
+    public (bool RolledBack, string Text) Send(string packed)
+    {
+        context.InputParameters["Request"] = packed;
+        var before = rows.ConvertAll(row => new Entity(row.LogicalName, row.Id) { Attributes = [.. row.Attributes] });
         try { new RunApi().Execute(this); }
-        catch (InvalidPluginExecutionException refused) { return (true, refused.Message); }
+        catch (InvalidPluginExecutionException refused)
+        {
+            rows.Clear();
+            rows.AddRange(before);
+            return (true, refused.Message);
+        }
         return (false, (string)context.OutputParameters["Answer"]);
     }
 
@@ -86,14 +99,9 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return new Recorded(Read<Recording>(text));
     }
 
-    public static T Read<T>(string text)
-    {
-        var plain = text.Replace(Wire.Mark, "").Replace('-', '+').Replace('_', '/');
-        using var unzipped = new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(plain.PadRight((plain.Length + 3) / 4 * 4, '='))), System.IO.Compression.CompressionMode.Decompress);
-        return (T)new System.Runtime.Serialization.Json.DataContractJsonSerializer(typeof(T)).ReadObject(unzipped)!;
-    }
+    public static T Read<T>(string text) => Wire.Read<T>(text.Replace(Wire.Mark, ""));
 
-    static string Pack(Request request)
+    public static string Pack(Request request)
     {
         var bytes = new MemoryStream();
         using (var zip = new System.IO.Compression.GZipStream(bytes, System.IO.Compression.CompressionLevel.Fastest))
@@ -113,7 +121,9 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     Guid IOrganizationService.Create(Entity entity)
     {
         Created.Add(entity);
-        return Guid.NewGuid();
+        var id = entity.Id == Guid.Empty ? Guid.NewGuid() : entity.Id;
+        rows.Add(new(entity.LogicalName, id) { Attributes = [.. entity.Attributes] });
+        return id;
     }
     /// <summary>A copy of what is asked for, so that a forgotten column shows and a later change does not. The id comes always, as in Dataverse.</summary>
     Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet)
@@ -133,9 +143,13 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return own == null ? row : (Entity)typeof(Entity).GetMethod("ToEntity")!.MakeGenericMethod(own).Invoke(row, null)!;
     }
 
-    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ Values: [Guid id] }] } || row.Id == id))]);
-    void IOrganizationService.Update(Entity entity) => throw new InvalidOperationException($"Cannot save {entity["description"]}");
-    void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
+    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ Values: [Guid id] }] } || row.Id == id)).Select(Typed)]);
+    void IOrganizationService.Update(Entity entity)
+    {
+        if (entity.Contains("description")) throw new InvalidOperationException($"Cannot save {entity["description"]}");
+        foreach (var (column, value) in entity.Attributes) Find(entity.LogicalName, entity.Id)[column] = value;
+    }
+    void IOrganizationService.Delete(string entityName, Guid id) => throw new FaultException<OrganizationServiceFault>(new() { ErrorCode = -2147220891, Message = "It must stay" }, new FaultReason("It must stay"));
     OrganizationResponse IOrganizationService.Execute(OrganizationRequest request)
     {
         if (request is RetrieveEntityRequest { LogicalName: var name })
@@ -145,7 +159,8 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
             return new RetrieveEntityResponse { ["EntityMetadata"] = table };
         }
         if (request.RequestName == "WhoAmI") return new OrganizationResponse { ["UserId"] = Users.Last() ?? TheSystem };
-        // Only what the helper saves itself comes in as a request, for the user who makes the change.
+        if (!request.Parameters.ContainsKey("BypassBusinessLogicExecution")) return Plain(request);
+        // The helper itself saves for the user who makes the change.
         Assert.Equal(Caller, Users.Last());
         Saved.Add($"{request.RequestName} {request["BypassBusinessLogicExecution"]}");
         if (request is DeleteRequest) return new DeleteResponse();
@@ -161,6 +176,31 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         Assert.NotEqual(Guid.Empty, target.Id);
         rows.Add(new(target.LogicalName, target.Id) { Attributes = [.. target.Attributes], ["ownerid"] = Known(Caller), ["creditonhold"] = false });
         return new CreateResponse { ["id"] = target.Id };
+    }
+
+    /// <summary>The requests the methods of the service stand for, and a Custom API.</summary>
+    OrganizationResponse Plain(OrganizationRequest request)
+    {
+        IOrganizationService service = this;
+        switch (request)
+        {
+            case CreateRequest { Target: var record }: return new CreateResponse { ["id"] = service.Create(record) };
+            case RetrieveRequest { Target: var target, ColumnSet: var columns }: return new RetrieveResponse { ["Entity"] = service.Retrieve(target.LogicalName, target.Id, columns) };
+            case RetrieveMultipleRequest { Query: var query }: return new RetrieveMultipleResponse { ["EntityCollection"] = service.RetrieveMultiple(query) };
+            case DeleteRequest { Target: var target }: service.Delete(target.LogicalName, target.Id); break;
+            case UpdateRequest { Target: var record }: service.Update(record); return new UpdateResponse();
+            case ExecuteMultipleRequest { Requests: var requests }:
+                var answers = new ExecuteMultipleResponseItemCollection();
+                answers.AddRange(requests.Select((inner, at) => new ExecuteMultipleResponseItem { RequestIndex = at, Response = Plain(inner) }));
+                return new ExecuteMultipleResponse { ["Responses"] = answers, ["IsFaulted"] = false };
+        }
+        Assert.Equal(("con_Rate", "good fast"), (request.RequestName, string.Join(" ", (string[])request["Words"])));
+        // Only a build with a class of its own for the answer gets that one.
+        var own = ProxyTypesAssembly?.GetTypes().Single(type => type.GetCustomAttribute<ResponseProxyAttribute>()?.Name == request.RequestName);
+        var response = own == null ? new OrganizationResponse() : (OrganizationResponse)Activator.CreateInstance(own)!;
+        response.ResponseName = request.RequestName;
+        response["Stars"] = 5;
+        return response;
     }
 
     /// <summary>Dataverse knows the name of a user when it reads a record.</summary>

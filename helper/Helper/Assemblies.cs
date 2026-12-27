@@ -53,6 +53,13 @@ namespace PluginToolkit
         /// <summary>Whether it came with a build of the user.</summary>
         public static bool IsLoaded(Assembly assembly) => Builds.TryGetValue(assembly, out _);
 
+        /// <summary>A type whose base class is missing cannot be loaded, but the others can.</summary>
+        public static IEnumerable<Type> TypesOf(Assembly assembly)
+        {
+            try { return assembly.GetTypes(); }
+            catch (ReflectionTypeLoadException some) { return some.Types.Where(type => type != null); }
+        }
+
         /// <summary>The references of these assemblies that neither the sandbox nor the build has.</summary>
         public static List<string> Missing(Assembly main)
         {
