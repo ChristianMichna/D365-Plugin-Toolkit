@@ -142,6 +142,42 @@ test("looks again when a window was closed while Dataverse still changed the set
     expect(settings()).toEqual({ log: 0, isMarked: false });
 });
 
+test("keeps the warning while the settings are not back, whatever the user tries next", async () => {
+    const { host, store, settings, isWaiting } = await openCapture();
+    void store.getState().wait();
+    await isWaiting();
+    const next = await openWindow(host);
+    const { update } = host.actions;
+    host.actions.update = () => Promise.reject(new Error("No answer."));
+    await next.getState().restore();
+    await next.getState().open(STEP);
+    await next.getState().wait();
+    expect(settings()).toEqual({ log: 2, isMarked: true });
+    expect(next.getState()).toMatchObject({ phase: "off", isBack: false, failure: { message: "No answer." }, leftOn: { message: "No answer." } });
+    host.actions.update = update;
+    await next.getState().restore();
+    expect(settings()).toEqual({ log: 0, isMarked: false });
+    expect(next.getState()).toMatchObject({ leftOn: null, isClean: true });
+});
+
+test("puts its own half of a start back when the user tries again", async () => {
+    const { host, store, settings } = await openCapture();
+    const { update } = host.actions;
+    let isMarked = false;
+    host.actions.update = (...change) => {
+        if (isMarked) return Promise.reject(new Error("No answer."));
+        isMarked = true;
+        return update(...change);
+    };
+    await store.getState().wait();
+    expect(settings()).toEqual({ log: 0, isMarked: true });
+    expect(store.getState().leftOn).toMatchObject({ message: "No answer." });
+    host.actions.update = update;
+    await store.getState().restore();
+    expect(settings()).toEqual({ log: 0, isMarked: false });
+    expect(store.getState().leftOn).toBeNull();
+});
+
 test("a step that somebody else has marked stays so", async () => {
     const { store, settings, isWaiting } = await openCapture((world) => (world.steps[0]!.enablepluginprofiler = true));
     const done = store.getState().wait();

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
-import { createCaptureStore } from "../app/captureStore";
+import { createCaptureStore, type CaptureState } from "../app/captureStore";
 import { createCaseStore } from "../app/caseStore";
 import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
@@ -60,10 +60,10 @@ export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale
                     void host.localStore.set(LANGUAGE, chosen).catch(() => {});
                 }}
                 leftOn={leftOn}
-                onMoved={(from, isLeftOn) => {
+                onMoved={(from, { phase, leftOn, isClean }) => {
                     setMoves((before) => before + 1);
-                    // Opening an environment has put back what was left there.
-                    setLeftOn((before) => (isLeftOn ? from : before?.address === from?.address ? null : before));
+                    if (phase !== "off" || leftOn) setLeftOn(from);
+                    else if (isClean) setLeftOn((before) => (before?.address === from?.address ? null : before));
                 }}
             />
         </MessagesContext>
@@ -75,7 +75,7 @@ interface Props {
     locale: Locale;
     onLocale: (locale: Locale) => void;
     leftOn: Environment | null;
-    onMoved: (from: Environment | null, isLeftOn: boolean) => void;
+    onMoved: (from: Environment | null, capture: CaptureState) => void;
 }
 
 function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
@@ -109,8 +109,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         () =>
             stores.onConnectionChange(() => {
                 const { place } = stores.workspace.getState();
-                const { phase, leftOn } = stores.capture.getState();
-                onMoved(place.status === "ready" ? place.value.environment : null, phase !== "off" || leftOn !== null);
+                onMoved(place.status === "ready" ? place.value.environment : null, stores.capture.getState());
             }),
         [stores, onMoved],
     );
@@ -200,7 +199,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                     </button>
                 )}
             </Header>
-            {leftOn && environment && leftOn.address !== environment.address && <p className="notice">{m.capture.leftBehind(leftOn.name)}</p>}
+            {leftOn && environment && !(isAllowed && leftOn.address === environment.address) && <p className="notice">{m.capture.leftBehind(leftOn.name)}</p>}
             {isReady ? (
                 <div className="workspace">
                     <SideList

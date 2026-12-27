@@ -12,6 +12,8 @@ export interface CaptureState {
     calls: Loadable<RealCall[]>;
     /** Whether Dataverse records, or the way there and back. */
     phase: "off" | "starting" | "waiting" | "ending";
+    /** Nothing of this tool is on in the environment, as far as its notes on this computer say. */
+    isClean: boolean;
     /** The tool has waited, and the settings of the environment are as before. */
     isBack: boolean;
     /** Nobody has set the step off for so long that the tool has given up. */
@@ -40,7 +42,7 @@ export function createCaptureStore(
 ): StoreApi<CaptureState> {
     /** The settings are changed by one after the other. Whoever is out of patience does not end the change before. */
     let last: Promise<unknown> = Promise.resolve();
-    const inTurn = (work: () => Promise<void>): Promise<void> => {
+    const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
         const done = last.then(work);
         last = done.catch(() => {});
         return done;
@@ -59,7 +61,7 @@ export function createCaptureStore(
             const done = inTurn(() => endCapture(host, address(), id));
             // Also when that is only after the time limit.
             void done.then(
-                () => set({ leftOn: null }),
+                (isClean) => isClean && set({ isClean, leftOn: null }),
                 () => {},
             );
             const state = await loaded(QUERY_LIMIT_MS, done);
@@ -79,6 +81,8 @@ export function createCaptureStore(
                 QUERY_LIMIT_MS,
                 inTurn(() => startCapture(host, address(), step, wait)),
             );
+            // That has put back whatever was left before.
+            set({ leftOn: null });
             if (get().phase === "starting") set({ phase: "waiting" });
             for (let failures = 0; get().phase === "waiting";) {
                 try {
@@ -96,6 +100,7 @@ export function createCaptureStore(
             step: null,
             calls: { status: "idle" },
             phase: "off",
+            isClean: false,
             isBack: false,
             isOver: false,
             failure: null,
@@ -109,13 +114,13 @@ export function createCaptureStore(
             async wait() {
                 const { step, phase } = get();
                 if (!step || phase !== "off") return;
-                set({ phase: "starting", isBack: false, isOver: false, failure: null });
+                set({ phase: "starting", isClean: false, isBack: false, isOver: false, failure: null });
                 const wait = crypto.randomUUID();
                 await waitFor(step, wait).catch((error: unknown) => get().step === step && set({ failure: failureOf(error) }));
                 set({ phase: "ending" });
                 await putBack(wait);
-                const { leftOn, failure } = get();
-                set({ phase: "off", isBack: !leftOn && !failure && get().step === step });
+                const { isClean, failure } = get();
+                set({ phase: "off", isBack: isClean && !failure && get().step === step });
             },
             stop() {
                 if (get().phase !== "off") set({ phase: "ending" });

@@ -23,8 +23,8 @@ interface Note {
     /** Of the wait it belongs to. Null when another window has ended that before the recording was on. */
     id: string | null;
     at: number;
-    /** Whether the changes have arrived, so that nothing of them can come later. */
-    isOn: boolean;
+    /** Whether every change has got its answer, so that nothing of them can arrive later. */
+    isSettled: boolean;
     step: string;
     /** Somebody else may have marked it, for Microsoft's profiler. */
     isMarked: boolean;
@@ -81,7 +81,7 @@ export async function startCapture(host: Host, address: string, step: string, id
     // A change of a managed step would stay as a layer above its solution.
     if (row.ismanaged) throw new ProblemError("managed", step);
     const { organizationid: organization, plugintracelogsetting: setting } = await loadSetting(client);
-    const note: Note = { id, at: Date.now(), isOn: false, step, isMarked: row.enablepluginprofiler, organization, setting };
+    const note: Note = { id, at: Date.now(), isSettled: false, step, isMarked: row.enablepluginprofiler, organization, setting };
     // First the note, because the window can close at any time.
     await localStore.set(keyOf(address), note);
     try {
@@ -90,28 +90,32 @@ export async function startCapture(host: Host, address: string, step: string, id
     } finally {
         // A window that has ended the wait meanwhile did not see all of the changes.
         const now = await loadNote(host, address);
-        if (now?.id !== id) {
+        if (now?.id === id) await localStore.set(keyOf(address), { ...note, isSettled: true });
+        else {
             await putBack(host, note);
             if (now?.id === null) await localStore.set(keyOf(address), null);
         }
     }
     await checkCapture(host, address, id);
-    await localStore.set(keyOf(address), { ...note, isOn: true });
 }
 
 /**
  * Puts back what `startCapture` has changed.
  * @param id Only of this wait. Otherwise of any, because its window may be closed by now.
+ * @returns Whether nothing is left to put back.
  */
-export async function endCapture(host: Host, address: string, id?: string): Promise<void> {
+export async function endCapture(host: Host, address: string, id?: string): Promise<boolean> {
     const note = await loadNote(host, address);
-    if (!note || (id && note.id !== id)) return;
+    if (!note) return true;
+    if (id && note.id !== id) return false;
     // The changes of another window can still be on their way, and the note is all that tells of them.
-    const isUnsettled = !id && !note.isOn && Date.now() - note.at < LONGEST_CHANGE_MS;
+    const isUnsettled = !id && !note.isSettled && Date.now() - note.at < LONGEST_CHANGE_MS;
     if (isUnsettled) await host.localStore.set(keyOf(address), { ...note, id: null });
     await putBack(host, note);
     if (isUnsettled) throw new ProblemError("unsettled", "Another window has begun to change the settings.");
-    await host.localStore.set(keyOf(address), null);
+    const now = await loadNote(host, address);
+    if (now?.id === note.id) await host.localStore.set(keyOf(address), null);
+    return !now || now.id === note.id;
 }
 
 interface LogRow {

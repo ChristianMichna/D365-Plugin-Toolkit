@@ -40,11 +40,25 @@ namespace PluginToolkit
             var type = assembly.GetType(request.ClassName)
                 ?? throw new InvalidPluginExecutionException("The build has no class " + request.ClassName + ".");
             var factory = (IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory));
-            var made = request.Call == null ? new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request, factory) : null;
-            var context = made ?? (IPluginExecutionContext)RealCall.Read(request.Call);
-            var step = made == null ? new StepRun(context, factory) : made.Step;
+            var own = (IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext));
+            IPluginExecutionContext context;
+            StepRun step;
+            Action prepare;
+            if (request.Call == null)
+            {
+                var made = new RunContext(own, request, factory);
+                context = made;
+                step = made.Step;
+                prepare = () => step?.Prepare(made.OutputParameters);
+            }
+            else
+            {
+                context = RealCall.Read(request.Call);
+                step = new StepRun(context, own.UserId, factory);
+                prepare = step.Repeat;
+            }
             var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
-            var own = new RunServices(services, context, recorder);
+            var given = new RunServices(services, context, recorder);
             Exception error = null;
             string secure = null;
             using (recorder.Start())
@@ -52,10 +66,10 @@ namespace PluginToolkit
                 try
                 {
                     secure = StepRun.SecureConfiguration(request.Step, factory);
-                    if (made == null) step.Repeat(); else step?.Prepare(context.OutputParameters);
+                    prepare();
                     // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
-                    if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
-                    Create(type, request.Step?.Configuration, secure).Execute(own);
+                    if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) given.ProxyTypesAssembly = assembly;
+                    Create(type, request.Step?.Configuration, secure).Execute(given);
                 }
                 catch (Exception thrown) { error = thrown; }
             }

@@ -27,7 +27,7 @@ namespace PluginToolkit
                 if (call.UserId == Guid.Empty || call.InitiatingUserId == Guid.Empty) throw new FormatException("It has no user.");
                 return call;
             }
-            catch (Exception unknown) when (!(unknown is InvalidPluginExecutionException))
+            catch (Exception unknown)
             {
                 throw new InvalidPluginExecutionException("The helper cannot read what Dataverse has recorded of the call: " + unknown.Message, unknown);
             }
@@ -52,6 +52,9 @@ namespace PluginToolkit
             SharedVariables = Value<ParameterCollection>(15) ?? new ParameterCollection();
             PostEntityImages = Value<EntityImageCollection>(7) ?? new EntityImageCollection();
             PreEntityImages = Value<EntityImageCollection>(8) ?? new EntityImageCollection();
+            // One for every record of a message like UpdateMultiple.
+            PreEntityImagesCollection = Value<EntityImageCollection[]>(34) ?? new[] { PreEntityImages };
+            PostEntityImagesCollection = Value<EntityImageCollection[]>(35) ?? new[] { PostEntityImages };
             OwningExtension = Value<EntityReference>(6);
             ParentContext = parts.TryGetValue(27, out var parent) ? new RealCall(parent) : null;
         }
@@ -118,8 +121,8 @@ namespace PluginToolkit
         public Guid PortalsContactId => Id(31);
         public bool IsPortalsClientCall => Number(32) == 1;
         public Guid AuthenticatedUserId => Id(33);
-        public EntityImageCollection[] PreEntityImagesCollection => new[] { PreEntityImages };
-        public EntityImageCollection[] PostEntityImagesCollection => new[] { PostEntityImages };
+        public EntityImageCollection[] PreEntityImagesCollection { get; }
+        public EntityImageCollection[] PostEntityImagesCollection { get; }
         public string InitiatingUserAgent => Text(36);
         public string EnvironmentId => Text(37);
         public Guid TenantId => Id(38);

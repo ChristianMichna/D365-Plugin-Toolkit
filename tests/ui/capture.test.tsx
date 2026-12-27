@@ -61,6 +61,19 @@ test("says that the log of the environment before is still on when the window ge
     expect(screen.queryByText(/bleibt an/)).toBeNull();
 }, 15_000);
 
+test("says so too when the connection is no Dev environment any more", async () => {
+    const { host, world } = await openWaiting();
+    const before = world.environment;
+    act(() => host.connect({ ...before, stage: "Production" }));
+    expect(await screen.findByText(/Das Plug-in-Ablaufprotokoll von „Contoso“ bleibt an/)).toBeVisible();
+    // It is still on there after a look at another environment.
+    act(() => host.connect({ id: "adatum", address: "https://adatum.example", name: "Adatum", stage: "Dev" }));
+    expect(await screen.findByText("Adatum")).toBeVisible();
+    expect(screen.getByText(/bleibt an/)).toBeVisible();
+    act(() => host.connect(before));
+    await waitFor(() => expect(world.plugintracelogsetting).toBe(0));
+}, 15_000);
+
 test("says when the settings of the environment are not back, and tries again", async () => {
     const { world, host, click } = await openWaiting();
     const { update } = host.actions;

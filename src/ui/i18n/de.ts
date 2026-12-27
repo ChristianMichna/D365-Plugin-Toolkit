@@ -191,7 +191,7 @@ export const de: Messages = {
         failed: "Das Tool kann nicht auf einen Aufruf warten.",
         leftOn: "Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.",
         leftBehind: (environment) =>
-            `Dieses Fenster hat auf einen echten Aufruf gewartet, als es eine andere Verbindung bekam. Das Plug-in-Ablaufprotokoll von „${environment}“ bleibt an, bis du das Tool wieder für diese Umgebung öffnest.`,
+            `Dieses Fenster hat auf einen echten Aufruf gewartet, als es eine andere Verbindung bekam. Das Plug-in-Ablaufprotokoll von „${environment}“ bleibt an, bis du das Tool wieder für diese Umgebung öffnest, als Dev-Verbindung.`,
         calls: "Mitgeschnittene Aufrufe",
         none: "Noch keine.",
         completed: "Ohne Fehler fertig",

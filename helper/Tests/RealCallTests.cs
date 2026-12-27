@@ -11,7 +11,7 @@ namespace PluginToolkit.Tests;
 /// <summary>Runs with what Dataverse has recorded of a real call. The live contract shows that Dataverse writes it like <see cref="Written"/>.</summary>
 public class RealCallTests
 {
-    static readonly Guid Anna = new("11111111-0000-4000-8000-000000000001");
+    static readonly Guid Anna = new("11111111-0000-4000-8000-000000000001"), Ben = new("11111111-0000-4000-8000-000000000003");
 
     static byte[] Packed(object value)
     {
@@ -45,7 +45,7 @@ public class RealCallTests
     }
 
     /// <summary>A call the way Dataverse writes it down.</summary>
-    static byte[] Written(string message, int stage, object target, Entity? before = null, Entity? after = null, byte[]? parent = null) => Fields(
+    static byte[] Written(string message, int stage, object target, Entity? before = null, Entity? after = null, byte[]? parent = null, EntityImageCollection[]? images = null) => Fields(
         (2, stage < 20 ? 0 : 1),
         (5, Guid.NewGuid()),
         (6, Packed(new EntityReference("sdkmessageprocessingstep", Sandbox.StepId) { Name = "Watch" })),
@@ -53,7 +53,7 @@ public class RealCallTests
         (8, Packed(before == null ? [] : new EntityImageCollection { ["before"] = before })),
         (9, (target as Entity)?.Id ?? ((EntityReference)target).Id),
         (11, "contoso"),
-        (14, Sandbox.Caller),
+        (14, Ben),
         (15, Packed(new ParameterCollection { ["from"] = "another step" })),
         (16, Packed(new ParameterCollection())),
         (17, Packed(new ParameterCollection { ["Target"] = target })),
@@ -65,7 +65,8 @@ public class RealCallTests
         (24, Anna),
         (25, new DateTime(2026, 12, 27, 13, 6, 54).ToString(CultureInfo.InvariantCulture)),
         (26, stage),
-        (27, parent));
+        (27, parent),
+        (34, images == null ? null : Packed(images)));
 
     public static TheoryData<byte[]> Unreadable => new()
     {
@@ -117,9 +118,21 @@ public class RealCallTests
         var create = Run(Written("Create", 40, Account(id, "1"), after: new Entity("account", id) { ["telephone1"] = "1" }), "Create", 40);
         Assert.Null(sandbox.Record(create).Error);
         Assert.Equal(["Update CustomSync", "Create CustomSync"], sandbox.Saved);
+        // Ben need not have the privilege to leave out the other plug-ins.
+        Assert.DoesNotContain(Ben, sandbox.Users);
         // Now it is there, as after a real call that has gone well.
         Assert.Null(sandbox.Record(create).Error);
         Assert.Equal(2, sandbox.Saved.Count);
+    }
+
+    [Fact]
+    public void Every_record_of_a_message_for_several_has_its_images()
+    {
+        // The sample reads the first one of SetState.
+        var images = new[] { "Contoso", "Fabrikam" }.Select(name => new EntityImageCollection { ["before"] = new Entity("account") { ["name"] = name } }).ToArray();
+        var run = new Sandbox().Record(Run(Written("SetState", 20, Account(Sandbox.Account, "1"), images: images), "SetState"));
+        Assert.Null(run.Error);
+        Assert.Contains("Contoso", run.Raw.Outputs.Single().Text);
     }
 
     [Fact]
