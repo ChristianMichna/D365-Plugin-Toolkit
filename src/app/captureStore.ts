@@ -33,6 +33,8 @@ export interface CaptureState {
 
 const PAUSE_MS = 2_000;
 const LONGEST_WAIT_MS = 10 * 60_000;
+/** Nothing can come after these. */
+const GIVES_UP = new Set<Failure["reason"]>(["endedElsewhere", "noStep"]);
 /** One after the other. */
 const MOST_FAILURES = 3;
 
@@ -65,7 +67,7 @@ export function createCaptureStore(
                 () => {},
             );
             const state = await loaded(QUERY_LIMIT_MS, done);
-            if (state.status === "failed") set({ leftOn: state });
+            if (state.status === "failed") set({ leftOn: state, isClean: false });
         };
         /** Whether there is a call that was not there before. */
         const look = async (step: string, known: Set<string>): Promise<boolean> => {
@@ -90,7 +92,7 @@ export function createCaptureStore(
                     await within(QUERY_LIMIT_MS, checkCapture(host, address(), wait));
                     failures = 0;
                 } catch (error) {
-                    if (failureOf(error).reason === "endedElsewhere" || ++failures === MOST_FAILURES) throw error;
+                    if (GIVES_UP.has(failureOf(error).reason) || ++failures === MOST_FAILURES) throw error;
                 }
                 if (Date.now() > until) return set({ isOver: get().step === step });
                 await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));

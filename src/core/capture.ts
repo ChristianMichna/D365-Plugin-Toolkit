@@ -54,29 +54,37 @@ async function loadSetting(client: DataverseClient) {
     return row;
 }
 
+/** Undefined when it is gone. */
+async function loadStep(client: DataverseClient, id: string) {
+    const url = collectionUrl("sdkmessageprocessingsteps", { select: ["ismanaged", "enablepluginprofiler"], filter: `sdkmessageprocessingstepid eq ${id}` });
+    return (await getRows<{ ismanaged: boolean; enablepluginprofiler: boolean }>(client, url))[0];
+}
+
 const loadNote = async ({ localStore }: Host, address: string) => (await localStore.get(keyOf(address))) as Note | null;
 
 /** Whoever has changed the setting in between has the last word, and the user may have deleted the step. */
 async function putBack({ client, actions }: Host, { step, isMarked, organization, setting }: Note): Promise<void> {
     if (setting !== ALL && (await loadSetting(client)).plugintracelogsetting === ALL)
         await actions.update("organization", organization, { plugintracelogsetting: setting });
-    const url = collectionUrl("sdkmessageprocessingsteps", { select: ["enablepluginprofiler"], filter: `sdkmessageprocessingstepid eq ${step}` });
-    for (const { enablepluginprofiler } of await getRows<{ enablepluginprofiler: boolean }>(client, url))
-        if (enablepluginprofiler && !isMarked) await actions.update("sdkmessageprocessingstep", step, { enablepluginprofiler: false });
+    const now = await loadStep(client, step);
+    if (now?.enablepluginprofiler && !isMarked) await actions.update("sdkmessageprocessingstep", step, { enablepluginprofiler: false });
 }
 
-/** Rejects when somebody has ended the wait: another window of the tool, or whoever has changed the setting of the environment. */
+/** Rejects when somebody has ended the wait: another window of the tool, or whoever has changed the settings of the environment or the step. */
 export async function checkCapture(host: Host, address: string, id: string): Promise<void> {
-    if ((await loadNote(host, address))?.id !== id) throw new ProblemError("endedElsewhere", "Another window has put the settings back.");
-    if ((await loadSetting(host.client)).plugintracelogsetting !== ALL) throw new ProblemError("endedElsewhere", "The plug-in trace log is not on any more.");
+    const note = await loadNote(host, address);
+    if (note?.id !== id) throw new ProblemError("endedElsewhere", "Another window has put the settings back.");
+    const [{ plugintracelogsetting }, step] = await Promise.all([loadSetting(host.client), loadStep(host.client, note.step)]);
+    if (plugintracelogsetting !== ALL) throw new ProblemError("endedElsewhere", "The plug-in trace log is not on any more.");
+    if (!step) throw new ProblemError("noStep", note.step);
+    if (!step.enablepluginprofiler) throw new ProblemError("endedElsewhere", "The calls of the step are not recorded any more.");
 }
 
 /** From now on Dataverse records the calls of the step. */
 export async function startCapture(host: Host, address: string, step: string, id: string): Promise<void> {
     const { client, actions, localStore } = host;
     await endCapture(host, address);
-    const url = collectionUrl("sdkmessageprocessingsteps", { select: ["ismanaged", "enablepluginprofiler"], filter: `sdkmessageprocessingstepid eq ${step}` });
-    const [row] = await getRows<{ ismanaged: boolean; enablepluginprofiler: boolean }>(client, url);
+    const row = await loadStep(client, step);
     if (!row) throw new ProblemError("noStep", step);
     // A change of a managed step would stay as a layer above its solution.
     if (row.ismanaged) throw new ProblemError("managed", step);
