@@ -1064,4 +1064,8 @@ button.time-row[aria-pressed="true"] {
     .values {
         flex: 1 1 100%;
     }
+
+    .compared tr > :first-child {
+        width: 100px;
+    }
 }

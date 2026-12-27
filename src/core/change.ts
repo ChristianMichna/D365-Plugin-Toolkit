@@ -15,6 +15,9 @@ export const isForEveryTable = ({ message, table }: PluginStep): boolean => chan
 
 export const isChangeStep = (step: PluginStep | null): step is ChangeStep => step?.table != null && changesRecord(step.message);
 
+/** Whether what the step makes of its Target is saved. After saving that has no effect any more, and other messages have no columns. */
+export const changesTarget = ({ stage, message }: PluginStep): boolean => stage !== "PostOperation" && ["Create", "Update"].includes(message);
+
 /** Whether Dataverse would call the step for a change of these columns. */
 export const listensTo = ({ message, filter }: PluginStep, columns: string[]): boolean =>
     message !== "Update" || !filter.length || columns.some((name) => filter.includes(name));

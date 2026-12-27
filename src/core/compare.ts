@@ -1,5 +1,5 @@
 /** Puts two runs of the same class next to each other: what has changed in the code, and from where on they went different ways. */
-import { compareTexts, matchAlike, type ChangedLine } from "./matching";
+import { compareTexts, isSameText, matchAlike, type ChangedLine } from "./matching";
 import { wayTo } from "./paths";
 import type { Call, Recording } from "./recording";
 import type { Source } from "./run";
@@ -39,14 +39,22 @@ interface PairOfCalls {
     after: number | null;
 }
 
+/** What to call a new record in the texts. Without a number it is the one a step on Create is for. */
+type NameRecord = (number: number | null, isOfOneRun: boolean) => string;
+
+const nameInEnglish: NameRecord = (number, isOfOneRun) => (number === null ? "the new record" : `new record ${number}${isOfOneRun ? " of this run only" : ""}`);
+
 type Plain = (text: string) => string;
 
 export interface Comparison {
     changes: Array<{ file: string; lines: ChangedLine[] }>;
     /** Null when the runs never went different ways. */
     parting: { before: Exit; after: Exit } | null;
-    /** Whether both failed with the same error at the same place, as far as the place is known. */
-    isSameFailure: boolean;
+    isOtherBuild: boolean;
+    /** Without them there is no way to compare. A run has none without a PDB, or when it ends before the code of the plug-in. */
+    haveSteps: boolean;
+    /** Whether both failed with the same error at the same place. Unknown when only the error is the same. Null unless both failed. */
+    failure: "same" | "other" | "unknown" | null;
     /** How many steps on changed lines were passed over up to there. Nothing on the other side stands for them. */
     passed: { before: number; after: number };
     /** The variables that got another value on the common way, each with the first one. */
@@ -137,8 +145,8 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
 
     /** For each file that has changed the lines that have stayed, and those that are new. */
     const moved = new Map<string, { after: Array<number | null>; added: Set<number | null> }>();
-    const isSameBuild = before.builtAt === after.builtAt && before.root === after.root;
-    for (const [name, file] of isSameBuild ? [] : new Map([...old, ...fresh])) {
+    const isOtherBuild = before.builtAt !== after.builtAt || before.root !== after.root;
+    for (const [name, file] of isOtherBuild ? new Map([...old, ...fresh]) : []) {
         const [was, is] = [linesOf(before, old.get(name)), linesOf(after, fresh.get(name))];
         if (!was || !is) {
             unknownFiles.push(file);
@@ -164,6 +172,7 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
         ({ file, line }) =>
             /^\s*\}[^\w{]*$/.test(linesOf(run, file)?.[line - 1] ?? "");
     return {
+        isOtherBuild,
         changes,
         unknownFiles,
         /** Files that only one of the runs went through. They may be new. */
@@ -201,6 +210,7 @@ function matchCalls(
     before: Recording,
     after: Recording,
     { placeBefore, placeAfter, lonely }: ReturnType<typeof matchLines>,
+    nameRecord: NameRecord,
 ): Pick<Comparison, "calls" | "plain"> {
     // A run without lines, or with a gap, does not know where all its calls come from.
     const arePlacesKnown = [before, after].every(({ calls }) => calls.every(({ step }) => step !== null));
@@ -225,15 +235,15 @@ function matchCalls(
     addUntil(before.calls.length, after.calls.length);
 
     const names = { before: new Map<string, string>(), after: new Map<string, string>() };
-    if (before.newId) names.before.set(before.newId, "the new record");
-    if (after.newId) names.after.set(after.newId, "the new record");
+    if (before.newId) names.before.set(before.newId, nameRecord(null, false));
+    if (after.newId) names.after.set(after.newId, nameRecord(null, false));
     let count = 0;
     for (const pair of calls) {
         const idsOf = ({ calls }: Recording, call: number | null) => (call === null || !calls[call] ? [] : createdBy(calls[call]));
         const [old, fresh] = [idsOf(before, pair.before), idsOf(after, pair.after)];
         for (let index = 0; index < Math.max(old.length, fresh.length); index++) {
             const [was, is] = [old[index], fresh[index]];
-            const name = `new record ${++count}${was && is ? "" : " of this run only"}`;
+            const name = nameRecord(++count, !was || !is);
             if (was) names.before.set(was, name);
             if (is) names.after.set(is, name);
         }
@@ -250,7 +260,7 @@ function matchValues(before: Recording, after: Recording, plain: Comparison["pla
     const taken = new Set<number>();
     const add = (value: OtherValue) => {
         const isKnown = values.some(({ method, name }) => method === value.method && name === value.name);
-        if (!isKnown && (value.types || plain.before(value.was) !== plain.after(value.is))) values.push(value);
+        if (!isKnown && (value.types || !isSameText(plain.before(value.was), plain.after(value.is)))) values.push(value);
     };
     /** The step that has set a value, but none before the last one at which both were the same. */
     const since = (setBy: number, common: number | undefined, now: number) => {
@@ -280,10 +290,10 @@ function matchValues(before: Recording, after: Recording, plain: Comparison["pla
     };
 }
 
-export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison {
+export function compareRuns(before: ComparedRun, after: ComparedRun, nameRecord = nameInEnglish): Comparison {
     const [old, fresh] = [before.recording, after.recording];
     const matched = matchLines(before, after);
-    const { calls, plain } = matchCalls(old, fresh, matched);
+    const { calls, plain } = matchCalls(old, fresh, matched, nameRecord);
     const { values, add, pass } = matchValues(old, fresh, plain);
     const [{ marks: oldWay, hasGap: hasOldGap }, { marks: freshWay, hasGap: hasFreshGap }] = [wayOf(old), wayOf(fresh)];
     const passed = { before: 0, after: 0 };
@@ -329,7 +339,6 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
 
     const [isOldOver, isFreshOver] = [i === oldWay.length, j === freshWay.length];
     const isAtGap = (isOldOver && hasOldGap) || (isFreshOver && hasFreshGap);
-    /** Without a PDB there is no way to compare. */
     const haveSteps = old.steps.length > 0 && fresh.steps.length > 0;
     const hasOtherEnd = !isOldOver || !isFreshOver || Boolean(old.crash) !== Boolean(fresh.crash);
     const lastStep = (way: Mark[], at: number) => way[at - 1]?.step ?? -1;
@@ -337,14 +346,26 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
         step: lastStep(way, last) < 0 ? null : lastStep(way, last),
         thrown: way[at]?.thrown ?? null,
     });
-    const failureOf = ({ crash }: Recording, plainOf: Plain) => crash && [crash.origin.type, plainOf(crash.origin.message), plainOf(crash.message)].join("\n");
-    const [oldPlace, freshPlace] = [
-        lineOf(old, old.crash?.origin.step ?? null, matched.placeBefore),
-        lineOf(fresh, fresh.crash?.origin.step ?? null, matched.placeAfter),
-    ];
-    const isSamePlace = oldPlace === undefined || freshPlace === undefined || oldPlace === freshPlace;
+    const failureOf = (): Comparison["failure"] => {
+        if (!old.crash || !fresh.crash) return null;
+        const [was, is] = [old.crash, fresh.crash];
+        const isSameMessage = (one: string, other: string) => isSameText(plain.before(one), plain.after(other));
+        const isSameError =
+            was.origin.type === is.origin.type && isSameMessage(was.origin.message, is.origin.message) && isSameMessage(was.message, is.message);
+        if (!isSameError) return "other";
+        const placeOf = ({ steps }: Recording, { origin }: typeof was, placeIn: PlaceOf) => {
+            const at = origin.step === null ? undefined : steps[origin.step];
+            return at && !matched.unknownFiles.includes(at.file) ? placeIn(at) : undefined;
+        };
+        const [one, other] = [placeOf(old, was, matched.placeBefore), placeOf(fresh, is, matched.placeAfter)];
+        // Which of the changed lines stand for each other nobody knows.
+        if (one === undefined || other === undefined || (one === null && other === null)) return "unknown";
+        return one === other ? "same" : "other";
+    };
     return {
-        isSameFailure: old.crash !== null && failureOf(old, plain.before) === failureOf(fresh, plain.after) && isSamePlace,
+        isOtherBuild: matched.isOtherBuild,
+        haveSteps,
+        failure: failureOf(),
         changes: matched.changes,
         unknownFiles: matched.unknownFiles,
         values,

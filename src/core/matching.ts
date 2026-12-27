@@ -1,5 +1,12 @@
 /** Finds what belongs together in two lists: the lines of two texts, or the calls of two runs. */
 
+/** Whether two texts are the same, as far as the recording has kept them. It ends a text it has cut with "…", and what followed nobody knows. */
+export function isSameText(before: string | null | undefined, after: string | null | undefined): boolean {
+    if (before === after) return true;
+    if (!before || !after) return false;
+    return [before, after].some((text) => text.length > 1 && text.endsWith("…") && [before, after].every((each) => each.startsWith(text.slice(0, -1))));
+}
+
 /** A line that only one of two texts has, counted from 1. */
 export interface ChangedLine {
     before: number | null;

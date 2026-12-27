@@ -150,7 +150,7 @@ test("does not call the code the same when nothing is known about it", async () 
         (world) => build(world, ["old"], []),
         (world) => build(world, ["new"], []),
     );
-    expect(screen.getByText(/keine PDB hat\. Ob sich der Code geändert hat, ist nicht bekannt/)).toBeVisible();
+    expect(screen.getByText(/keine Zeilen aufgezeichnet.* Ob sich der Code geändert hat, ist nicht bekannt/)).toBeVisible();
     expect(screen.queryByText(/ist gleich/)).toBeNull();
 });
 
@@ -181,6 +181,65 @@ describe("two runs that fail", () => {
         );
         expect(verdict()).toBe("Der Lauf stürzt jetzt anders ab");
     });
+});
+
+test("two runs that fail with the same error on changed lines only fail still, because nobody knows whether it is the same place", async () => {
+    await compareInWindow(
+        (world) => build(world, ["Load();", "Check(value.Value);", "End();"], ...failing([line(1), line(2)], "No.")),
+        (world) =>
+            build(world, ["Load();", "Check(value?.Value ?? 0);", "var name = account.Name.Trim();", "End();"], ...failing([line(1), line(2), line(3)], "No.")),
+    );
+    expect(verdict()).toBe("Der Lauf stürzt immer noch ab");
+});
+
+test("a run that ends before the plug-in has started is not called one without a PDB", async () => {
+    await compareInWindow(
+        (world) => build(world, ["End();"], ...failing([], "Refused.")),
+        (world) => build(world, ["End();"], [line(1)]),
+    );
+    const notice = screen.getByText(/keine Zeilen aufgezeichnet/);
+    expect(notice).not.toHaveTextContent("PDB");
+    expect(notice).not.toHaveTextContent("geändert");
+    expect(screen.getByText(/gleicher Build/)).toBeVisible();
+});
+
+test("says that a call only one run made was refused", async () => {
+    const refused: Events[number] = ["c", 1, "Create", "task", "task", null, "Principal user is missing prvCreateActivity", 0, 1];
+    await compareInWindow(
+        (world) => build(world, ["Try();"], [line(1)]),
+        (world) => build(world, ["Try();"], [line(1), refused]),
+    );
+    expect(cells("Aufrufe")).toEqual(["Keine", "Create task (Abgelehnt)"]);
+    expect(lines("Create task: Abgelehnt").map((each) => each.textContent)).toEqual(["1 +Principal user is missing prvCreateActivity"]);
+});
+
+test("gives new records one name in the language of the window, and does not take their ids for a difference", async () => {
+    const made = (id: string, subject: string): Events => [
+        line(1),
+        ["c", 1, "Create", "task", "task", id, null, 0, 1],
+        line(2),
+        ["c", 1, "Update", "task", `task ${id}\n  subject: "${subject}"`, null, null, 0, 1],
+    ];
+    const [first, second] = ["11111111-0000-4000-8000-0000000000a1", "11111111-0000-4000-8000-0000000000a2"];
+    const output = (id: string) => ({ outputs: [{ name: "Task", type: "EntityReference", text: `task ${id}` }] });
+    await compareInWindow(
+        (world) => build(world, ["Create();", "Update();"], made(first, "Old"), output(first)),
+        (world) => build(world, ["Create();", "Update();"], made(second, "New"), output(second)),
+    );
+    expect(cells("Ausgaben")).toEqual(["Task = task neuer Datensatz 1", "Task = task neuer Datensatz 1"]);
+    expect(lines("Update task: Anfrage").map((each) => each.textContent)).toEqual([
+        "1 task neuer Datensatz 1",
+        expect.stringMatching(/^2 −.*Old/),
+        expect.stringMatching(/^2 \+.*New/),
+    ]);
+});
+
+test("a text that only one recording has cut is no difference", async () => {
+    await compareInWindow(
+        (world) => build(world, ["Create();"], [line(1), ["c", 1, "Create", "task", `${"a".repeat(500)}…`, null, null, 0, 1]]),
+        (world) => build(world, ["Create();"], [line(1), ["c", 1, "Create", "task", "a".repeat(900), null, null, 0, 1]]),
+    );
+    expect(verdict()).toBe("Beide Läufe kommen zum gleichen Ergebnis");
 });
 
 test("names the line that has thrown, also when a method it called ran last", async () => {

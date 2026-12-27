@@ -2,6 +2,7 @@
 import { useState } from "react";
 import type { Failure } from "../../app/loadable";
 import type { Run } from "../../app/runStore";
+import { changesTarget } from "../../core/change";
 import type { ChangedColumn } from "../../core/recording";
 import { nameOf } from "../../core/run";
 import type { PluginStep } from "../../core/steps";
@@ -27,10 +28,9 @@ function Values({ label, of }: { label: string; of: ChangedColumn[] }) {
     );
 }
 
-/** What a step before saving has made of the change. After it that has no effect any more, and other messages have no columns. */
 function TargetChange({ step, target }: { step: PluginStep; target: ChangedColumn[] }) {
     const m = useMessages().step;
-    if (step.stage === "PostOperation" || !["Create", "Update"].includes(step.message)) return <p className="hint">{m.seeCalls}</p>;
+    if (!changesTarget(step)) return <p className="hint">{m.seeCalls}</p>;
     if (!target.length) return <p className="hint">{m.sameTarget}</p>;
     return (
         <>
@@ -123,7 +123,7 @@ export function RunView({ run, failure, ...actions }: Props) {
                         {segment("code")}
                         {segment("timeline")}
                     </div>
-                    {!steps.length && <p className="notice">{m.result.noSteps}</p>}
+                    {!steps.length && <p className="notice">{run.build.pdb ? m.result.noLines : m.result.noSteps}</p>}
                     {recording.skipped > 0 && <p className="notice">{m.result.skipped(recording.skipped)}</p>}
                     {recording.valuesUntil !== null && <p className="notice">{m.result.noValues(recording.valuesUntil + 1)}</p>}
                     {view === "code" ? (

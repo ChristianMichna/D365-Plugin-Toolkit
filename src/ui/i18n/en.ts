@@ -224,6 +224,7 @@ export const en = {
         view: "View",
         code: "Code",
         timeline: "Timeline",
+        noLines: "No line of your code was recorded. The timeline shows the calls.",
         noSteps: "This build has no PDB, so there are no lines to show. The timeline has the calls.",
         skipped: (number: number) => `This run was very long. ${count(number)} entries in the middle are left out.`,
         noValues: (step: number) => `Reading the values took too long. From step ${count(step)} on, only the lines are recorded.`,
@@ -233,6 +234,7 @@ export const en = {
         back: "Back to the run",
         fixed: "The run does not fail any more",
         broken: "The run fails now",
+        someFailure: "The run still fails",
         sameFailure: "The run still fails in the same way",
         otherFailure: "The run fails in another way now",
         sameResult: "Both runs come to the same result",
@@ -265,7 +267,10 @@ export const en = {
         onlyAfter: "only after",
         unknownFiles: (files: string) => `The tool does not have the code of both builds for ${files}. It cannot tell what has changed there.`,
         hiddenChange: "The code both runs went through is the same. Something else may have changed, such as a constant.",
-        noSteps: "There are no lines of at least one of the runs, because its build has no PDB. Whether the code has changed is not known.",
+        noSteps: (isWithoutPdb: boolean, isOtherBuild: boolean) =>
+            `No lines are recorded of at least one of the runs${isWithoutPdb ? ", because its build has no PDB" : ""}, so the ways through the code are not compared.${isOtherBuild ? " Whether the code has changed is not known." : ""}`,
+        newRecord: (number: number | null, isOfOneRun: boolean) =>
+            number === null ? "the new record" : `new record ${number}${isOfOneRun ? " of this run only" : ""}`,
         noCode: (files: string) => `The code of ${files} as it was built is not known, so you only see the numbers of its lines.`,
         noValues: "Reading the values took too long in at least one of the runs. Later values are not compared.",
         otherStep: "The step was registered in another way for each of the runs, such as with other images or another configuration.",
