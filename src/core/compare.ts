@@ -189,8 +189,10 @@ const naming =
     (text) =>
         text
             .replace(GUID, (id) => names.get(id.toLowerCase()) ?? id)
-            // The recording may have cut the last one.
-            .replace(/\b[0-9a-f][0-9a-f-]*(?=…$)/i, (start) => [...names].find(([id]) => id.startsWith(start.toLowerCase()))?.[1] ?? start);
+            // The recording may have cut the last one. Of a few characters nobody can say whether they begin an id, so they do not count.
+            .replace(/\b[0-9a-f][0-9a-f-]*(?=…$)/i, (start) =>
+                start.length < 8 ? "" : ([...names].find(([id]) => id.startsWith(start.toLowerCase()))?.[1] ?? start),
+            );
 
 /** Which calls of the two runs belong together: those of the same line with the same request, and between them those of the same line. */
 function matchCalls(

@@ -328,7 +328,15 @@ test("the new record of a step has another id in every run, and that is no diffe
     const [one, other] = [of("c0a80001-0000-4000-8000-00000000000a"), of("c0a80002-0000-4000-8000-00000000000b")];
     expect(compareRuns(one, other).values).toEqual([]);
     const { plain } = compareRuns(one, other);
-    expect(plain.before("account c0a80001-0000-40…")).toBe(plain.after("account c0a80002-0000-40…"));
+    // The recording cuts long texts, also in the middle of an id or of a word that looks like the beginning of one.
+    for (const [was, is] of [
+        ["c0a80001-0000-40…", "c0a80002-0000-40…"],
+        ["c0a…", "c0b…"],
+        ["c…", "c…"],
+    ] as const)
+        // prettier-ignore
+        expect(plain.before(`account ${was}`)).toBe(plain.after(`account ${is}`));
+    expect(plain.before("c…")).not.toContain("record");
 });
 
 test("does not guess the way of a run that has none", () => {
