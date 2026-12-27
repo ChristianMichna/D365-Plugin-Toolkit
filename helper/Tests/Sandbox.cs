@@ -133,7 +133,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return own == null ? row : (Entity)typeof(Entity).GetMethod("ToEntity")!.MakeGenericMethod(own).Invoke(row, null)!;
     }
 
-    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName))]);
+    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ Values: [Guid id] }] } || row.Id == id))]);
     void IOrganizationService.Update(Entity entity) => throw new InvalidOperationException($"Cannot save {entity["description"]}");
     void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
     OrganizationResponse IOrganizationService.Execute(OrganizationRequest request)

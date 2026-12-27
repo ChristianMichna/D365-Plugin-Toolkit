@@ -1,5 +1,6 @@
 /** A small company with one plug-in project, for `npm run dev` and the tests. The recordings are real ones, see helper/Tests/DemoTests.cs. */
 import type { Input } from "../../core/helper";
+import { targetOf } from "../../core/steps";
 import approve from "../../../helper/Samples/Sales/ApproveOpportunity.cs?raw";
 import corrected from "../../../helper/Samples/Corrected/ApproveOpportunity.cs?raw";
 import planVisit from "../../../helper/Samples/Sales/PlanVisit.cs?raw";
@@ -63,12 +64,14 @@ const api = (uniquename: string, displayname: string, typename: string, paramete
     CustomAPIRequestParameters: parameters,
 });
 
-const step = (id: string, message: string, table: string, stage: number, others: object = {}) => ({
+export const step = (id: string, message: string, table: string, stage: number, others: object = {}) => ({
     sdkmessageprocessingstepid: `6f1c2a40-0000-4000-8000-0000000057${id}`,
     name: `Contoso.Sales.WatchAccount: ${message} of ${table}`,
     stage,
     mode: 0,
     statecode: 0,
+    ismanaged: false,
+    enablepluginprofiler: false,
     filteringattributes: null as string | null,
     configuration: null as string | null,
     _impersonatinguserid_value: null,
@@ -217,6 +220,10 @@ export function demoWorld() {
                 sdkmessageprocessingstepid_sdkmessageprocessingstepimage: [{ entityalias: "before", imagetype: 0, attributes: null }],
             }),
         ],
+        /** Of the whole environment: 0 for nothing, 1 for errors, 2 for everything. */
+        plugintracelogsetting: 0,
+        /** The calls of plug-ins Dataverse has logged. */
+        log: [] as Array<Record<string, string | null>>,
         messages: ["Assign", "Create", "Delete", "SetState", "Update"].map((name) => ({ name })),
         /** Columns no later change can set. */
         onlyForNew: ["accountid", "createdby", "createdon", "modifiedby", "modifiedon", "versionnumber"],
@@ -266,12 +273,35 @@ export function demoWorld() {
         asked: [] as unknown[],
         /** Whether the user corrects ApproveOpportunity soon after it has failed. */
         isCorrected: false,
+        /** After what time somebody in the app sets off a step that is recorded. Null for never. */
+        clicksAfterMs: null as number | null,
         /** So that a person sees that something is going on. */
         delayMs: 0,
     };
 }
 
 export type FakeWorld = ReturnType<typeof demoWorld>;
+
+/** Somebody sets the step off in the app, for the account Contoso. Dataverse only records it while it has to. */
+export function click({ steps, log, plugintracelogsetting }: FakeWorld, id: string, error: string | null = null) {
+    const step = steps.find(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === id);
+    if (!step || plugintracelogsetting !== 2) return;
+    const { name: message } = step.sdkmessageid;
+    const table = step.sdkmessagefilterid?.primaryobjecttypecode ?? "account";
+    const phone: Input = { name: "telephone1", type: "String", value: "030 12 34" };
+    const now = new Date().toISOString();
+    log.push({
+        plugintracelogid: `6f1c2a40-0000-4000-8000-000000010${String(log.length).padStart(3, "0")}`,
+        pluginstepid: id,
+        messagename: message,
+        primaryentity: table,
+        exceptiondetails: error && `System.ServiceModel.FaultException\`1[Microsoft.Xrm.Sdk.OrganizationServiceFault]: ${error}\nDetail: …`,
+        createdon: now,
+        performanceexecutionstarttime: now,
+        // In Dataverse only the helper can read it.
+        profile: step.enablepluginprofiler ? JSON.stringify({ message, inputs: targetOf(message, table, CONTOSO, [phone]) }) : null,
+    });
+}
 
 /** The user corrects the line at which ApproveOpportunity fails, and builds again. */
 export function correct({ files, runs }: FakeWorld) {

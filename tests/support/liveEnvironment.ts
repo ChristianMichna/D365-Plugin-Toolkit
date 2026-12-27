@@ -83,7 +83,8 @@ export async function createLiveEnvironment(url: string): Promise<LiveEnvironmen
         client: { getJson: async (path) => (await send("GET", path)).answer },
         actions: {
             execute: async (name, parameters) => (await send("POST", name, parameters)).answer,
-            // True of every table the tests delete rows of.
+            update: (table, id, columns) => send("PATCH", `${table}s(${id})`, columns),
+            // True of every table the tests change rows of.
             remove: (table, id) => send("DELETE", `${table}s(${id})`),
         },
         create: async (set, row) => /\(([^)]+)\)$/.exec((await send("POST", set, row)).address)![1]!,

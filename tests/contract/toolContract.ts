@@ -2,6 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { WorkspaceHost } from "../../src/app/workspaceStore";
 import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../src/core/build";
+import { endCapture, loadRealCallIds, loadRealCalls, startCapture, type RealCall } from "../../src/core/capture";
 import { loadValues } from "../../src/core/change";
 import { loadColumns } from "../../src/core/columns";
 import { loadCustomApis } from "../../src/core/customApis";
@@ -13,7 +14,7 @@ import { readSources, runTarget } from "../../src/core/run";
 import { loadMessage, loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
 import { idIn } from "../../src/core/webApi";
 
-export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files"> {
+export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files" | "localStore"> {
     /** Of the sample builds. */
     folder: string;
     /** An assembly that a Custom API with one parameter belongs to. */
@@ -21,6 +22,8 @@ export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" |
     /** An assembly with a step that has an image. */
     assemblyOfSteps: string;
     account: { id: string; name: string };
+    /** Registers a step with an image for the phone number of accounts, whose plug-in refuses every change. `click` tries one, and leaves nothing behind. */
+    refusingStep: (message: "Create" | "Update", stage: Stage) => Promise<{ id: string; click: () => Promise<unknown> }>;
 }
 
 export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): Promise<Recording> => {
@@ -52,8 +55,47 @@ export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage
 }
 
 export async function openBuild({ files, actions, folder }: ContractHost): Promise<KnownBuild> {
-    const project = (await findProjects(files, folder)).find(({ name }) => name === "Contoso.Sales")!;
+    // Its corrected twin has the same name.
+    const project = (await findProjects(files, folder)).find((each) => each.name === "Contoso.Sales" && !each.folder.endsWith("Corrected"))!;
     return describeBuild(files, actions, await findBuild(files, project));
+}
+
+/** Waits for a call that the registered plug-in refuses, and runs WatchAccount with it. */
+export async function repeatRealCall(host: ContractHost, message: "Create" | "Update", stage: Stage): Promise<Recording> {
+    const { client, actions } = host;
+    const { id, click } = await host.refusingStep(message, stage);
+    const columnOf = async (table: string, column: string, filter: string) => {
+        const { value } = (await client.getJson(`${table}?$select=${column}${filter}`)) as { value: Array<Record<string, unknown>> };
+        return value[0]?.[column];
+    };
+    const states = async () => ({
+        setting: await columnOf("organizations", "plugintracelogsetting", ""),
+        isMarked: await columnOf("sdkmessageprocessingsteps", "enablepluginprofiler", `&$filter=sdkmessageprocessingstepid eq ${id}`),
+    });
+    const before = await states();
+    try {
+        const step = (await loadSteps(client, host.assembly)).find((each) => each.id === id)!;
+        let calls: RealCall[] = [];
+        try {
+            await startCapture(host, "https://contract.example", id, "contract");
+            expect(await states()).toEqual({ setting: 2, isMarked: true });
+            // Not every server of Dataverse knows the step and the settings at once, and a row can take half a minute.
+            for (let tries = 0; tries < 40 && !calls.length; tries++) {
+                await click().catch(() => {});
+                calls = await loadRealCalls(client, id);
+                if (!calls.length) await new Promise((resolve) => setTimeout(resolve, 2000));
+            }
+        } finally {
+            await endCapture(host, "https://contract.example");
+        }
+        expect(await states()).toEqual(before);
+        expect(await loadRealCallIds(client, id)).toContain(calls[0]?.id);
+        expect(calls[0]).toMatchObject({ message, table: "account", error: expect.not.stringContaining("Exception") as string });
+        const target = { className: "Contoso.Sales.WatchAccount", api: null, step };
+        return await runTarget(host.files, actions, await openBuild(host), target, [], false, calls[0]);
+    } finally {
+        await actions.remove("sdkmessageprocessingstep", id);
+    }
 }
 
 /** @param more Tests that need the helper too, which is gone at the end. */
@@ -180,6 +222,15 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
 
     test("a step before saving shows what it makes of the target", async () => {
         const { crash, target } = await watchAccount(host, await openBuild(host), "PreOperation");
+        expect(crash).toBeNull();
+        expect(target).toEqual([
+            { name: "telephone1", type: "string", text: '"0301234"' },
+            { name: "description", type: "string", text: '"Phone was 030 99"' },
+        ]);
+    });
+
+    test("a real call is recorded only while the tool waits for one, and new code gets what the old one got", { timeout: 150_000 }, async () => {
+        const { crash, target } = await repeatRealCall(host, "Update", "PreOperation");
         expect(crash).toBeNull();
         expect(target).toEqual([
             { name: "telephone1", type: "string", text: '"0301234"' },

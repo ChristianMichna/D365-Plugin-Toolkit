@@ -1,4 +1,4 @@
-/** The same against a real Dev environment: DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live. Leaves nothing there. */
+/** The same against a real Dev environment: DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live. Leaves nothing there but rows in the plug-in trace log, which Dataverse deletes after a day. */
 import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,8 +6,9 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "vitest";
 import { createLiveEnvironment, type LiveEnvironment } from "../support/liveEnvironment";
+import { STAGES } from "../../src/core/steps";
 import { createDisk } from "../support/disk";
-import { openBuild, planVisit, watchAccount, toolContract, type ContractHost } from "./toolContract";
+import { openBuild, planVisit, repeatRealCall, watchAccount, toolContract, type ContractHost } from "./toolContract";
 
 const SAMPLES = fileURLToPath(new URL("../../helper/Samples", import.meta.url));
 
@@ -30,6 +31,47 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
         return value[0]!.sdkmessageprocessingstepid.plugintypeid.assemblyname;
     };
 
+    const notes = new Map<string, unknown>();
+
+    /** The plug-in of the helper refuses everything that is no call of its Custom API. */
+    const refusingStep: ContractHost["refusingStep"] = async (message, stage) => {
+        const first = async (url: string) => ((await live.client.getJson(url)) as { value: Array<Record<string, string>> }).value[0]!;
+        const { plugintypeid } = await first("plugintypes?$select=plugintypeid&$filter=assemblyname eq 'PluginToolkit.Helper'");
+        const { sdkmessageid } = await first(`sdkmessages?$select=sdkmessageid&$filter=name eq '${message}'`);
+        const ofAccount = `_sdkmessageid_value eq ${sdkmessageid} and primaryobjecttypecode eq 'account'`;
+        const { sdkmessagefilterid } = await first(`sdkmessagefilters?$select=sdkmessagefilterid&$filter=${ofAccount}`);
+        const id = await live.create("sdkmessageprocessingsteps", {
+            name: "Plugin Toolkit: contract",
+            stage: STAGES[stage],
+            mode: 0,
+            rank: 1,
+            supporteddeployment: 0,
+            ...(message === "Update" && { filteringattributes: "telephone1" }),
+            "plugintypeid@odata.bind": `/plugintypes(${plugintypeid})`,
+            "sdkmessageid@odata.bind": `/sdkmessages(${sdkmessageid})`,
+            "sdkmessagefilterid@odata.bind": `/sdkmessagefilters(${sdkmessagefilterid})`,
+        });
+        const isAfter = stage === "PostOperation";
+        await live.create("sdkmessageprocessingstepimages", {
+            name: isAfter ? "after" : "before",
+            entityalias: isAfter ? "after" : "before",
+            imagetype: isAfter ? 1 : 0,
+            messagepropertyname: message === "Create" ? "Id" : "Target",
+            attributes: "name,telephone1",
+            "sdkmessageprocessingstepid@odata.bind": `/sdkmessageprocessingsteps(${id})`,
+        });
+        const telephone1 = "030 12 34";
+        const { name } = host.account;
+        return {
+            id,
+            click: async () => {
+                if (message === "Create") return live.actions.remove("account", await live.create("accounts", { name, telephone1 }));
+                await live.actions.update("account", host.account.id, { telephone1 });
+                return live.actions.update("account", host.account.id, { telephone1: "030 99" });
+            },
+        };
+    };
+
     toolContract(
         async () => {
             live = await createLiveEnvironment(process.env.DATAVERSE_URL!);
@@ -41,6 +83,8 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
                 assembly: "PluginToolkit.Helper",
                 assemblyOfSteps: await assemblyWithImages(),
                 account: { id: await live.create("accounts", { name, telephone1: "030 99" }), name },
+                localStore: { get: (key) => Promise.resolve(notes.get(key) ?? null), set: (key, value) => Promise.resolve(void notes.set(key, value)) },
+                refusingStep,
             };
             return host;
         },
@@ -71,6 +115,17 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
                 expect(outputs).toMatchObject([{ name: "id", text: id }]);
                 expect(calls[0]!.request).toContain(`regardingobjectid: account ${id}`);
                 expect(await live.client.getJson(`accounts?$select=name&$filter=accountid eq ${id}`)).toMatchObject({ value: [] });
+            });
+
+            test("a real call after saving finds its change again, also when Dataverse has taken it back", { timeout: 150_000 }, async () => {
+                for (const message of ["Update", "Create"] as const) {
+                    const { crash, calls } = await repeatRealCall(host, message, "PostOperation");
+                    expect(crash).toBeNull();
+                    expect(calls.map(({ message, table }) => [message, table])).toEqual([["Create", "task"]]);
+                    expect(calls[0]!.request).toContain('subject: "Call 030 12 34"');
+                }
+                expect(await visits()).toHaveLength(0);
+                expect(await live.client.getJson(`accounts?$select=name&$filter=name eq '${host.account.name}'`)).toMatchObject({ value: [{}] });
             });
 
             test("a build that lacks a file says so, also after a run that had it", async () => {

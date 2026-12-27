@@ -1,5 +1,6 @@
 /** What the tool itself finds wrong. The window explains it in the user's language; the message holds the technical details. */
-export type Problem = "timeLimit" | "incomplete" | "busy" | "switching" | "moved" | "noBuild" | "noTable";
+export type Problem =
+    "timeLimit" | "incomplete" | "busy" | "switching" | "moved" | "noBuild" | "noTable" | "noStep" | "managed" | "endedElsewhere" | "unsettled";
 
 export class ProblemError extends Error {
     constructor(

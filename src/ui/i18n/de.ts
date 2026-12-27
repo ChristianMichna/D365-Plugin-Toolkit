@@ -16,6 +16,11 @@ export const de: Messages = {
         moved: "PPTB hat diesem Fenster eine andere Verbindung gegeben, deshalb ist nichts passiert.",
         noBuild: "Dieses Projekt hat noch keinen Build. Baue es und versuche es dann noch einmal. Hier hat das Tool gesucht:",
         noTable: "Diese Tabelle gibt es in der Umgebung nicht:",
+        noStep: "Diesen Step gibt es in der Umgebung nicht mehr.",
+        managed:
+            "Dieser Step gehört zu einer verwalteten Solution. Ein Mitschnitt würde eine Änderung über dieser Solution hinterlassen, deshalb macht das Tool das nicht.",
+        endedElsewhere: "Ein anderes Fenster dieses Tools oder jemand anderes hat den Mitschnitt ausgeschaltet, deshalb wartet dieses Fenster nicht mehr.",
+        unsettled: "Ein anderes Fenster dieses Tools war gerade dabei, den Mitschnitt einzuschalten. Sieh in fünf Minuten noch einmal nach.",
     },
     header: {
         built: (time) => `gebaut ${time}`,
@@ -112,7 +117,7 @@ export const de: Messages = {
         atOnce: "synchron",
         later: "asynchron",
         everyTable:
-            "Dieser Step ist für alle Tabellen registriert. Das Fenster kann ihn noch nicht ausprobieren, weil es nicht weiß, um welche Tabelle es gehen soll. Eine KI kann es über den MCP-Server von PPTB.",
+            "Dieser Step ist für alle Tabellen registriert. Das Tool weiß nicht, um welche es gehen soll. Warte stattdessen auf einen echten Klick, oder lass es eine KI über den MCP-Server von PPTB machen.",
         record: "Datensatz",
         changes: "Geänderte Spalten",
         columns: "Spalten des neuen Datensatzes",
@@ -164,6 +169,42 @@ export const de: Messages = {
         sameTarget: "Das Plugin hat das Target nicht verändert.",
         seeCalls: "Was das Plugin gelesen und geschrieben hat, steht in der Zeitachse.",
         removed: "(herausgenommen)",
+    },
+    capture: {
+        origin: "Woher kommt der Auslöser?",
+        own: "Aus einem Datensatz nachbauen",
+        ownHint: "Du legst fest, was geändert wird",
+        real: "Auf einen echten Klick warten",
+        realHint: "Der nächste Lauf in der App wird mitgeschnitten",
+        waitTitle: "Auf einen Aufruf warten",
+        about: (environment) =>
+            `Dataverse schreibt mit, was dein Plugin bekommt, und du startest deinen neuen Code mit genau dem. Dafür schaltet das Tool das Plug-in-Ablaufprotokoll von ganz „${environment}“ ein, solange du wartest, und stellt es danach zurück. Was protokolliert wurde, löscht Dataverse nach einem Tag.`,
+        wait: "Auf den nächsten Aufruf warten",
+        starting: "Mitschnitt wird eingeschaltet …",
+        waiting: (what) => `Das Tool wartet. Mach es jetzt in der App: ${what}.`,
+        waitingHint:
+            "Der Aufruf erscheint hier nach höchstens einer halben Minute. Wenn nicht, mach dasselbe noch einmal, denn direkt nach dem Einschalten können Dataverse Aufrufe entgehen.",
+        stop: "Nicht mehr warten",
+        ending: "Einstellungen werden zurückgestellt …",
+        isBack: "Das Plug-in-Ablaufprotokoll ist wieder so eingestellt wie vorher.",
+        isOver: "Zehn Minuten lang kam kein Aufruf, deshalb wartet das Tool nicht mehr.",
+        failed: "Das Tool kann nicht auf einen Aufruf warten.",
+        leftOn: "Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.",
+        leftBehind: (environment) =>
+            `Dieses Fenster hat auf einen echten Aufruf gewartet, als es eine andere Verbindung bekam. Das Plug-in-Ablaufprotokoll von „${environment}“ bleibt an, bis du das Tool wieder für diese Umgebung öffnest, als Dev-Verbindung.`,
+        calls: "Mitgeschnittene Aufrufe",
+        none: "Noch keine.",
+        completed: "Ohne Fehler fertig",
+        isOff: "Dieser Step ist in der Umgebung ausgeschaltet. In der App löst ihn also nichts aus.",
+        with: (time) => `Mit dem echten Aufruf von ${time}`,
+        same: "Dasselbe wie beim echten Aufruf",
+        sameHint: "Eingaben, Images, Benutzer und Stage sind so, wie Dataverse sie mitgeschnitten hat. Nur die Konfiguration ist die, die der Step jetzt hat.",
+        now: "Die Umgebung ist die von jetzt",
+        nowHint: "Was dein Plugin dort liest, kann sich seit dem Aufruf geändert haben.",
+        operationMissing: (message) =>
+            `${message} selbst führt das Tool nicht aus. Hat Dataverse den Aufruf abgelehnt, findet dein Plugin die Änderung nicht in der Umgebung.`,
+        rolledBack:
+            "Ein Step nach dem Speichern findet die Änderung des Aufrufs. Ist sie nicht da, macht das Tool sie vorher noch einmal. Danach wird alles zurückgerollt.",
     },
     types: {
         Boolean: "Ja oder Nein",

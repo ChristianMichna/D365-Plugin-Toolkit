@@ -1,0 +1,131 @@
+/** Waits for a real call of a step. Dataverse only records while the user waits, because that is a setting of the whole environment. */
+import { createStore, type StoreApi } from "zustand/vanilla";
+import { checkCapture, endCapture, loadRealCallIds, loadRealCalls, startCapture, type RealCall } from "../core/capture";
+import { failureOf, loaded, type Failure, type Loadable } from "./loadable";
+import { QUERY_LIMIT_MS, within } from "./within";
+import type { WorkspaceHost, WorkspaceState } from "./workspaceStore";
+
+export interface CaptureState {
+    /** The id of the one in view. */
+    step: string | null;
+    /** What Dataverse has recorded of it, the newest first. */
+    calls: Loadable<RealCall[]>;
+    /** Whether Dataverse records, or the way there and back. */
+    phase: "off" | "starting" | "waiting" | "ending";
+    /** Nothing of this tool is on in the environment, as far as its notes on this computer say. */
+    isClean: boolean;
+    /** The tool has waited, and the settings of the environment are as before. */
+    isBack: boolean;
+    /** Nobody has set the step off for so long that the tool has given up. */
+    isOver: boolean;
+    /** Why there is nothing to wait for. */
+    failure: Failure | null;
+    /** Why the settings of the environment are not back yet. */
+    leftOn: Failure | null;
+    /** Shows the calls of another step. */
+    open: (step: string) => Promise<void>;
+    /** Until the next call is there. */
+    wait: () => Promise<void>;
+    stop: () => void;
+    /** Puts back what a window that was closed has left, or a try that has failed. */
+    restore: () => Promise<void>;
+}
+
+const PAUSE_MS = 2_000;
+const LONGEST_WAIT_MS = 10 * 60_000;
+/** One after the other. */
+const MOST_FAILURES = 3;
+
+export function createCaptureStore(
+    host: Pick<WorkspaceHost, "client" | "actions" | "localStore">,
+    workspace: StoreApi<WorkspaceState>,
+): StoreApi<CaptureState> {
+    /** The settings are changed by one after the other. Whoever is out of patience does not end the change before. */
+    let last: Promise<unknown> = Promise.resolve();
+    const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
+        const done = last.then(work);
+        last = done.catch(() => {});
+        return done;
+    };
+    const address = (): string => {
+        const { place } = workspace.getState();
+        return (place.status === "ready" && place.value.environment?.address) || "";
+    };
+    return createStore<CaptureState>((set, get) => {
+        const load = async (step: string): Promise<RealCall[]> => {
+            const calls = await within(QUERY_LIMIT_MS, loadRealCalls(host.client, step));
+            if (get().step === step) set({ calls: { status: "ready", value: calls } });
+            return calls;
+        };
+        const putBack = async (id?: string) => {
+            const done = inTurn(() => endCapture(host, address(), id));
+            // Also when that is only after the time limit.
+            void done.then(
+                (isClean) => isClean && set({ isClean, leftOn: null }),
+                () => {},
+            );
+            const state = await loaded(QUERY_LIMIT_MS, done);
+            if (state.status === "failed") set({ leftOn: state });
+        };
+        /** Whether there is a call that was not there before. */
+        const look = async (step: string, known: Set<string>): Promise<boolean> => {
+            const ids = await within(QUERY_LIMIT_MS, loadRealCallIds(host.client, step));
+            const isNew = ids.some((id) => !known.has(id));
+            if (isNew) await load(step);
+            return isNew;
+        };
+        const waitFor = async (step: string, wait: string) => {
+            const until = Date.now() + LONGEST_WAIT_MS;
+            const known = new Set((await load(step)).map(({ id }) => id));
+            await within(
+                QUERY_LIMIT_MS,
+                inTurn(() => startCapture(host, address(), step, wait)),
+            );
+            // That has put back whatever was left before.
+            set({ leftOn: null });
+            if (get().phase === "starting") set({ phase: "waiting" });
+            for (let failures = 0; get().phase === "waiting";) {
+                try {
+                    if (await look(step, known)) return;
+                    await within(QUERY_LIMIT_MS, checkCapture(host, address(), wait));
+                    failures = 0;
+                } catch (error) {
+                    if (failureOf(error).reason === "endedElsewhere" || ++failures === MOST_FAILURES) throw error;
+                }
+                if (Date.now() > until) return set({ isOver: get().step === step });
+                await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+            }
+        };
+        return {
+            step: null,
+            calls: { status: "idle" },
+            phase: "off",
+            isClean: false,
+            isBack: false,
+            isOver: false,
+            failure: null,
+            leftOn: null,
+            async open(step) {
+                get().stop();
+                set({ step, calls: { status: "loading" }, isBack: false, isOver: false, failure: null });
+                const calls = await loaded(QUERY_LIMIT_MS, load(step));
+                if (calls.status === "failed" && get().step === step) set({ calls });
+            },
+            async wait() {
+                const { step, phase } = get();
+                if (!step || phase !== "off") return;
+                set({ phase: "starting", isClean: false, isBack: false, isOver: false, failure: null });
+                const wait = crypto.randomUUID();
+                await waitFor(step, wait).catch((error: unknown) => get().step === step && set({ failure: failureOf(error) }));
+                set({ phase: "ending" });
+                await putBack(wait);
+                const { isClean, failure } = get();
+                set({ phase: "off", isBack: isClean && !failure && get().step === step });
+            },
+            stop() {
+                if (get().phase !== "off") set({ phase: "ending" });
+            },
+            restore: () => putBack(),
+        };
+    });
+}

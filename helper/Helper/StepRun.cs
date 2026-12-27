@@ -50,6 +50,49 @@ namespace PluginToolkit
             Record = (target as Entity)?.Id ?? (target as EntityReference)?.Id ?? Guid.Empty;
         }
 
+        /// <summary>
+        /// For a real call, which has its own images. The step may be registered in another way by now. The change is made again by the user of
+        /// the tool, because not everybody may leave out the other plug-ins.
+        /// </summary>
+        public StepRun(IPluginExecutionContext call, Guid caller, IOrganizationServiceFactory factory)
+            : this(new Step { Message = call.MessageName, Stage = call.Stage }, call.InputParameters, caller, factory) { }
+
+        /// <summary>
+        /// Brings the record to where it was when Dataverse made the call. When the plug-in has refused the change, Dataverse has taken it back.
+        /// Of a change that is still there, a new record cannot be made again, nor a deleted one deleted.
+        /// </summary>
+        public void Repeat()
+        {
+            if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
+            {
+                var system = factory.CreateOrganizationService(null);
+                var table = Describe(system);
+                if (Step.Message == "Update" || Exists(system, table) == (Step.Message == "Delete")) Make(request, table);
+            }
+            given = Columns(target as Entity);
+        }
+
+        /// <summary>A query, because a failed Retrieve could end the transaction.</summary>
+        bool Exists(IOrganizationService system, EntityMetadata table)
+        {
+            var query = new QueryExpression(Table);
+            query.Criteria.AddCondition(table.PrimaryIdAttribute, ConditionOperator.Equal, Record);
+            return system.RetrieveMultiple(query).Entities.Count > 0;
+        }
+
+        EntityMetadata Describe(IOrganizationService system) =>
+            ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;
+
+        /// <summary>Makes the change without the other plug-ins.</summary>
+        void Make(OrganizationRequest request, EntityMetadata table)
+        {
+            if (!IsStandard(table))
+                throw new InvalidPluginExecutionException("The run would have to change the record itself, and Dataverse cannot take that back in an elastic or virtual table like " + Table + ".");
+            request["BypassBusinessLogicExecution"] = "CustomSync";
+            try { factory.CreateOrganizationService(caller).Execute(request); }
+            catch (Exception refused) { throw new InvalidPluginExecutionException("Dataverse refuses the change itself, before the plug-in runs: " + refused.Message, refused); }
+        }
+
         /// <summary>Everything up to the moment Dataverse calls the plug-in.</summary>
         public void Prepare(ParameterCollection outputs)
         {
@@ -59,7 +102,7 @@ namespace PluginToolkit
             // Dataverse deletes as the system. Who asked for it is only in InitiatingUserId.
             if (Step.Message == "Delete" && Step.Stage >= InTransaction && string.IsNullOrEmpty(Step.UserId))
                 UserId = (Guid)system.Execute(new OrganizationRequest("WhoAmI"))["UserId"];
-            var table = Table == null ? null : ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;
+            var table = Table == null ? null : Describe(system);
             var record = target as Entity;
             if (Record != Guid.Empty) Take(system, table, Before, image => image.Type != 1);
             var isNew = Step.Message == "Create" && record != null;
@@ -81,11 +124,7 @@ namespace PluginToolkit
             }
             if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
             {
-                if (!IsStandard(table))
-                    throw new InvalidPluginExecutionException("The run would have to change the record itself, and Dataverse cannot take that back in an elastic or virtual table like " + Table + ".");
-                request["BypassBusinessLogicExecution"] = "CustomSync";
-                try { factory.CreateOrganizationService(caller).Execute(request); }
-                catch (Exception refused) { throw new InvalidPluginExecutionException("Dataverse refuses the change itself, before the plug-in runs: " + refused.Message, refused); }
+                Make(request, table);
                 if (isNew) outputs["id"] = Record;
                 if (record != null)
                 {

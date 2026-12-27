@@ -102,6 +102,8 @@ export type HelperRequest =
           message: string;
           inputs: Input[];
           step: HelperStep | null;
+          /** See `RealCall`. The message and the inputs are in there then. */
+          call: string | null;
           keep: boolean;
       };
 

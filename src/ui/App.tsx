@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
+import { createCaptureStore, type CaptureState } from "../app/captureStore";
 import { createCaseStore } from "../app/caseStore";
 import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import { caseTarget } from "../core/cases";
 import { isForEveryTable } from "../core/change";
 import { outcomeOf } from "../core/outcome";
+import type { Environment } from "../core/ports";
 import { idOf, prepare, targetsOf, type Target } from "../core/run";
 import { caseInView, isCurrent, knownCases, type KnownCase } from "./cases";
 import { CaseBox } from "./components/CaseBox";
@@ -14,12 +16,13 @@ import { CaseList } from "./components/CaseList";
 import { CompareView } from "./components/CompareView";
 import { Header } from "./components/Header";
 import { Icon } from "./components/Icon";
+import { FailureNote } from "./components/LoadState";
 import { RunForm } from "./components/RunForm";
 import { RunView } from "./components/RunView";
 import { Setup } from "./components/Setup";
 import { SideList } from "./components/SideList";
 import { StepPanel } from "./components/StepPanel";
-import { draftFor, keyOf, type Draft } from "./draft";
+import { draftFor, keyOf, NEW_DRAFT, type Draft } from "./draft";
 import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
 
 export const LANGUAGE = "language";
@@ -30,6 +33,7 @@ function createStores(host: WorkspaceHost) {
         workspace,
         runs: createRunStore(host, workspace.getState()),
         cases: createCaseStore(host.localStore, workspace),
+        capture: createCaptureStore(host, workspace),
         client: host.client,
         onConnectionChange: host.onConnectionChange,
     };
@@ -39,6 +43,8 @@ export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale
     const [locale, setLocale] = useState(firstLocale);
     /** How often the window has got another connection. */
     const [moves, setMoves] = useState(0);
+    /** The environment whose settings nobody could put back, because the window has another one now. */
+    const [leftOn, setLeftOn] = useState<Environment | null>(null);
     useEffect(() => {
         document.documentElement.lang = locale;
     }, [locale]);
@@ -53,7 +59,12 @@ export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale
                     setLocale(chosen);
                     void host.localStore.set(LANGUAGE, chosen).catch(() => {});
                 }}
-                onMoved={() => setMoves((before) => before + 1)}
+                leftOn={leftOn}
+                onMoved={(from, { phase, leftOn, isClean }) => {
+                    setMoves((before) => before + 1);
+                    if (phase !== "off" || leftOn) setLeftOn(from);
+                    else if (isClean) setLeftOn((before) => (before?.address === from?.address ? null : before));
+                }}
             />
         </MessagesContext>
     );
@@ -63,14 +74,16 @@ interface Props {
     host: WorkspaceHost;
     locale: Locale;
     onLocale: (locale: Locale) => void;
-    onMoved: () => void;
+    leftOn: Environment | null;
+    onMoved: (from: Environment | null, capture: CaptureState) => void;
 }
 
-function Workbench({ host, locale, onLocale, onMoved }: Props) {
+function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const [stores] = useState(() => createStores(bindToEnvironment(host)));
     const workspace = useStore(stores.workspace);
     const runs = useStore(stores.runs);
     const cases = useStore(stores.cases);
+    const capture = useStore(stores.capture);
     const [selected, setSelected] = useState<Target | null>(null);
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
     /** The test case the user has opened last, and how often one was opened, which fills the form anew. */
@@ -92,10 +105,20 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
         window.addEventListener("focus", lookAgain);
         return () => window.removeEventListener("focus", lookAgain);
     }, [stores]);
-    useEffect(() => stores.onConnectionChange(onMoved), [stores, onMoved]);
+    useEffect(
+        () =>
+            stores.onConnectionChange(() => {
+                const { place } = stores.workspace.getState();
+                onMoved(place.status === "ready" ? place.value.environment : null, stores.capture.getState());
+            }),
+        [stores, onMoved],
+    );
 
     const { place, helper } = workspace;
     const environment = place.status === "ready" ? place.value.environment : null;
+    const isAllowed = place.status === "ready" && place.value.isAllowed;
+    // A window that was closed while it waited for a real call could not put the settings back.
+    useEffect(() => void (isAllowed && stores.capture.getState().restore()), [stores, isAllowed]);
     const build = workspace.build.status === "ready" ? workspace.build.value : null;
     const callers = workspace.callers.status === "ready" ? workspace.callers.value : undefined;
     const targets = useMemo(() => (build ? targetsOf(build, callers) : []), [build, callers]);
@@ -122,15 +145,20 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
         cases.cases.status === "ready" && build
             ? knownCases(cases.cases.value, targets, workspace.callers.status === "ready", runs.attempts, build.builtAt)
             : [];
+    const newest = capture.calls.status === "ready" && capture.step === target?.step?.id ? capture.calls.value[0] : undefined;
+    const call = draft?.isReal ? (draft.call ?? newest ?? null) : null;
+    /** Those are no test cases. */
+    const isOfCall = shown ? Boolean(shown.call) : draft?.isReal;
     /** What the form or the run in view would send. */
-    const order = shown ?? (target && draft && { target, ...draft });
+    const order = shown ?? (target && draft && { target, ...draft, call });
     const key = order && orderKey(order);
-    const inView = order && key ? caseInView(known, opened.id, order.target, key) : null;
+    const inView = order && key && !isOfCall ? caseInView(known, opened.id, order.target, key) : null;
     const attempt = runs.attempts[key ?? ""];
     const outcome = shown ? outcomeOf(shown.recording) : attempt && target && build && isCurrent(attempt, target, build.builtAt) ? attempt.outcome : null;
     const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);
     const canBeSaved =
         order !== null &&
+        !isOfCall &&
         !(order.target.step && isForEveryTable(order.target.step)) &&
         !Object.keys(prepare(order.target, order.inputs, order.record?.id ?? null).problems).length;
     const caseBox = order && cases.cases.status === "ready" && (
@@ -156,7 +184,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     };
     const openCase = ({ testCase, order }: KnownCase) => {
         if (!order) return;
-        setDrafts({ ...drafts, [keyOf(order.target)]: { inputs: order.typed, record: testCase.record, keep: false } });
+        setDrafts({ ...drafts, [keyOf(order.target)]: { ...NEW_DRAFT, inputs: order.typed, record: testCase.record } });
         select(order.target);
         setOpened({ id: testCase.id, count: opened.count + 1 });
     };
@@ -171,6 +199,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                     </button>
                 )}
             </Header>
+            {capture.leftOn && <FailureNote of={capture.leftOn} title={m.capture.leftOn} onRetry={() => void capture.restore()} />}
+            {leftOn && environment && !(isAllowed && leftOn.address === environment.address) && <p className="notice">{m.capture.leftBehind(leftOn.name)}</p>}
             {isReady ? (
                 <div className="workspace">
                     <SideList
@@ -217,7 +247,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             onCompare={(run) => runs.show(shown.id, run.id)}
                             caseBox={caseBox}
                             onChange={() => {
-                                setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
+                                const { inputs, record, keep, call = null } = shown;
+                                setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs, record, keep, call, isReal: call !== null } });
                                 select(shown.target);
                                 setOpened({ ...opened, id: inView?.testCase.id ?? null });
                             }}
@@ -236,10 +267,12 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                                         onDraft={(changed) => setDrafts({ ...drafts, [keyOf(target)]: changed })}
                                         client={stores.client}
                                         runs={runs}
+                                        capture={capture}
+                                        call={call}
                                     />
                                     {caseBox}
                                 </main>
-                                {target.step && !isForEveryTable(target.step) && <StepPanel step={target.step} draft={draft} />}
+                                {target.step && (draft.isReal || !isForEveryTable(target.step)) && <StepPanel step={target.step} draft={draft} />}
                             </>
                         )
                     )}

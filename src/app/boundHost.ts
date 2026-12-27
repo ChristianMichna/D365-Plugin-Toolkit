@@ -29,6 +29,10 @@ export function bindToEnvironment(host: WorkspaceHost): WorkspaceHost {
                 await check();
                 return host.actions.execute(...call);
             },
+            update: async (...call) => {
+                await check();
+                return host.actions.update(...call);
+            },
             remove: async (...call) => {
                 await check();
                 return host.actions.remove(...call);

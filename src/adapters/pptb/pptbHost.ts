@@ -12,8 +12,9 @@ export const createPptbDataverseClient = (dataverse: Pick<DataverseAPI.API, "que
     getJson: (relativeUrl) => dataverse.queryData(relativeUrl),
 });
 
-export const createPptbDataverseActions = (dataverse: Pick<DataverseAPI.API, "execute" | "delete">): DataverseActions => ({
+export const createPptbDataverseActions = (dataverse: Pick<DataverseAPI.API, "execute" | "update" | "delete">): DataverseActions => ({
     execute: (operationName, parameters) => dataverse.execute({ operationName, operationType: "action", parameters }),
+    update: (table, id, columns) => dataverse.update(table, id, columns),
     remove: (table, id) => dataverse.delete(table, id),
 });
 

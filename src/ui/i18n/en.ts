@@ -17,6 +17,10 @@ const problems: Record<Problem, string> = {
     moved: "PPTB has given this window another connection, so nothing was done.",
     noBuild: "This project has no build yet. Build it, then try again. The tool looked here:",
     noTable: "This environment has no such table:",
+    noStep: "This step is not in the environment any more.",
+    managed: "This step belongs to a managed solution. Recording its calls would leave a change on top of that solution, so the tool does not do it.",
+    endedElsewhere: "Another window of this tool or somebody else has turned the recording off, so this window does not wait any more.",
+    unsettled: "Another window of this tool was just turning the recording on. Look again in five minutes.",
 };
 
 const inputProblems: Record<InputProblem, string> = {
@@ -149,7 +153,7 @@ export const en = {
         atOnce: "synchronous",
         later: "asynchronous",
         everyTable:
-            "This step is registered for every table. The window cannot try it yet, because it does not know which table to take. An AI can do it through PPTB's MCP server.",
+            "This step is registered for every table, and the tool does not know which one to take. Wait for a real click instead, or let an AI do it through PPTB's MCP server.",
         record: "Record",
         changes: "Changed columns",
         columns: "Columns of the new record",
@@ -201,6 +205,42 @@ export const en = {
         sameTarget: "The plug-in has not changed the Target.",
         seeCalls: "What the plug-in has read and written is in the timeline.",
         removed: "(taken out)",
+    },
+    capture: {
+        origin: "Where does the trigger come from?",
+        own: "Rebuild it from a record",
+        ownHint: "You decide what is changed",
+        real: "Wait for a real click",
+        realHint: "The next run in the app is recorded",
+        waitTitle: "Wait for a call",
+        about: (environment: string) =>
+            `Dataverse records what your plug-in gets, and you run your new code with exactly that. For this, the tool turns on the plug-in trace log of all of "${environment}" while you wait, and puts it back afterwards. Dataverse deletes what it has logged after a day.`,
+        wait: "Wait for the next call",
+        starting: "Turning the recording on …",
+        waiting: (what: string) => `Waiting. Now do it in the app: ${what}.`,
+        waitingHint:
+            "The call appears here after up to half a minute. If it does not, do the same once more, because Dataverse can miss the first calls after the recording was turned on.",
+        stop: "Stop waiting",
+        ending: "Putting the settings back …",
+        isBack: "The plug-in trace log is set as it was before.",
+        isOver: "No call came within ten minutes, so the tool has stopped waiting.",
+        failed: "The tool cannot wait for a call.",
+        leftOn: "The plug-in trace log of the environment may still be on.",
+        leftBehind: (environment: string) =>
+            `This window was waiting for a real call when it got another connection. The plug-in trace log of "${environment}" stays on until you open the tool for that environment again, as a Dev connection.`,
+        calls: "Recorded calls",
+        none: "None yet.",
+        completed: "Completed without an error",
+        isOff: "This step is switched off in the environment, so nothing in the app sets it off.",
+        with: (time: string) => `With the real call of ${time}`,
+        same: "The same as in the real call",
+        sameHint: "Inputs, images, user and stage are as Dataverse has recorded them. Only the configuration is the one the step has now.",
+        now: "The environment is as it is now",
+        nowHint: "What your plug-in reads there may have changed since the call.",
+        operationMissing: (message: string) =>
+            `The tool does not carry out ${message} itself. If Dataverse has refused the call, your plug-in does not find its change in the environment.`,
+        rolledBack:
+            "A step after saving finds the change of the call. When it is not there, the tool makes it again first. Afterwards everything is rolled back.",
     },
     types,
     inputProblems,

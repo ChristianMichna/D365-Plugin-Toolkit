@@ -28,9 +28,10 @@ function Values({ label, of }: { label: string; of: ChangedColumn[] }) {
     );
 }
 
-function TargetChange({ step, target }: { step: PluginStep; target: ChangedColumn[] }) {
+function TargetChange({ step, target, isReal }: { step: PluginStep; target: ChangedColumn[]; isReal: boolean }) {
     const m = useMessages().step;
-    if (!changesTarget(step)) return <p className="hint">{m.seeCalls}</p>;
+    // A real call can be from a time when the step was registered for another stage.
+    if (isReal ? !target.length : !changesTarget(step)) return <p className="hint">{m.seeCalls}</p>;
     if (!target.length) return <p className="hint">{m.sameTarget}</p>;
     return (
         <>
@@ -54,6 +55,7 @@ function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "
             </span>
             <div className="stack tight">
                 <h1>{!crash ? m.result.success : step ? m.result.crashAt(step.line, fileName(step.file)) : m.result.crash}</h1>
+                {run.call && <p className="hint">{m.capture.with(m.exactTime(run.call.at))}</p>}
                 {crash && (
                     <p>
                         {crash.origin.message} <span className="technical">{crash.origin.type}</span>
@@ -64,7 +66,7 @@ function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "
                         {m.result.reported} {crash.message}
                     </p>
                 )}
-                {!crash && trigger && <TargetChange step={trigger} target={target} />}
+                {!crash && trigger && <TargetChange step={trigger} target={target} isReal={Boolean(run.call)} />}
                 {!crash && outputs.length > 0 && <Values label={m.result.outputs} of={outputs} />}
                 {!crash && !outputs.length && !trigger && <p className="hint">{m.result.noOutputs}</p>}
             </div>

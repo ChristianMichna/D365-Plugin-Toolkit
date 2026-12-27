@@ -3,12 +3,13 @@ import { strFromU8, strToU8, unzipSync } from "fflate";
 import type { HelperRequest } from "../../core/helper";
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
 import { pack, unpack } from "../../core/wire";
-import { correct, demoWorld, ROOT, type FakeWorld } from "./demoWorld";
+import { click, correct, demoWorld, ROOT, type FakeWorld } from "./demoWorld";
 
 const wait = (ms: number) => (ms ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
 
 /** Time enough to read the code of the run that has failed. */
 const CORRECTED_AFTER_MS = 3000;
+const ORGANIZATION_ID = "6f1c2a40-0000-4000-8000-0000000000f6";
 const HELPER_ID = "6f1c2a40-0000-4000-8000-0000000050f7";
 
 type Row = Record<string, unknown>;
@@ -31,6 +32,8 @@ function matches(row: Row, filter: string): boolean {
         return String(row[contains[1] ?? ""])
             .toLowerCase()
             .includes((contains[2] ?? "").replaceAll("''", "'").toLowerCase());
+    const filled = /^(\w+) ne null$/.exec(filter)?.[1];
+    if (filled) return row[filled] !== null;
     const equals = /^([\w/]+) eq (?:'(.*)'|([\w-]+))$/.exec(filter);
     if (!equals) throw new Error(`The demo does not know this filter: ${filter}`);
     const value = (equals[1] ?? "").split("/").reduce<unknown>((within, name) => (within as Row)[name], row);
@@ -41,6 +44,8 @@ function matches(row: Row, filter: string): boolean {
 function createClient(world: FakeWorld): DataverseClient {
     const rowsOf = (set: string): Row[] => {
         if (set === "solutions") return world.helper ? [{ solutionid: HELPER_ID, uniquename: "plugkit_helper", version: world.helper }] : [];
+        if (set === "organizations") return [{ organizationid: ORGANIZATION_ID, plugintracelogsetting: world.plugintracelogsetting }];
+        if (set === "plugintracelogs") return world.log;
         if (set === "customapis") return world.customApis;
         if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
         if (set === "sdkmessages") return world.messages;
@@ -92,9 +97,9 @@ function createClient(world: FakeWorld): DataverseClient {
                 return { ...row };
             }
             const filter = options.get("$filter");
-            const rows = rowsOf(path).filter((row) => !filter || matches(row, filter));
-            const order = options.get("$orderby");
-            if (order) rows.sort((a, b) => String(a[order]).localeCompare(String(b[order])));
+            const rows = rowsOf(path).filter((row) => !filter || filter.split(" and ").every((part) => matches(row, part)));
+            const [order, direction] = options.get("$orderby")?.split(" ") ?? [];
+            if (order) rows.sort((a, b) => String(a[order]).localeCompare(String(b[order])) * (direction === "desc" ? -1 : 1));
             const found = rows.slice(0, Number(options.get("$top") ?? rows.length));
             return { value: found.map((row) => ({ ...select(row, options.get("$select") ?? ""), ...expand(row, options.get("$expand") ?? "") })) };
         },
@@ -115,15 +120,14 @@ function answer(world: FakeWorld, request: HelperRequest): string {
     }
     if (request.do === "names") return world.names;
     world.asked.push(request);
+    const { message, inputs } = request.call ? (JSON.parse(request.call) as Pick<typeof request, "message" | "inputs">) : request;
     const run = world.runs.find(
         ({ className, record, fits }) =>
-            className === request.className &&
-            (!record || request.inputs.some(({ value }) => value === record)) &&
-            (fits?.(request.message, request.inputs) ?? true),
+            className === request.className && (!record || inputs.some(({ value }) => value === record)) && (fits?.(message, inputs) ?? true),
     );
     if (!run) throw new Error("The demo has no recording for this input.");
     if (world.isCorrected && run.recording.includes('"error": {')) setTimeout(() => correct(world), CORRECTED_AFTER_MS);
-    return run.adapt?.(run.recording, request.inputs) ?? run.recording;
+    return run.adapt?.(run.recording, inputs) ?? run.recording;
 }
 
 function createActions(world: FakeWorld): DataverseActions {
@@ -144,8 +148,20 @@ function createActions(world: FakeWorld): DataverseActions {
             if (stays) return { Answer: packed };
             throw refusal(`PTK1:${packed}`);
         },
+        async update(table, id, columns) {
+            await wait(world.delayMs);
+            const step = world.steps.find(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === id);
+            if (table === "organization" && id === ORGANIZATION_ID) Object.assign(world, columns);
+            else if (table === "sdkmessageprocessingstep" && step) Object.assign(step, columns);
+            else throw new Error(`${table} With Id = ${id} Does Not Exist`);
+            const recorded = world.steps.find(({ enablepluginprofiler }) => enablepluginprofiler)?.sdkmessageprocessingstepid;
+            if (recorded && world.plugintracelogsetting === 2 && world.clicksAfterMs !== null)
+                setTimeout(() => click(world, recorded, "The phone number is not complete."), world.clicksAfterMs);
+        },
         async remove(table, id) {
             await wait(world.delayMs * 4);
+            const step = world.steps.findIndex(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === id);
+            if (table === "sdkmessageprocessingstep" && step >= 0) return void world.steps.splice(step, 1);
             if (table !== "solution" || id !== HELPER_ID) throw new Error(`${table} With Id = ${id} Does Not Exist`);
             world.helper = null;
         },

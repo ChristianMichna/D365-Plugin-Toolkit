@@ -47,6 +47,7 @@ contract against a real environment.
 
 - **Recording never changes what the code does.** The recorder reads fields and never properties, and walks through no sequence that is not there yet.
 - **Nothing stays unless the user says so.** A run is a trial with rollback by default. Only the user starts a run that keeps its data, never an AI.
+- Waiting for a real call changes settings of the environment (`src/core/capture.ts`). They are noted before they are changed, and always put back.
 - **Dev environments only.** The tool refuses every connection that PPTB does not call a Dev environment.
 - The Custom API asks for the privilege to create plug-in assemblies. Whoever has it could register the code anyway.
 - Recordings hold real data. They stay on the user's computer, except for the parts an AI of the user asks for. On the way through PPTB they are packed so
