@@ -1,6 +1,7 @@
 /** Puts two runs of the same class next to each other: what has changed in the code, and from where on they went different ways. */
+import { compareTexts, matchAlike, type ChangedLine } from "./matching";
 import { wayTo } from "./paths";
-import type { Recording } from "./recording";
+import type { Call, Recording } from "./recording";
 import type { Source } from "./run";
 
 export interface ComparedRun {
@@ -10,13 +11,6 @@ export interface ComparedRun {
     builtAt: number;
     /** The folder of the project. The same project can lie in two of them. */
     root: string;
-}
-
-/** A line that only one of two texts has, counted from 1. */
-export interface ChangedLine {
-    before: number | null;
-    after: number | null;
-    text: string;
 }
 
 /** Where one of the runs left the common way. */
@@ -38,6 +32,13 @@ interface OtherValue {
     is: string;
 }
 
+interface PairOfCalls {
+    before: number | null;
+    after: number | null;
+}
+
+type Plain = (text: string) => string;
+
 export interface Comparison {
     changes: Array<{ file: string; lines: ChangedLine[] }>;
     /** Null when the runs never went different ways. */
@@ -46,64 +47,14 @@ export interface Comparison {
     passed: { before: number; after: number };
     /** The variables that got another value on the common way, each with the first one. */
     values: OtherValue[];
+    /** The numbers of the calls that belong together. Null where only the other run has made one. */
+    calls: PairOfCalls[];
+    /** Texts of each run in which the ids of the records it has created have names. Records that belong together have the same one. */
+    plain: { before: Plain; after: Plain };
     /** Files whose code is not known of both builds, so that only the numbers of their lines count. */
     unknownFiles: string[];
     /** The number of steps that could be compared, when a long run has left out what follows. */
     until: number | null;
-}
-
-/** Lines of one text times lines of the other. More would keep the user waiting. */
-const MOST_CELLS = 36_000_000;
-
-/** The lines to take out and to put in, in the order of the text. As few as possible, unless both texts are very long and nothing alike. */
-export function changedLines(before: string[], after: string[]): ChangedLine[] {
-    let start = 0;
-    while (start < before.length && start < after.length && before[start] === after[start]) start++;
-    let end = 0;
-    while (end < before.length - start && end < after.length - start && before.at(-1 - end) === after.at(-1 - end)) end++;
-    const [old, fresh] = [before.slice(start, before.length - end), after.slice(start, after.length - end)];
-    const width = fresh.length + 1;
-    const isTooLong = old.length * fresh.length > MOST_CELLS;
-    /** How many lines the rests of both texts have in common, by the lines they begin with. */
-    const common = new Uint16Array(isTooLong ? 0 : (old.length + 1) * width);
-    const at = (row: number, column: number) => common[row * width + column] ?? 0;
-    for (let row = isTooLong ? -1 : old.length - 1; row >= 0; row--)
-        for (let column = fresh.length - 1; column >= 0; column--)
-            common[row * width + column] = old[row] === fresh[column] ? at(row + 1, column + 1) + 1 : Math.max(at(row + 1, column), at(row, column + 1));
-    const lines: ChangedLine[] = [];
-    let [row, column] = [0, 0];
-    while (row < old.length || column < fresh.length) {
-        const [was, is] = [old[row], fresh[column]];
-        if (was !== undefined && was === is && !isTooLong) {
-            row++;
-            column++;
-        } else if (was !== undefined && (is === undefined || at(row + 1, column) >= at(row, column + 1))) {
-            lines.push({ before: start + ++row, after: null, text: was });
-        } else {
-            lines.push({ before: null, after: start + ++column, text: is ?? "" });
-        }
-    }
-    return lines;
-}
-
-/** The line of the other text for each one that has stayed. Null for the others. */
-export function linesAfter(count: number, changes: ChangedLine[]): Array<number | null> {
-    const removed = new Set(changes.map(({ before }) => before));
-    const added = new Set(changes.map(({ after }) => after));
-    let after = 1;
-    return Array.from({ length: count }, (_, index) => {
-        if (removed.has(index + 1)) return null;
-        while (added.has(after)) after++;
-        return after++;
-    });
-}
-
-const GUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
-
-/** A text in which the ids of the records a run has created are numbers, because each run creates others. */
-export function withoutNewIds({ calls }: Recording): (text: string) => string {
-    const created = calls.flatMap(({ message, answer }) => (message === "Create" ? (answer?.match(GUID) ?? []) : []));
-    return (text) => text.replace(GUID, (id) => (created.includes(id) ? `new record ${created.indexOf(id) + 1}` : id));
 }
 
 /** Something on the way of a run: a line that is about to run, or an exception. */
@@ -114,15 +65,17 @@ interface Mark {
 }
 
 /** The way of a run up to the first gap. */
-function wayOf({ events }: Recording): Mark[] {
+function wayOf({ events }: Recording) {
     const marks: Mark[] = [];
     let [steps, thrown] = [0, 0];
-    for (const [kind] of events) {
-        if (kind === "skip") break;
+    const gap = events.findIndex(([kind]) => kind === "skip");
+    for (const [kind] of gap < 0 ? events : events.slice(0, gap)) {
         if (kind === "l") marks.push({ step: steps++, thrown: null });
         if (kind === "x") marks.push({ step: steps - 1, thrown: thrown++ });
     }
-    return marks;
+    const hasGap = gap >= 0;
+    // The helper shortens a very large recording to its end. The exceptions before that say nothing about the way.
+    return { marks: hasGap && !steps ? [] : marks, hasGap };
 }
 
 interface Known {
@@ -150,6 +103,9 @@ function valuesAlong({ events, steps }: Recording): (step: number) => Map<string
     };
 }
 
+/** The place of a step in the code of the later build. Null for a line that only one of them has. */
+type PlaceOf = (step: { file: string; line: number }) => string | null;
+
 /** Which lines of the two builds stand for each other. */
 function matchLines(before: ComparedRun, after: ComparedRun) {
     const changes: Comparison["changes"] = [];
@@ -174,16 +130,15 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
             unknownFiles.push(file);
             continue;
         }
-        const lines = changedLines(was, is);
-        if (!lines.length) continue;
-        changes.push({ file, lines });
-        moved.set(name, { after: linesAfter(was.length, lines), added: new Set(lines.map((line) => line.after)) });
+        const { lines, changes: changed } = compareTexts(was, is);
+        if (!changed.length) continue;
+        changes.push({ file, lines: changed });
+        moved.set(name, { after: lines, added: new Set(changed.map((line) => line.after)) });
     }
 
-    /** The place of a step in the code of the later build. Null for a line that only one of them has. */
-    const placesIn = (files: Map<string, string>, lineIn: (name: string, line: number) => number | null) => {
+    const placesIn = (files: Map<string, string>, lineIn: (name: string, line: number) => number | null): PlaceOf => {
         const names = new Map([...files].map(([name, file]) => [file, name]));
-        return ({ file, line }: { file: string; line: number }) => {
+        return ({ file, line }) => {
             const name = names.get(file) ?? file;
             const place = lineIn(name, line);
             return place === null ? null : `${name}:${place}`;
@@ -200,17 +155,70 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
     };
 }
 
+const GUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+
+/** The ids of the records a call has created. */
+function createdBy({ message, answer }: Call): string[] {
+    const isCreate = message === "Create" || message === "CreateMultiple" || (message === "Upsert" && answer?.includes("RecordCreated: true"));
+    return isCreate ? (answer?.match(GUID) ?? []) : [];
+}
+
+const naming =
+    (names: Map<string, string>): Plain =>
+    (text) =>
+        text.replace(GUID, (id) => names.get(id) ?? id);
+
+/** Which calls of the two runs belong together: those of the same line with the same request, and between them those of the same line. */
+function matchCalls(before: Recording, after: Recording, placeBefore: PlaceOf, placeAfter: PlaceOf): Pick<Comparison, "calls" | "plain"> {
+    // A run without lines, or with a gap, does not know where all its calls come from.
+    const arePlacesKnown = [before, after].every(({ calls }) => calls.every(({ step }) => step !== null));
+    const keysOf = ({ calls, steps, newId }: Recording, placeOf: PlaceOf) => {
+        const plain = naming(new Map([...calls.flatMap(createdBy), newId ?? ""].map((id) => [id, "new record"])));
+        return calls.map(({ step, message, table, request }): [string, string] => {
+            const at = arePlacesKnown && step !== null ? steps[step] : undefined;
+            const alike = [message, table, at && (placeOf(at) ?? "changed")].join(" ");
+            return [`${alike}\n${plain(request)}`, alike];
+        });
+    };
+    const calls: PairOfCalls[] = [];
+    let [i, j] = [0, 0];
+    const addUntil = (row: number, column: number) => {
+        while (i < row) calls.push({ before: i++, after: null });
+        while (j < column) calls.push({ before: null, after: j++ });
+    };
+    for (const [row, column] of matchAlike(keysOf(before, placeBefore), keysOf(after, placeAfter))) {
+        addUntil(row, column);
+        calls.push({ before: i++, after: j++ });
+    }
+    addUntil(before.calls.length, after.calls.length);
+
+    const names = { before: new Map<string, string>(), after: new Map<string, string>() };
+    if (before.newId) names.before.set(before.newId, "the new record");
+    if (after.newId) names.after.set(after.newId, "the new record");
+    let count = 0;
+    for (const pair of calls) {
+        const idsOf = ({ calls }: Recording, call: number | null) => (call === null || !calls[call] ? [] : createdBy(calls[call]));
+        const [old, fresh] = [idsOf(before, pair.before), idsOf(after, pair.after)];
+        for (let index = 0; index < Math.max(old.length, fresh.length); index++) {
+            const [was, is] = [old[index], fresh[index]];
+            const name = `new record ${++count}${was && is ? "" : " of this run only"}`;
+            if (was) names.before.set(was, name);
+            if (is) names.after.set(is, name);
+        }
+    }
+    return { calls, plain: { before: naming(names.before), after: naming(names.after) } };
+}
+
 /** Compares the variables at one common step after another. */
-function matchValues(before: Recording, after: Recording) {
+function matchValues(before: Recording, after: Recording, plain: Comparison["plain"]) {
     const values: OtherValue[] = [];
-    const [plainBefore, plainAfter] = [withoutNewIds(before), withoutNewIds(after)];
     const [valuesBefore, valuesAfter] = [valuesAlong(before), valuesAlong(after)];
     /** The calls of methods that belong together, by their number in the run before, each with its last common step. */
     const frames = new Map<number, { frame: number; before: number; after: number }>();
     const taken = new Set<number>();
     const add = (value: OtherValue) => {
         const isKnown = values.some(({ method, name }) => method === value.method && name === value.name);
-        if (!isKnown && plainBefore(value.was) !== plainAfter(value.is)) values.push(value);
+        if (!isKnown && plain.before(value.was) !== plain.after(value.is)) values.push(value);
     };
     /** The step that has set a value, but none before the last one at which both were the same. */
     const since = (setBy: number, common: number | undefined, now: number) => {
@@ -241,12 +249,13 @@ function matchValues(before: Recording, after: Recording) {
 
 export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison {
     const { changes, unknownFiles, placeBefore, placeAfter } = matchLines(before, after);
-    const { values, add, pass } = matchValues(before.recording, after.recording);
+    const { calls, plain } = matchCalls(before.recording, after.recording, placeBefore, placeAfter);
+    const { values, add, pass } = matchValues(before.recording, after.recording, plain);
     const [old, fresh] = [before.recording, after.recording];
-    const [oldWay, freshWay] = [wayOf(old), wayOf(fresh)];
+    const [{ marks: oldWay, hasGap: hasOldGap }, { marks: freshWay, hasGap: hasFreshGap }] = [wayOf(old), wayOf(fresh)];
     const passed = { before: 0, after: 0 };
     /** What a mark is in both runs. Null for a changed line. */
-    const nameOf = ({ steps, exceptions }: Recording, { step, thrown }: Mark, placeOf: typeof placeAfter) => {
+    const nameOf = ({ steps, exceptions }: Recording, { step, thrown }: Mark, placeOf: PlaceOf) => {
         if (thrown !== null) return `throws ${exceptions[thrown]?.type}`;
         return steps[step] ? placeOf(steps[step]) : null;
     };
@@ -270,7 +279,9 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
     }
 
     const [isOldOver, isFreshOver] = [i === oldWay.length, j === freshWay.length];
-    const isAtGap = (isOldOver && old.skipped > 0) || (isFreshOver && fresh.skipped > 0);
+    const isAtGap = (isOldOver && hasOldGap) || (isFreshOver && hasFreshGap);
+    /** Without a PDB there is no way to compare. */
+    const haveSteps = old.steps.length > 0 && fresh.steps.length > 0;
     const hasOtherEnd = !isOldOver || !isFreshOver || Boolean(old.crash) !== Boolean(fresh.crash);
     const lastStep = (way: Mark[], at: number) => way[at - 1]?.step ?? -1;
     const exitOf = (way: Mark[], at: number): Exit => ({ step: lastStep(way, at) < 0 ? null : lastStep(way, at), thrown: way[at]?.thrown ?? null });
@@ -278,8 +289,10 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
         changes,
         unknownFiles,
         values,
+        calls,
+        plain,
         passed,
-        parting: !isAtGap && (isParted || hasOtherEnd) ? { before: exitOf(oldWay, i), after: exitOf(freshWay, j) } : null,
+        parting: haveSteps && !isAtGap && (isParted || hasOtherEnd) ? { before: exitOf(oldWay, i), after: exitOf(freshWay, j) } : null,
         until: isAtGap ? lastStep(oldWay, i) + 1 : null,
     };
 }

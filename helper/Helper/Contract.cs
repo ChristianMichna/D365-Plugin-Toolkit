@@ -113,6 +113,8 @@ namespace PluginToolkit
         [DataMember(Name = "outputs")] public List<Output> Outputs { get; set; }
         /// <summary>The columns of the target a step has changed before saving. One without a text is removed.</summary>
         [DataMember(Name = "target")] public List<Output> Target { get; set; }
+        /// <summary>The id a step on Create has got for its record in this run. Null when the user has chosen one.</summary>
+        [DataMember(Name = "newId", EmitDefaultValue = false)] public string NewId { get; set; }
         [DataMember(Name = "error")] public Failure Error { get; set; }
         [DataMember(Name = "methods")] public List<Method> Methods { get; set; }
         /// <summary>Each starts with its kind, see <see cref="Recorder"/>.</summary>

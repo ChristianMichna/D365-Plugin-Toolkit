@@ -546,15 +546,17 @@ describe("compare", () => {
         expect(result).toMatchObject({
             sameWay: true,
             calls: {
-                changed: [
-                    {
-                        does: "Create task",
-                        callBefore: 3,
-                        callAfter: 3,
-                        line: 20,
-                        request: { before: expect.stringContaining("Approval 2") as string, after: expect.stringContaining("Approval 3") as string },
-                    },
-                ],
+                changed: {
+                    calls: [
+                        {
+                            does: "Create task",
+                            callBefore: 3,
+                            callAfter: 3,
+                            line: 20,
+                            request: { before: expect.stringContaining("Approval 2") as string, after: expect.stringContaining("Approval 3") as string },
+                        },
+                    ],
+                },
             },
         });
     });
@@ -571,6 +573,15 @@ describe("compare", () => {
             outputs: [{ name: "Json", before: expect.stringMatching(/xold$/) as string, after: expect.stringMatching(/xnew$/) as string }],
         });
         expect(result).not.toHaveProperty("calls");
+    });
+
+    test("says so when the builds differ in nothing the runs went through", async () => {
+        const { world } = connect();
+        await resultOf(approve(SERVICE));
+        for (const [path, file] of world.files) if (path.includes("\\bin\\")) file.changedAt = Date.now();
+        toDisk(world);
+        await resultOf(approve(SERVICE));
+        expect(await resultOf({ action: "compare" })).toMatchObject({ warnings: [expect.stringMatching(/such as a constant/)] });
     });
 
     test("passes on what to know of the runs", async () => {

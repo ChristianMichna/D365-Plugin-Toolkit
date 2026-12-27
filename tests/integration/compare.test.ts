@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import approveCrash from "../../src/adapters/fake/demo/approveCrash.json?raw";
 import approve from "../../src/adapters/fake/demo/approve.json?raw";
-import { changedLines, compareRuns, type ComparedRun } from "../../src/core/compare";
+import { compareRuns, type ComparedRun } from "../../src/core/compare";
+import { compareTexts } from "../../src/core/matching";
 import { readRecording, type RawRecording } from "../../src/core/recording";
 
 const FILE = "Loop.cs";
@@ -48,7 +49,7 @@ test("finds where the same code goes another way, because of another record", ()
 
 test("two runs of the same code with the same values do not part", () => {
     const steps: Told["steps"] = [[2, { sum: "0" }], [3], [4, { sum: "1" }], [3], [5]];
-    expect(compareRuns(run({ steps, code: CODE }), run({ steps, code: CODE }))).toEqual({
+    expect(compareRuns(run({ steps, code: CODE }), run({ steps, code: CODE }))).toMatchObject({
         changes: [],
         parting: null,
         passed: { before: 0, after: 0 },
@@ -204,6 +205,93 @@ test("does not hide a file that only one of the runs went through", () => {
     expect(compareRuns(recorded([["e", 1, 0], line(1, 2)]), other).unknownFiles).toEqual([FILE, "Other.cs"]);
 });
 
+/** The numbers of all lines that begin so. */
+const linesWith = (code: string[], ...starts: string[]) => starts.map((start) => code.findIndex((text) => text.startsWith(start)) + 1);
+
+test("the brace of a block belongs to its block, whatever was put in above", () => {
+    const old = ["void Run()", "{", "if (value > 10)", "{", "Approve();", "}", "Done();", "}"];
+    const fresh = ["void Run()", "{", "if (value < 0)", "{", "Refuse();", "}", "if (value >= 10)", "{", "Approve();", "}", "Done(value);", "}"];
+    const before = run({ steps: [3, 4, 5, 6, 7, 8].map((each) => [each]), code: old });
+    const after = run({ steps: [3, 7, 8, 9, 10, 11, 12].map((each) => [each]), code: fresh, builtAt: 1 });
+    expect(compareRuns(before, after).parting).toBeNull();
+});
+
+test("the lines of a method stay together when others move around it", () => {
+    const head = ["void Run(int a)", "{", "First();", "}"];
+    const next = ["void Next()", "{", "Second();", "}"];
+    const steps = (code: string[], ...calls: string[]) =>
+        run({ steps: linesWith(code, ...calls).flatMap((each) => [[each - 1], [each], [each + 1]] as Told["steps"]), code, builtAt: code.length });
+    const before = steps([...head, ...next, "int last;"], "First", "Second");
+    const [changed, added] = [head.with(0, "void Run(int a, int b)"), ["void New()", "{", "Third();", "}"]];
+    // A new method above one with another head, and two that have changed places.
+    expect(compareRuns(before, steps([...added, ...changed, ...next, "long last;"], "First", "Second")).parting).toBeNull();
+    expect(compareRuns(before, steps([...next, ...head, "", "int last;"], "First", "Second")).parting).toBeNull();
+});
+
+/** A run that creates tasks, each from a line, and then updates the last one. */
+function creating(tasks: Array<[line: number, subject: string]>, code: string[], first: number): ComparedRun {
+    const ids = tasks.map((_, index) => `c0a80001-0000-4000-8000-00000000000${first + index}`);
+    const events = tasks.flatMap(([number, subject], index): RawRecording["events"] => [
+        line(1, number),
+        ["c", 1, "Create", "task", `task\n  subject: "${subject}"`, ids[index]!, null, 0, 1],
+    ]);
+    const end = code.indexOf("Update(last);") + 1;
+    return recorded([["e", 1, 0], ...events, line(1, end), ["c", 1, "Update", "task", `task ${ids.at(-1)}`, null, null, 0, 1]], { code, builtAt: code.length });
+}
+
+test("a call that is gone or new does not make the others look like other ones", () => {
+    const code = ["Create(log);", "Create(followUp);", "Update(last);"];
+    const both = creating([[1, "Log"], [2, "Follow up"]], code, 1); // prettier-ignore
+    const one = creating([[1, "Follow up"]], code.slice(1), 5);
+    const less = compareRuns(both, one);
+    expect(less.calls).toEqual([
+        { before: 0, after: null },
+        { before: 1, after: 0 },
+        { before: 2, after: 1 },
+    ]);
+    const request = (each: ComparedRun, call: number) => each.recording.calls[call]!.request;
+    // It is still the same task that is updated.
+    expect(less.plain.before(request(both, 2))).toBe(less.plain.after(request(one, 1)));
+    expect(compareRuns(one, both).calls[0]).toEqual({ before: null, after: 0 });
+});
+
+test("a loop that leaves out one record makes one call less", () => {
+    const code = ["foreach (var each in all) Create(each);", "Update(last);"];
+    const names = ["a", "b", "c", "d"];
+    const of = (without: string, first: number) =>
+        creating(
+            names.flatMap((name) => (name === without ? [] : [[1, name]])),
+            code,
+            first,
+        );
+    expect(compareRuns(of("", 1), of("b", 5)).calls.filter(({ after }) => after === null)).toEqual([{ before: 1, after: null }]);
+    // One that writes something else is still the same call.
+    const other = creating([[1, "a"], [1, "x"], [1, "c"], [1, "d"]], code, 5); // prettier-ignore
+    expect(compareRuns(of("", 1), other).calls).toEqual(names.concat("update").map((_, call) => ({ before: call, after: call })));
+});
+
+test("the new record of a step has another id in every run, and that is no difference", () => {
+    const of = (newId: string) => {
+        const { recording, ...others } = recorded([["e", 1, 0], line(1, 2), value(1, "target", `account ${newId}`), line(1, 5)]);
+        return { recording: { ...recording, newId }, ...others };
+    };
+    const [one, other] = [of("c0a80001-0000-4000-8000-000000000000"), of("c0a80002-0000-4000-8000-000000000000")];
+    expect(compareRuns(one, other).values).toEqual([]);
+});
+
+test("does not guess the way of a run that has none", () => {
+    const whole = recorded([["e", 1, 0], line(1, 2), line(1, 5)]);
+    // Too large for its lines, but its exceptions are still there.
+    const shortened = recorded([["e", 1, 0], ["x", 1, "FormatException", "No."], ["skip", 9000], line(1, 5)]);
+    expect(compareRuns(whole, shortened)).toMatchObject({ parting: null, until: 0 });
+    const withoutPdb = recorded([["c", 0, "Create", "task", "", null, null, 0, 1]]);
+    expect(compareRuns(whole, withoutPdb)).toMatchObject({ parting: null, until: null });
+    // A gap can be told without a number.
+    expect(compareRuns(recorded([["e", 1, 0], line(1, 2), ["skip", 0], line(1, 5)]), recorded([["e", 1, 0], line(1, 2), line(1, 6)]))).toMatchObject({
+        until: 1,
+    });
+});
+
 test("says so when it can only compare the start, or not the code", () => {
     const steps: Told["steps"] = [[2], [3], [4], [3], [5]];
     const long = run({ steps, code: CODE, before: { 3: [["skip", 5000]] } });
@@ -218,7 +306,7 @@ test("the lines of a change lead from one text to the other", () => {
     const texts = ["", "a", "a b", "b a", "a a b", "b c a b", "c a b a c", "a b c d e f", "f e d c b a"].map((text) => text.split(" "));
     for (const before of texts) {
         for (const after of texts) {
-            const lines = changedLines(before, after);
+            const lines = compareTexts(before, after).changes;
             const removed = new Set(lines.map((line) => line.before));
             const added = new Set(lines.map((line) => line.after));
             const kept = (all: string[], without: Set<number | null>) => all.filter((_, index) => !without.has(index + 1));
@@ -226,5 +314,5 @@ test("the lines of a change lead from one text to the other", () => {
         }
     }
     // As few as possible.
-    expect(changedLines(["a", "b", "c", "d"], ["a", "c", "d", "e"])).toHaveLength(2);
+    expect(compareTexts(["a", "b", "c", "d"], ["a", "c", "d", "e"]).changes).toHaveLength(2);
 });

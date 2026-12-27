@@ -24,6 +24,8 @@ export interface RawRecording {
     durationMs: number;
     outputs: Output[];
     target: ChangedColumn[];
+    /** The id a step on Create has got for its record in this run. */
+    newId?: string;
     error: { type: string; message: string; at: number } | null;
     methods: Array<{ name: string; file: string }>;
     events: Event[];
@@ -92,6 +94,7 @@ export interface Recording {
     durationMs: number;
     outputs: Output[];
     target: ChangedColumn[];
+    newId: string | null;
     crash: Crash | null;
     steps: Step[];
     calls: Call[];
@@ -121,6 +124,7 @@ export function readRecording(raw: RawRecording): Recording {
         durationMs: raw.durationMs,
         outputs: raw.outputs,
         target: raw.target,
+        newId: raw.newId ?? null,
         crash: null,
         steps: [],
         calls: [],

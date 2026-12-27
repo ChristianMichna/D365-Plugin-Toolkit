@@ -1,5 +1,6 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
-import { changedLines, compareRuns, linesAfter, withoutNewIds, type ChangedLine, type ComparedRun, type Comparison } from "../compare";
+import { compareRuns, type ComparedRun, type Comparison } from "../compare";
+import type { ChangedLine } from "../matching";
 import { shortName } from "../paths";
 import { setBy, variablesAt, type Call, type Variable } from "../recording";
 import type { CheckedNames } from "../names";
@@ -211,6 +212,8 @@ function others(before: string | null | undefined, after: string | null | undefi
     const [was, is] = [before ?? "", after ?? ""];
     let same = 0;
     while (same < was.length && was[same] === is[same]) same++;
+    // The recording has cut one of them there. What followed nobody knows.
+    if ([was, is].some((text) => same > 0 && same === text.length - 1 && text.endsWith("…"))) return null;
     const start = Math.max(was.length, is.length) > SHORT && same > SHORT / 2 ? same - CHARACTERS_AROUND : 0;
     const shown = (text: string | null | undefined) =>
         text === null || text === undefined ? null : `${start ? `(${start} characters) …` : ""}${cut(text.slice(start), SHORT)}`;
@@ -222,14 +225,8 @@ interface NamedText {
     text: string | null;
 }
 
-/** Makes the ids of the records each run has created the same. */
-interface Plain {
-    before: (text: string) => string;
-    after: (text: string) => string;
-}
-
 /** What two lists of named texts have different. A name that only one of them has stands there alone. */
-function differences(before: NamedText[], after: NamedText[], plain: Plain) {
+function differences(before: NamedText[], after: NamedText[], plain: Comparison["plain"]) {
     const textIn = (list: NamedText[], name: string, plainOf: (text: string) => string) => {
         const found = list.find((each) => each.name === name);
         return found && (found.text === null ? "(removed)" : plainOf(found.text));
@@ -241,30 +238,32 @@ function differences(before: NamedText[], after: NamedText[], plain: Plain) {
 }
 
 /** The calls that only one of the runs has made, and those of both that asked or got something else. */
-function callDifferences(before: AgentRun, after: AgentRun, plain: Plain) {
-    const [old, fresh] = [before.recording.calls, after.recording.calls];
-    const lines = changedLines(old.map(nameOf), fresh.map(nameOf));
-    const alone = (run: AgentRun, side: "before" | "after") => {
-        const calls = lines.flatMap((line) => {
-            const call = line[side] === null ? undefined : run.recording.calls[line[side] - 1];
-            return call && line[side] !== null ? [compact({ call: line[side] - 1, does: nameOf(call), ...placeOf(run, call.step) })] : [];
-        });
-        return compact({ calls: calls.slice(0, MOST_CALLS), more: Math.max(calls.length - MOST_CALLS, 0) || null });
+function callDifferences(before: AgentRun, after: AgentRun, { calls, plain }: Comparison) {
+    const tell = (run: AgentRun, number: number | null) => {
+        const call = number === null ? undefined : run.recording.calls[number];
+        return call ? [compact({ call: number, does: nameOf(call), ...placeOf(run, call.step) })] : [];
     };
-    const changed = linesAfter(old.length, lines).flatMap((number, index) => {
-        const [was, is] = [old[index], number === null ? undefined : fresh[number - 1]];
-        if (!was || !is || number === null) return [];
+    const listOf = <T>(list: T[], most: number) => compact({ calls: list.slice(0, most), more: Math.max(list.length - most, 0) || null });
+    const changed = calls.flatMap((pair) => {
+        const was = pair.before === null ? undefined : before.recording.calls[pair.before];
+        const is = pair.after === null ? undefined : after.recording.calls[pair.after];
+        if (!was || !is) return [];
         const [request, answer, error] = (["request", "answer", "error"] as const).map((part) =>
             others(was[part] && plain.before(was[part]), is[part] && plain.after(is[part])),
         );
         if (!request && !answer && !error) return [];
-        return [compact({ does: nameOf(is), callBefore: index, callAfter: number - 1, ...placeOf(after, is.step), request, answer, error })];
+        return [compact({ does: nameOf(is), callBefore: pair.before, callAfter: pair.after, ...placeOf(after, is.step), request, answer, error })];
     });
     return compact({
-        onlyBefore: alone(before, "before"),
-        onlyAfter: alone(after, "after"),
-        changed: changed.slice(0, MOST_OTHERS),
-        moreChanged: Math.max(changed.length - MOST_OTHERS, 0) || null,
+        onlyBefore: listOf(
+            calls.flatMap((pair) => (pair.after === null ? tell(before, pair.before) : [])),
+            MOST_CALLS,
+        ),
+        onlyAfter: listOf(
+            calls.flatMap((pair) => (pair.before === null ? tell(after, pair.after) : [])),
+            MOST_CALLS,
+        ),
+        changed: listOf(changed, MOST_OTHERS),
     });
 }
 
@@ -278,9 +277,9 @@ function sameWay({ parting, passed, until }: Comparison): string | true | null {
 /** What is different between two runs, and nothing of what is the same. */
 export function comparisonOf(before: AgentRun, after: AgentRun) {
     const comparison = compareRuns(before, after);
-    const { changes, parting, values, unknownFiles, until } = comparison;
+    const { changes, parting, values, unknownFiles, until, plain } = comparison;
     const hasSteps = [before, after].every(({ recording }) => recording.steps.length > 0);
-    const plain = { before: withoutNewIds(before.recording), after: withoutNewIds(after.recording) };
+    const isOtherBuild = before.builtAt !== after.builtAt || before.root !== after.root;
     const nameOfFile = (path: string) => shortName(after.folder, shortName(before.folder, path));
     const outcomeOf = (run: AgentRun) =>
         compact({
@@ -300,6 +299,9 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
                 ? [
                       `Whether ${unknownFiles.map(nameOfFile).join(", ")} changed is not known, because the tool does not have the code of both builds. Lines there were only compared by their numbers.`,
                   ]
+                : []),
+            ...(isOtherBuild && !changes.length && !unknownFiles.length
+                ? ["These are two builds, but the files the runs went through are the same. Something else may have changed, such as a constant."]
                 : []),
             ...(until === null
                 ? []
@@ -321,6 +323,6 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
         sameWay: hasSteps ? sameWay(comparison) : null,
         outputs: differences(before.recording.outputs, after.recording.outputs, plain),
         target: differences(before.recording.target, after.recording.target, plain),
-        calls: callDifferences(before, after, plain),
+        calls: callDifferences(before, after, comparison),
     });
 }

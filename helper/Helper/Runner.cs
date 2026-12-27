@@ -57,7 +57,9 @@ namespace PluginToolkit
                 }
                 catch (Exception thrown) { error = thrown; }
             }
-            return recorder.Finish(context.OutputParameters, error, context.Step?.Changes(context.InputParameters), secure);
+            var recording = recorder.Finish(context.OutputParameters, error, context.Step?.Changes(context.InputParameters), secure);
+            recording.NewId = context.Step?.NewId?.ToString();
+            return recording;
         }
 
         static Assembly Load(Request request, List<Method> methods)
