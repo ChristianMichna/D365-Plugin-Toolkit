@@ -193,7 +193,7 @@ export function demoWorld() {
         // A new record has no id.
         { className: "Contoso.Sales.WatchAccount", record: null, recording: watchName, adapt: withChanges },
         { className: "Contoso.Sales.PlanVisit", record: CONTOSO, recording: planVisitRecording },
-        { className: "Contoso.Sales.PlanVisit", record: FABRIKAM, recording: forOther(planVisitRecording, [CONTOSO, "Contoso"], [FABRIKAM, "Fabrikam"]) },
+        { className: "Contoso.Sales.PlanVisit", record: FABRIKAM, recording: forOther(planVisitRecording, [CONTOSO, 'Contoso\\"'], [FABRIKAM, 'Fabrikam\\"']) },
     ];
     return {
         environment: { id: "contoso", address: "https://contoso.example", name: "Contoso", stage: "Dev" },

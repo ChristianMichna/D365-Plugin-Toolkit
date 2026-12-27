@@ -98,6 +98,48 @@ test("shows what is different from the expected result", async () => {
     expect(await errorOf({ action: "test", target: "none" })).toMatch(/over the limit, another/);
 });
 
+test("says when the recording leaves out what the code writes", async () => {
+    const { world, localStore } = connect();
+    for (const run of world.runs) run.recording = run.recording.replaceAll('"Create","task"', '"ExecuteMultiple",null');
+    const calls = twoSteps.calls.map((call) => ({ ...call, name: "ExecuteMultiple" }));
+    await save(localStore, [approve("over the limit", SERVICE, { ...twoSteps, calls })]);
+    expect(await resultOf({ action: "test" })).toMatchObject({
+        cases: [{ result: "asExpected", warnings: [expect.stringContaining("ExecuteMultiple") as string] }],
+    });
+});
+
+test("finds a target that was registered or named anew", async () => {
+    const { world, localStore } = connect();
+    const step = (stage: "PreValidation" | "PreOperation"): TestCase => ({
+        id: stage,
+        name: stage,
+        of: { id: "old", className: "Contoso.Sales.WatchAccount", step: { message: "Update", table: "account", stage } },
+        inputs: [{ name: "telephone1", type: "String", value: "040 7 7" }],
+        record: { id: "6f1c2a40-0000-4000-8000-00000000acc0", name: "Contoso" },
+        expected: null,
+    });
+    world.steps.push({ ...world.steps[0]!, sdkmessageprocessingstepid: "6f1c2a40-0000-4000-8000-0000000057e9", name: "Earlier", stage: 10 });
+    const renamed = approve("renamed class", SERVICE);
+    await save(localStore, [step("PreValidation"), step("PreOperation"), { ...renamed, of: { ...renamed.of, className: "Contoso.Old.Approve" } }]);
+    expect(await resultOf({ action: "test" })).toMatchObject({
+        asExpected: 3,
+        cases: [{ target: "Earlier" }, { target: "Contoso.Sales.WatchAccount: Update of account" }, { target: "con_ApproveOpportunity" }],
+    });
+});
+
+test("only real dates may be others", async () => {
+    const { world, localStore } = connect();
+    const subject = (text: string) => {
+        for (const run of world.runs) run.recording = run.recording.replace(/Approval 1: [^"\\]*/g, `Approval 1: ${text}`);
+    };
+    const calls = [task("Approval 2: Service contract"), task("Approval 1: <date>, 0351-20-15-77")];
+    await save(localStore, [approve("over the limit", SERVICE, { ...twoSteps, calls })]);
+    subject("2027-01-08T10:00:00Z, 0351-20-15-77");
+    expect(await resultOf({ action: "test" })).toMatchObject({ asExpected: 1 });
+    subject("2027-01-09, 0351-20-15-78");
+    expect(await resultOf({ action: "test" })).toMatchObject({ otherResult: 1 });
+});
+
 test("warns of results that come from old code", async () => {
     const { localStore, folder } = connect();
     await save(localStore, [approve("over the limit", SERVICE)]);

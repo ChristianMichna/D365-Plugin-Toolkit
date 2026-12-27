@@ -12,6 +12,8 @@ interface Props {
     /** The one in view. */
     selected: KnownCase | null;
     isRunning: boolean;
+    /** Source files of the project that are newer than the build. */
+    changed: string[];
     onOpen: (known: KnownCase) => void;
     onRunAll: () => void;
 }
@@ -40,11 +42,12 @@ function Case({ known }: { known: KnownCase }) {
     );
 }
 
-export function CaseList({ store, cases, selected, isRunning, onOpen, onRunAll }: Props) {
+export function CaseList({ store, cases, selected, isRunning, changed, onOpen, onRunAll }: Props) {
     const m = useMessages();
     const isDone = cases.every(({ state }) => state.kind !== "open");
     const good = cases.filter(({ state }) => state.kind === "expected");
-    const newer = [...new Set(cases.flatMap((known) => known.newer))];
+    const haveRun = cases.some(({ state }) => state.kind === "expected" || state.kind === "other");
+    const newer = haveRun ? [...new Set([...changed, ...cases.flatMap((known) => known.newer)])] : [];
     return (
         <div className="stack tight" role="group" aria-label={m.cases.title}>
             <h2 className="label">{m.cases.title}</h2>
@@ -71,7 +74,9 @@ export function CaseList({ store, cases, selected, isRunning, onOpen, onRunAll }
                         <Icon name="play" />
                         {isRunning ? m.cases.running : m.cases.runAll}
                     </button>
-                    {isDone && <span className="secondary">{m.cases.passed(good.length, cases.length)}</span>}
+                    <span className="secondary" aria-live="polite">
+                        {isDone && m.cases.passed(good.length, cases.length)}
+                    </span>
                 </div>
             )}
         </div>

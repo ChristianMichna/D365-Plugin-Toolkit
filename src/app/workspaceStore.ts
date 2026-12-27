@@ -1,6 +1,6 @@
 /** Everything a run needs: the environment with the helper, and the build of a project. */
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { describeBuild, findBuild, findProjects, canBeCompleted, type KnownBuild, type Project } from "../core/build";
+import { changedSince, describeBuild, findBuild, findProjects, canBeCompleted, type KnownBuild, type Project } from "../core/build";
 import { isDev } from "../core/environment";
 import { installHelper, loadHelperState, removeHelper, type HelperState } from "../core/helper";
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../core/ports";
@@ -33,6 +33,8 @@ export interface WorkspaceState {
     project: Project | null;
     build: Loadable<KnownBuild>;
     callers: Loadable<Callers>;
+    /** Source files of the project that are newer than the build. */
+    changed: string[];
     /** Looks at the environment anew. */
     open: () => Promise<void>;
     checkHelper: () => Promise<void>;
@@ -42,6 +44,7 @@ export interface WorkspaceState {
     selectProject: (project: Project | null) => Promise<void>;
     /** Takes over what has been built since. Rejects when there is nothing to run now, and the build from before stays in view. */
     refresh: () => Promise<KnownBuild>;
+    checkSources: () => Promise<void>;
     /** @param inBackground The user has not asked for it, so that nothing moves until there is an answer. */
     findCallers: (inBackground?: boolean) => Promise<void>;
 }
@@ -67,7 +70,8 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             if (known?.dll === newest.dll && known.builtAt === newest.builtAt && !(await canBeCompleted(files, known))) return known;
             const value = await describeBuild(files, actions, newest);
             if (get().project !== project) return value;
-            set({ build: { status: "ready", value } });
+            set({ build: { status: "ready", value }, changed: [] });
+            void get().checkSources();
             // With a new build often comes a new Custom API or step.
             void get().findCallers(get().callers.status === "failed");
             return value;
@@ -80,6 +84,7 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             project: null,
             build: { status: "idle" },
             callers: { status: "idle" },
+            changed: [],
             async open() {
                 set({ place: { status: "loading" } });
                 const environment = await loaded(QUERY_LIMIT_MS, loadEnvironment());
@@ -124,6 +129,12 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 const { project } = get();
                 if (!project) throw new Error("No project is open.");
                 return readBuild(project);
+            },
+            async checkSources() {
+                const { build, project } = get();
+                if (build.status !== "ready" || !project) return;
+                const changed = await changedSince(files, project, build.value.builtAt).catch(() => []);
+                if (get().build === build) set({ changed });
             },
             async findCallers(inBackground = false) {
                 const { build, project, callers: before } = get();

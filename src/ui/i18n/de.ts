@@ -235,7 +235,9 @@ export const de: Messages = {
         got: "Letzter Lauf:",
         showRun: "Lauf ansehen",
         whatCounts:
-            "Es zählen der Fehler, die Ausgaben, was ein Step am Target ändert und was der Code in der Umgebung schreibt. Ids neuer Datensätze und Datumswerte dürfen anders sein.",
+            "Es zählen der Fehler, die Ausgaben, was ein Step am Target ändert und was der Code in der Umgebung schreibt. Die Reihenfolge der Aufrufe, Ids neuer Datensätze und Datumswerte wie 2027-01-31 zählen nicht.",
+        incomplete:
+            "Die Aufzeichnung lässt manches weg, was dieser Code schreibt, etwa die Werte in einem ExecuteMultiple oder das Ende langer Texte. Das zählt nicht.",
         noError: "kein Fehler",
         nothing: "nichts",
         anyDate: "ein Datum",
@@ -245,8 +247,7 @@ export const de: Messages = {
         error: (message) => `der Fehler „${message}“`,
         isCase: (name) => `Testfall „${name}“`,
         isChanged: (name) => `Testfall „${name}“, mit anderen Eingaben`,
-        replace: "Diese Eingaben darin speichern",
-        saveNew: "Als neuen speichern",
+        replace: (name) => `„${name}“ auf diese Eingaben ändern`,
         remove: "Löschen",
         removeNow: "Endgültig löschen",
         runAll: "Alle starten",

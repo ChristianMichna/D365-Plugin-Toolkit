@@ -1,7 +1,7 @@
 /** Saves the inputs in view as a test case, or tells of the one they belong to. */
 import { useId, useState } from "react";
 import type { CaseState } from "../../app/caseStore";
-import { differencesOf, type Outcome, type TestCase } from "../../core/cases";
+import { differencesOf, isIncomplete, type Outcome, type TestCase } from "../../core/cases";
 import { tellOutcome, type KnownCase } from "../cases";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
@@ -70,6 +70,7 @@ function NewCase({ store, order, outcome, names, onDone }: NewCaseProps) {
                         </span>
                     </label>
                     <p className="hint">{m.whatCounts}</p>
+                    {isIncomplete(outcome) && <p className="notice">{m.incomplete}</p>}
                 </>
             ) : (
                 <p className="hint">{m.expectLater}</p>
@@ -104,6 +105,7 @@ function SavedCase({ store, order, outcome, testCase, isChanged, onShowRun, onNe
                 <span className="secondary">
                     {m.expected} {tellOutcome(expected, messages)}
                 </span>
+                {expected && isIncomplete(expected) && <span className="secondary">{m.incomplete}</span>}
                 {canExpect && onShowRun && (
                     <span className="secondary">
                         {m.got} {tellOutcome(outcome, messages)}
@@ -128,12 +130,12 @@ function SavedCase({ store, order, outcome, testCase, isChanged, onShowRun, onNe
             )}
             {isChanged && order && (
                 <>
-                    <button type="button" className="button" onClick={() => void store.update(id, order)}>
-                        <Icon name="save" />
-                        {m.replace}
-                    </button>
                     <button type="button" className="button" onClick={onNew}>
-                        {m.saveNew}
+                        <Icon name="save" />
+                        {m.save}
+                    </button>
+                    <button type="button" className="button" onClick={() => void store.update(id, order)}>
+                        {m.replace(name)}
                     </button>
                 </>
             )}

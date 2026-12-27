@@ -111,17 +111,30 @@ test("a case whose inputs do not fit any more can be corrected, and one without 
     await save(opened, "Eilig");
     const lookAgain = () => window.dispatchEvent(new Event("focus"));
 
+    // Another case is the same without the value that is lost.
+    await click(/^Eilig/);
+    await user.clear(screen.getByRole("textbox", { name: "Comment" }));
+    await save(opened, "Ohne Eile");
+
     // Its value would silently be left out.
     world.customApis[0]!.CustomAPIRequestParameters[1]!.uniquename = "Remark";
     lookAgain();
     await waitFor(() => expect(rowOf("Eilig")).toHaveTextContent(/Eingaben passen nicht mehr/));
     await click("Alle starten");
-    expect(world.asked).toHaveLength(0);
+    await waitFor(() => expect(rowOf("Ohne Eile")).toHaveTextContent("Wie erwartet"));
+    expect(world.asked.splice(0)).toHaveLength(1);
     await click(/^Eilig/);
+    expect(box().getByText("Testfall „Eilig“, mit anderen Eingaben")).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "Remark" }), "rush");
     expect(box().getByText("Testfall „Eilig“, mit anderen Eingaben")).toBeVisible();
-    await click("Diese Eingaben darin speichern");
+    await click("„Eilig“ auf diese Eingaben ändern");
     await waitFor(() => expect(rowOf("Eilig")).toHaveTextContent("Mit diesem Build noch nicht gelaufen"));
+    await click("Löschen: Eilig");
+    await user.tab();
+    await click(/^Ohne Eile/);
+    await click("Löschen: Ohne Eile");
+    await click("Endgültig löschen: Ohne Eile");
+    await waitFor(() => expect(list().queryByText("Ohne Eile")).toBeNull());
 
     // It finds the class again under another Custom API.
     world.customApis[0]!.uniquename = "con_Approve";
@@ -145,9 +158,13 @@ test("warns when the code is newer than the build, and keeps the name when a cas
     const { world, host, click, user, pickRecord, start } = opened;
     await start("Service contract");
     await save(opened, "Vertrag");
-    world.files.get(`${ROOT}\\Sales\\ApproveOpportunity.cs`)!.changedAt = Date.now();
+    // No line of it has run.
+    world.files.get(`${ROOT}\\Sales\\WatchAccount.cs`)!.changedAt = Date.now();
     await click("Alle starten");
-    expect(await list().findByText(/^Der Code wurde nach diesem Build geändert \(ApproveOpportunity\.cs\)/)).toBeVisible();
+    expect(await list().findByText(/^Der Code wurde nach diesem Build geändert \(WatchAccount\.cs\)/)).toBeVisible();
+    correct(world);
+    await click("Alle starten");
+    await waitFor(() => expect(list().queryByText(/^Der Code wurde nach diesem Build geändert/)).toBeNull());
 
     host.localStore.set = () => Promise.reject(new Error("Disk full"));
     await click(/^PlanVisit/);
@@ -174,4 +191,30 @@ test("ids of new records and dates may be others in every run", async () => {
     await click("Alle starten");
     await waitFor(() => expect(list().getByText("1 von 1 wie erwartet")).toBeVisible());
     expect(world.asked).toHaveLength(2);
+});
+
+test("a case can be changed to the inputs of another run", async () => {
+    const opened = await openProject();
+    const { click, start } = opened;
+    await start("Service contract");
+    await save(opened, "Vertrag");
+    await click("Eingaben ändern");
+    await start("Framework 2027");
+    await click("„Vertrag“ auf diese Eingaben ändern");
+    await waitFor(() => expect(rowOf("Vertrag")).toHaveTextContent(/Nicht wie erwartet: der Fehler/));
+    expect(list().getAllByRole("button", { name: /^Vertrag/ })).toHaveLength(1);
+});
+
+test("a try without a build says so until there is one", async () => {
+    const opened = await openProject();
+    const { world, click, pickRecord } = opened;
+    await pickRecord("Target", "Service contract");
+    await save(opened, "Vertrag");
+    const dll = [...world.files].filter(([path]) => path.endsWith("Contoso.Sales.dll"));
+    for (const [path] of dll) world.files.delete(path);
+    await click("Alle starten");
+    await waitFor(() => expect(rowOf("Vertrag")).toHaveTextContent(/keinen Build/));
+    for (const [path, file] of dll) world.files.set(path, { ...file, changedAt: Date.now() + 1000 });
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(rowOf("Vertrag")).toHaveTextContent("Mit diesem Build noch nicht gelaufen"));
 });

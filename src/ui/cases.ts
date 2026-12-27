@@ -28,7 +28,8 @@ export interface KnownCase {
 
 function stateOf({ expected }: TestCase, order: CaseOrder, attempt: Attempt | undefined, builtAt: number): CaseState {
     if (!order.isFit) return { kind: "unfit" };
-    if (!attempt || (attempt.builtAt ?? builtAt) !== builtAt) return { kind: "open" };
+    // Without a build to run, the try says something until there is one.
+    if (!attempt || (attempt.builtAt === null ? attempt.at < builtAt : attempt.builtAt !== builtAt)) return { kind: "open" };
     if (!attempt.outcome) return attempt.failure ? { kind: "failed", failure: attempt.failure } : { kind: "open" };
     const differences = differencesOf(expected, attempt.outcome);
     return differences.length ? { kind: "other", differences } : { kind: "expected" };

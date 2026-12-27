@@ -31,6 +31,7 @@ export interface Run extends Order {
 
 /** What became of the last try to run something. */
 export interface Attempt {
+    at: number;
     /** Of the build. Null when there was none to run. */
     builtAt: number | null;
     run: number | null;
@@ -78,6 +79,7 @@ interface Workspace {
     /** The build as it is now. */
     refresh: () => Promise<KnownBuild>;
     checkHelper: () => Promise<void>;
+    checkSources: () => Promise<void>;
 }
 
 /** After these the run may have come to its end all the same. */
@@ -93,11 +95,11 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
     return createStore<RunState>((set, get) => {
         const run = async (order: Order): Promise<Loadable<Run>> => {
             set({ current: order });
+            const at = Date.now();
             let builtAt: number | null = null;
             const work = async (): Promise<Run> => {
                 const build = await workspace.refresh();
                 builtAt = build.builtAt;
-                const at = Date.now();
                 const recording = await runTarget(files, actions, build, order.target, sent(order), order.keep);
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
             };
@@ -105,8 +107,8 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             const { attempts, runs, shown } = get();
             const attempt: Attempt =
                 done.status === "ready"
-                    ? { builtAt, run: done.value.id, outcome: outcomeOf(done.value.recording), failure: null, newer: newerFiles(done.value.sources) }
-                    : { builtAt, run: null, outcome: null, failure: done as Extract<typeof done, { status: "failed" }>, newer: [] };
+                    ? { at, builtAt, run: done.value.id, outcome: outcomeOf(done.value.recording), failure: null, newer: newerFiles(done.value.sources) }
+                    : { at, builtAt, run: null, outcome: null, failure: done as Extract<typeof done, { status: "failed" }>, newer: [] };
             set({
                 attempts: { ...attempts, [keyOf(order)]: attempt },
                 ...(done.status === "ready" && { runs: [done.value, ...runs].filter(({ id }, index) => index < most || id === shown) }),
@@ -127,6 +129,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 if (done.status === "ready") set({ shown: done.value.id, comparedWith: null });
                 if (done.status === "failed") set({ failure: { ...done, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
                 set({ current: null });
+                void workspace.checkSources();
                 // Somebody else may have removed or updated the helper.
                 if (done.status === "failed") await workspace.checkHelper();
             },
@@ -136,6 +139,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 let hasFailed = false;
                 for (const order of orders) hasFailed = (await run({ ...order, keep: false })).status === "failed" || hasFailed;
                 set({ current: null });
+                void workspace.checkSources();
                 if (hasFailed) await workspace.checkHelper();
             },
             show: (id, comparedWith) => set({ shown: id, comparedWith: comparedWith ?? null, failure: null }),

@@ -248,7 +248,9 @@ export const en = {
         got: "Last run:",
         showRun: "Show the run",
         whatCounts:
-            "What counts is the error, the outputs, what a step changes in its Target, and what the code writes in the environment. The ids of new records and dates may be others.",
+            "What counts is the error, the outputs, what a step changes in its Target, and what the code writes in the environment. The order of the calls, the ids of new records and dates such as 2027-01-31 do not count.",
+        incomplete:
+            "The recording leaves out some of what this code writes, such as the values inside an ExecuteMultiple or the end of long texts. That does not count.",
         noError: "no error",
         nothing: "nothing",
         anyDate: "any date",
@@ -258,8 +260,7 @@ export const en = {
         error: (message: string) => `the error "${message}"`,
         isCase: (name: string) => `Test case "${name}"`,
         isChanged: (name: string) => `Test case "${name}", with other inputs`,
-        replace: "Save these inputs in it",
-        saveNew: "Save as a new one",
+        replace: (name: string) => `Change "${name}" to these inputs`,
         remove: "Delete",
         removeNow: "Delete for good",
         runAll: "Run all",

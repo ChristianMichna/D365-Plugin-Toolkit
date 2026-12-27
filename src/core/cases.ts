@@ -7,6 +7,7 @@ import type { Environment, LocalStore } from "./ports";
 import type { Recording } from "./recording";
 import type { FoundRecord } from "./records";
 import { idOf, prepare, type Target } from "./run";
+import type { PluginStep } from "./steps";
 
 /** Something that came of a run. */
 export interface Fact {
@@ -43,18 +44,25 @@ interface CaseTarget {
     /** See `idOf`. */
     id: string;
     className: string;
-    step: { message: string; table: string | null } | null;
+    step: Pick<PluginStep, "message" | "table" | "stage"> | null;
 }
 
 export const caseTarget = (target: Target): CaseTarget => ({
     id: idOf(target),
     className: target.className,
-    step: target.step && { message: target.step.message, table: target.step.table },
+    step: target.step && { message: target.step.message, table: target.step.table, stage: target.step.stage },
 });
 
+function findTarget(of: CaseTarget, targets: Target[]): Target | undefined {
+    // Another message or table would make something else of the inputs.
+    const alike = targets.filter(({ step }) => step?.message === of.step?.message && step?.table === of.step?.table);
+    const anew = alike.filter(({ className, step }) => className === of.className && step?.stage === of.step?.stage);
+    return alike.find((target) => idOf(target) === of.id) ?? (anew.length === 1 ? anew[0] : undefined);
+}
+
 export const ANY_DATE = "<date>";
-/** The way the helper writes them. */
-const DATE = /\b\d{4}-\d\d-\d\d(?: \d\d:\d\d:\d\d)?(?: UTC)?/g;
+/** The way the helper writes them, and the one of ISO 8601. */
+const DATE = /(?<![\w-])\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?:[ T]\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?(?:Z| UTC|[+-]\d\d:\d\d)?(?![\w-])/g;
 
 export function outcomeOf(recording: Recording): Outcome {
     const { crash, outputs, target, calls } = recording;
@@ -70,6 +78,10 @@ export function outcomeOf(recording: Recording): Outcome {
             .map(({ message, table, request }) => ({ name: [message, table].filter(Boolean).join(" "), type: null, text: plain(request) })),
     };
 }
+
+/** Whether the recording holds less than the code has written: not the values inside an ExecuteMultiple, and only the beginning of long texts and lists. */
+export const isIncomplete = ({ values, calls }: Outcome): boolean =>
+    calls.some(({ name }) => /^Execute(?:Multiple|Transaction)/.test(name)) || [...values, ...calls].some(({ text }) => text?.includes("…"));
 
 /** Something that did not come out as expected. Null on the side that does not have it. */
 export interface Difference {
@@ -112,11 +124,7 @@ export interface CaseOrder {
 
 /** What a test case runs now. Null when that is gone. */
 export function orderOf({ of, inputs, record }: TestCase, targets: Target[]): CaseOrder | null {
-    // Other columns or another message would make something else of the inputs.
-    const alike = targets
-        .map((target) => ({ target, is: caseTarget(target) }))
-        .filter(({ is }) => JSON.stringify([is.className, is.step]) === JSON.stringify([of.className, of.step]));
-    const target = (alike.find(({ is }) => is.id === of.id) ?? (alike.length === 1 ? alike[0] : undefined))?.target;
+    const target = findTarget(of, targets);
     if (!target) return null;
     const typed = target.api ? fitInputs(target.api.fields, inputs) : inputs;
     const prepared = prepare(target, typed, record?.id ?? null);

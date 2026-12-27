@@ -78,12 +78,14 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const m = useMessages();
 
     useEffect(() => {
-        const { open, refresh, findCallers } = stores.workspace.getState();
+        const { open, refresh, checkSources, findCallers } = stores.workspace.getState();
         void open();
         // The user has built or registered something in another window. Whether that worked shows at the next start.
         const lookAgain = () => {
             if (!stores.workspace.getState().project) return;
-            void refresh().catch(() => {});
+            void refresh()
+                .catch(() => {})
+                .then(checkSources);
             void findCallers(true);
         };
         window.addEventListener("focus", lookAgain);
@@ -124,6 +126,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const key = order && orderKey(order);
     const sameCase = known.find((each) => each.key === key && each.order?.isFit);
     const openedCase = known.find((each) => each.testCase.id === opened.id && order && each.order && keyOf(each.order.target) === keyOf(order.target));
+    // Without what does not fit any more, its inputs can be those of another case.
+    const inView = (openedCase?.order?.isFit === false || openedCase?.key === key ? openedCase : sameCase) ?? openedCase ?? null;
     const attempt = runs.attempts[key ?? ""];
     const outcome = shown ? outcomeOf(shown.recording) : attempt?.builtAt === build?.builtAt ? (attempt?.outcome ?? null) : null;
     const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);
@@ -137,8 +141,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
             store={cases}
             order={canBeSaved ? { of: caseTarget(order.target), inputs: order.inputs, record: order.record } : null}
             outcome={outcome}
-            known={sameCase ?? openedCase ?? null}
-            isChanged={!sameCase}
+            known={inView}
+            isChanged={inView?.key !== key || !inView.order?.isFit}
             names={known.map(({ testCase }) => testCase.name)}
             onShowRun={outcome && lastRun ? () => runs.show(lastRun.id) : null}
         />
@@ -188,7 +192,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             <CaseList
                                 store={cases}
                                 cases={known}
-                                selected={sameCase ?? openedCase ?? null}
+                                selected={inView}
+                                changed={workspace.changed}
                                 isRunning={runs.current !== null}
                                 onOpen={openCase}
                                 onRunAll={runAll}
@@ -215,7 +220,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             onChange={() => {
                                 setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
                                 select(shown.target);
-                                setOpened(opened);
+                                setOpened({ ...opened, id: inView?.testCase.id ?? null });
                             }}
                         />
                     ) : (
