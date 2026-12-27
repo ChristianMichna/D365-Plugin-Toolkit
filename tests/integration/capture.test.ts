@@ -88,6 +88,60 @@ test.each(["sdkmessageprocessingstep", "organization"])("puts everything back wh
     expect(store.getState().leftOn).toBeNull();
 });
 
+test.each(["sdkmessageprocessingstep", "organization"])("puts everything back when another window opens while Dataverse still changes the %s", async (slow) => {
+    vi.useFakeTimers();
+    const { host, store, settings } = await openCapture();
+    const { update } = host.actions;
+    let isSlow = true;
+    host.actions.update = async (table, ...change) => {
+        if (table === slow && isSlow) {
+            isSlow = false;
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+        }
+        return update(table, ...change);
+    };
+    const done = store.getState().wait();
+    await vi.advanceTimersByTimeAsync(2000);
+    const other = await openWindow(host);
+    await other.getState().restore();
+    // It cannot know what is still to come, and does not start a wait on top of it.
+    expect(other.getState().leftOn).toMatchObject({ reason: "unsettled" });
+    await other.getState().open(STEP);
+    await other.getState().wait();
+    expect(other.getState()).toMatchObject({ phase: "off", failure: { reason: "unsettled" } });
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(store.getState()).toMatchObject({ phase: "off", failure: { reason: "endedElsewhere" } });
+    expect(settings()).toEqual({ log: 0, isMarked: false });
+    await other.getState().restore();
+    expect(other.getState().leftOn).toBeNull();
+});
+
+test("looks again when a window was closed while Dataverse still changed the settings", async () => {
+    vi.useFakeTimers();
+    const { host, store, settings } = await openCapture();
+    const { update } = host.actions;
+    let isClosed = false;
+    host.actions.update = async (table, ...change) => {
+        const isLastOfClosed = table === "organization" && !isClosed;
+        if (isLastOfClosed) await new Promise((resolve) => setTimeout(resolve, 5000));
+        await update(table, ...change);
+        // Its window does not live to see the answer.
+        if (isLastOfClosed) await new Promise(() => {});
+    };
+    void store.getState().wait();
+    await vi.advanceTimersByTimeAsync(2000);
+    isClosed = true;
+    const next = await openWindow(host);
+    await next.getState().restore();
+    expect(next.getState().leftOn).toMatchObject({ reason: "unsettled" });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(settings()).toEqual({ log: 2, isMarked: false });
+    await next.getState().restore();
+    expect(next.getState().leftOn).toBeNull();
+    expect(settings()).toEqual({ log: 0, isMarked: false });
+});
+
 test("a step that somebody else has marked stays so", async () => {
     const { store, settings, isWaiting } = await openCapture((world) => (world.steps[0]!.enablepluginprofiler = true));
     const done = store.getState().wait();
@@ -108,7 +162,7 @@ test("a window says so when another one ends its wait, and leaves the wait of th
     const othersDone = other.getState().wait();
     await vi.advanceTimersByTimeAsync(5000);
     await done;
-    expect(store.getState()).toMatchObject({ phase: "off", isBack: false, failure: { reason: "otherWindow" } });
+    expect(store.getState()).toMatchObject({ phase: "off", isBack: false, failure: { reason: "endedElsewhere" } });
     expect(other.getState().phase).toBe("waiting");
     expect(settings()).toEqual({ log: 2, isMarked: true });
     other.getState().stop();
@@ -136,8 +190,8 @@ test("a setting somebody else has changed in the meantime stays", async () => {
     const done = store.getState().wait();
     await isWaiting();
     world.plugintracelogsetting = 1;
-    store.getState().stop();
     await done;
+    expect(store.getState().failure).toMatchObject({ reason: "endedElsewhere" });
     expect(settings()).toEqual({ log: 1, isMarked: false });
 });
 

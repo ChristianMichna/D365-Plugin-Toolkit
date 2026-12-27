@@ -67,6 +67,15 @@ public class RealCallTests
         (26, stage),
         (27, parent));
 
+    public static TheoryData<byte[]> Unreadable => new()
+    {
+        new byte[] { 1, 2, 3 },
+        new byte[] { 0x08, 0x01 },
+        Written("Update", 0, Account(Sandbox.Account, "1")),
+        // Nobody has made this one.
+        Fields((14, Sandbox.Caller), (17, Packed(new ParameterCollection())), (21, "Update"), (26, 20)),
+    };
+
     static Request Run(byte[] call, string message = "Update", int stage = 20)
     {
         var request = StepTests.Run(message, stage, new Input());
@@ -136,8 +145,7 @@ public class RealCallTests
     }
 
     [Theory]
-    [InlineData(new byte[] { 1, 2, 3 })]
-    [InlineData(new byte[] { 0x08, 0x01 })]
+    [MemberData(nameof(Unreadable))]
     public void Something_else_is_refused(byte[] call) =>
         Assert.StartsWith("The helper cannot read what Dataverse has recorded of the call", new Sandbox().Send(Run(call)).Text);
 }

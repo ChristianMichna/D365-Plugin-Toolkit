@@ -19,7 +19,8 @@ const problems: Record<Problem, string> = {
     noTable: "This environment has no such table:",
     noStep: "This step is not in the environment any more.",
     managed: "This step belongs to a managed solution. Recording its calls would leave a change on top of that solution, so the tool does not do it.",
-    otherWindow: "Another window of this tool has taken over, so this one does not wait any more.",
+    endedElsewhere: "Another window of this tool or somebody else has turned the recording off, so this window does not wait any more.",
+    unsettled: "Another window of this tool was just turning the recording on. Look again in five minutes.",
 };
 
 const inputProblems: Record<InputProblem, string> = {
@@ -225,13 +226,15 @@ export const en = {
         isOver: "No call came within ten minutes, so the tool has stopped waiting.",
         failed: "The tool cannot wait for a call.",
         leftOn: "The plug-in trace log of the environment may still be on.",
+        leftBehind: (environment: string) =>
+            `This window was waiting for a real call when it got another connection. The plug-in trace log of "${environment}" stays on until you open the tool for that environment again.`,
         calls: "Recorded calls",
         none: "None yet.",
         completed: "Completed without an error",
         isOff: "This step is switched off in the environment, so nothing in the app sets it off.",
         with: (time: string) => `With the real call of ${time}`,
         same: "The same as in the real call",
-        sameHint: "Inputs, images, user and everything else are as Dataverse has recorded them.",
+        sameHint: "Inputs, images and user are as Dataverse has recorded them. Only the configuration is the one the step has now.",
         now: "The environment is as it is now",
         nowHint: "What your plug-in reads there may have changed since the call.",
         operationMissing: (message: string) =>

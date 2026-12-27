@@ -9,7 +9,7 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 The tool runs the class behind a Custom API, a registered plug-in step, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
 every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself, read what
-happened and compare two runs. Inputs can be saved as test cases and run again after every build. Next comes catching a real call.
+happened and compare two runs. Inputs can be saved as test cases and run again after every build, and the real calls of a step can be recorded and run again with new code.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
@@ -55,7 +55,7 @@ the plug-in runs without the operation itself, with the parameters it is given.
 
 While you wait for a real click, Dataverse records the calls of the step the way it does for Microsoft's own profiler: the tool marks the step
 (`enablepluginprofiler`) and turns on the plug-in trace log of the whole environment, for which your user needs the privilege to change its settings. Both are
-put back as soon as a call is there, when you stop, or after ten minutes. If the window was closed before that, the next window of the tool for this environment does it. That also ends the wait of a window that is still open, which then says so. Once turned on,
+put back as soon as a call is there, when you stop, or after ten minutes. If the window was closed before that, the next window of the tool for this environment does it. That also ends the wait of a window that is still open, which then says so. When PPTB gives a waiting window another connection, the settings of the environment before stay changed until the tool is opened for it again, and the window says so. The tool only knows of its own windows on your computer: when a colleague waits in the same environment, whoever is done first ends the wait of the other. Once turned on,
 Dataverse needs up to half a minute until it misses no call. The recorded calls stay in the plug-in trace log, with all values, until Dataverse deletes
 them after a day. Steps of managed solutions are left alone.
 

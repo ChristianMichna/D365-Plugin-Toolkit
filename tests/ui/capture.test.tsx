@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { click as clickInApp, type FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { openProject, result } from "../support/openWindow";
@@ -49,6 +49,16 @@ test("a step for every table can take a real call", async () => {
     await screen.findByRole("button", { name: /Ohne Fehler fertig/, pressed: true }, SOON);
     await click("Probelauf starten");
     expect(await screen.findByText(/^Mit dem echten Aufruf von/)).toBeVisible();
+}, 15_000);
+
+test("says that the log of the environment before is still on when the window gets another connection", async () => {
+    const { host, world } = await openWaiting();
+    const before = world.environment;
+    act(() => host.connect({ id: "adatum", address: "https://adatum.example", name: "Adatum", stage: "Dev" }));
+    expect(await screen.findByText(/Das Plug-in-Ablaufprotokoll von „Contoso“ bleibt an/)).toBeVisible();
+    act(() => host.connect(before));
+    await waitFor(() => expect(world.plugintracelogsetting).toBe(0));
+    expect(screen.queryByText(/bleibt an/)).toBeNull();
 }, 15_000);
 
 test("says when the settings of the environment are not back, and tries again", async () => {

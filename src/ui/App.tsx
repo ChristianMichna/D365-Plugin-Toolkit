@@ -8,6 +8,7 @@ import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore"
 import { caseTarget } from "../core/cases";
 import { isForEveryTable } from "../core/change";
 import { outcomeOf } from "../core/outcome";
+import type { Environment } from "../core/ports";
 import { idOf, prepare, targetsOf, type Target } from "../core/run";
 import { caseInView, isCurrent, knownCases, type KnownCase } from "./cases";
 import { CaseBox } from "./components/CaseBox";
@@ -42,6 +43,8 @@ export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale
     const [locale, setLocale] = useState(firstLocale);
     /** How often the window has got another connection. */
     const [moves, setMoves] = useState(0);
+    /** The environment whose settings nobody could put back, because the window has another one now. */
+    const [leftOn, setLeftOn] = useState<Environment | null>(null);
     useEffect(() => {
         document.documentElement.lang = locale;
     }, [locale]);
@@ -56,7 +59,12 @@ export function App({ host, locale: firstLocale }: { host: WorkspaceHost; locale
                     setLocale(chosen);
                     void host.localStore.set(LANGUAGE, chosen).catch(() => {});
                 }}
-                onMoved={() => setMoves((before) => before + 1)}
+                leftOn={leftOn}
+                onMoved={(from, isLeftOn) => {
+                    setMoves((before) => before + 1);
+                    // Opening an environment has put back what was left there.
+                    setLeftOn((before) => (isLeftOn ? from : before?.address === from?.address ? null : before));
+                }}
             />
         </MessagesContext>
     );
@@ -66,10 +74,11 @@ interface Props {
     host: WorkspaceHost;
     locale: Locale;
     onLocale: (locale: Locale) => void;
-    onMoved: () => void;
+    leftOn: Environment | null;
+    onMoved: (from: Environment | null, isLeftOn: boolean) => void;
 }
 
-function Workbench({ host, locale, onLocale, onMoved }: Props) {
+function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const [stores] = useState(() => createStores(bindToEnvironment(host)));
     const workspace = useStore(stores.workspace);
     const runs = useStore(stores.runs);
@@ -96,7 +105,15 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
         window.addEventListener("focus", lookAgain);
         return () => window.removeEventListener("focus", lookAgain);
     }, [stores]);
-    useEffect(() => stores.onConnectionChange(onMoved), [stores, onMoved]);
+    useEffect(
+        () =>
+            stores.onConnectionChange(() => {
+                const { place } = stores.workspace.getState();
+                const { phase, leftOn } = stores.capture.getState();
+                onMoved(place.status === "ready" ? place.value.environment : null, phase !== "off" || leftOn !== null);
+            }),
+        [stores, onMoved],
+    );
 
     const { place, helper } = workspace;
     const environment = place.status === "ready" ? place.value.environment : null;
@@ -183,6 +200,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                     </button>
                 )}
             </Header>
+            {leftOn && environment && leftOn.address !== environment.address && <p className="notice">{m.capture.leftBehind(leftOn.name)}</p>}
             {isReady ? (
                 <div className="workspace">
                     <SideList

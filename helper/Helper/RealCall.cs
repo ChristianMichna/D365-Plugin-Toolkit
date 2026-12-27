@@ -20,7 +20,13 @@ namespace PluginToolkit
 
         public static RealCall Read(string recorded)
         {
-            try { return new RealCall(Convert.FromBase64String(recorded)); }
+            try
+            {
+                var call = new RealCall(Convert.FromBase64String(recorded));
+                if (call.Stage != 10 && call.Stage != 20 && call.Stage != StepRun.AfterSaving) throw new FormatException("It has no stage.");
+                if (call.UserId == Guid.Empty || call.InitiatingUserId == Guid.Empty) throw new FormatException("It has no user.");
+                return call;
+            }
             catch (Exception unknown) when (!(unknown is InvalidPluginExecutionException))
             {
                 throw new InvalidPluginExecutionException("The helper cannot read what Dataverse has recorded of the call: " + unknown.Message, unknown);

@@ -19,7 +19,8 @@ export const de: Messages = {
         noStep: "Diesen Step gibt es in der Umgebung nicht mehr.",
         managed:
             "Dieser Step gehört zu einer verwalteten Solution. Ein Mitschnitt würde eine Änderung über dieser Solution hinterlassen, deshalb macht das Tool das nicht.",
-        otherWindow: "Ein anderes Fenster dieses Tools hat übernommen, deshalb wartet dieses nicht mehr.",
+        endedElsewhere: "Ein anderes Fenster dieses Tools oder jemand anderes hat den Mitschnitt ausgeschaltet, deshalb wartet dieses Fenster nicht mehr.",
+        unsettled: "Ein anderes Fenster dieses Tools war gerade dabei, den Mitschnitt einzuschalten. Sieh in fünf Minuten noch einmal nach.",
     },
     header: {
         built: (time) => `gebaut ${time}`,
@@ -189,13 +190,15 @@ export const de: Messages = {
         isOver: "Zehn Minuten lang kam kein Aufruf, deshalb wartet das Tool nicht mehr.",
         failed: "Das Tool kann nicht auf einen Aufruf warten.",
         leftOn: "Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.",
+        leftBehind: (environment) =>
+            `Dieses Fenster hat auf einen echten Aufruf gewartet, als es eine andere Verbindung bekam. Das Plug-in-Ablaufprotokoll von „${environment}“ bleibt an, bis du das Tool wieder für diese Umgebung öffnest.`,
         calls: "Mitgeschnittene Aufrufe",
         none: "Noch keine.",
         completed: "Ohne Fehler fertig",
         isOff: "Dieser Step ist in der Umgebung ausgeschaltet. In der App löst ihn also nichts aus.",
         with: (time) => `Mit dem echten Aufruf von ${time}`,
         same: "Dasselbe wie beim echten Aufruf",
-        sameHint: "Eingaben, Images, Benutzer und alles andere sind so, wie Dataverse sie mitgeschnitten hat.",
+        sameHint: "Eingaben, Images und Benutzer sind so, wie Dataverse sie mitgeschnitten hat. Nur die Konfiguration ist die, die der Step jetzt hat.",
         now: "Die Umgebung ist die von jetzt",
         nowHint: "Was dein Plugin dort liest, kann sich seit dem Aufruf geändert haben.",
         operationMissing: (message) =>

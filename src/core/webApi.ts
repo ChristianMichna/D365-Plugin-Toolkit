@@ -23,7 +23,7 @@ export function collectionUrl(set: string, { select, expand, filter, order, top 
     const parts = [`$select=${select.join(",")}`];
     if (expand) parts.push(`$expand=${expand.join(",")}`);
     if (filter) parts.push(`$filter=${encodeURIComponent(filter)}`);
-    if (order) parts.push(`$orderby=${order}`);
+    if (order) parts.push(`$orderby=${encodeURIComponent(order)}`);
     if (top) parts.push(`$top=${top}`);
     return `${set}?${parts.join("&")}`;
 }

@@ -1,7 +1,6 @@
 /** Waits for a real call of a step. Dataverse only records while the user waits, because that is a setting of the whole environment. */
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { endCapture, isCapturing, loadRealCallIds, loadRealCalls, startCapture, type RealCall } from "../core/capture";
-import { ProblemError } from "../core/errors";
+import { checkCapture, endCapture, loadRealCallIds, loadRealCalls, startCapture, type RealCall } from "../core/capture";
 import { failureOf, loaded, type Failure, type Loadable } from "./loadable";
 import { QUERY_LIMIT_MS, within } from "./within";
 import type { WorkspaceHost, WorkspaceState } from "./workspaceStore";
@@ -82,14 +81,14 @@ export function createCaptureStore(
             );
             if (get().phase === "starting") set({ phase: "waiting" });
             for (let failures = 0; get().phase === "waiting";) {
-                if (!(await isCapturing(host, address(), wait))) throw new ProblemError("otherWindow", "The wait has ended elsewhere.");
                 try {
                     if (await look(step, known)) return;
+                    await within(QUERY_LIMIT_MS, checkCapture(host, address(), wait));
                     failures = 0;
                 } catch (error) {
-                    if (++failures === MOST_FAILURES) throw error;
+                    if (failureOf(error).reason === "endedElsewhere" || ++failures === MOST_FAILURES) throw error;
                 }
-                if (Date.now() > until) return set({ isOver: true });
+                if (Date.now() > until) return set({ isOver: get().step === step });
                 await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
             }
         };
@@ -112,7 +111,7 @@ export function createCaptureStore(
                 if (!step || phase !== "off") return;
                 set({ phase: "starting", isBack: false, isOver: false, failure: null });
                 const wait = crypto.randomUUID();
-                await waitFor(step, wait).catch((error: unknown) => set({ failure: failureOf(error) }));
+                await waitFor(step, wait).catch((error: unknown) => get().step === step && set({ failure: failureOf(error) }));
                 set({ phase: "ending" });
                 await putBack(wait);
                 const { leftOn, failure } = get();
