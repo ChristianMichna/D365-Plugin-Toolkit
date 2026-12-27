@@ -161,8 +161,11 @@ function createActions(world: FakeWorld): DataverseActions {
             else if (table === "sdkmessageprocessingstep" && step) Object.assign(step, columns);
             else throw new Error(`${table} With Id = ${id} Does Not Exist`);
             const recorded = world.steps.find(({ enablepluginprofiler }) => enablepluginprofiler)?.sdkmessageprocessingstepid;
-            if (recorded && world.plugintracelogsetting === 2 && world.clicksAfterMs !== null)
-                setTimeout(() => click(world, recorded, "The phone number is not complete."), world.clicksAfterMs);
+            if (!recorded || world.plugintracelogsetting !== 2 || world.clicksAfterMs === null) return;
+            setTimeout(() => click(world, recorded, "The phone number is not complete."), world.clicksAfterMs);
+            // The next one is saved, and one of its plug-ins changes another account.
+            const save = crypto.randomUUID();
+            for (const depth of [1, 2]) setTimeout(() => click(world, recorded, null, { save, depth }), world.clicksAfterMs * 2 + depth * 100);
         },
         async remove(table, id) {
             await wait(world.delayMs * 4);

@@ -27,6 +27,8 @@ export interface Order {
 
 export interface Run extends Order {
     id: number;
+    /** A real call has set it off, and the user has not looked at it yet. */
+    isNew?: boolean;
     at: number;
     build: KnownBuild;
     recording: Recording;
@@ -64,12 +66,18 @@ export interface RunState {
     start: (order: Order) => Promise<void>;
     /** One after the other, each as a trial, without showing them. */
     startAll: (orders: Array<Omit<Order, "keep">>) => Promise<void>;
+    /** Runs what a real call has handed over, after what is on its way. The first one shows itself, and none takes the place of another one in view. */
+    follow: (order: Omit<Order, "keep">, isInView: () => boolean) => Promise<void>;
     /** Takes in a run that was made elsewhere, and shows it. */
     add: (run: Omit<Run, "id">) => void;
     /** Says why one that was made elsewhere has no recording. Null for a new try. */
     fail: (failure: Failure | null) => void;
     show: (id: number | null, comparedWith?: number) => void;
 }
+
+/** Whether a run belongs to a class as it stands in the list. What nothing calls yet can be described in many ways, and all of them are its runs. */
+export const isOfTarget = ({ target: { className, api, step } }: Run, target: Target): boolean =>
+    className === target.className && api?.name === target.api?.name && (!step?.id || !target.step?.id || step.id === target.step.id);
 
 /** The runs before one that can be compared with it, the newest first. */
 export const earlierRuns = (runs: Run[], { id, target }: Run): Run[] => {
@@ -107,7 +115,19 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
     let last = 0;
     /** Every test case needs its last run and the one before, to compare them. */
     let most = MOST_RUNS;
-    return createStore<RunState>((set, get) => {
+    /** The real calls run one after the other. */
+    let followed: Promise<unknown> = Promise.resolve();
+    return createStore<RunState>((set, get, store) => {
+        /** Once nothing is on its way. */
+        const isIdle = () =>
+            new Promise<void>((resolve) => {
+                if (!get().current) return resolve();
+                const stop = store.subscribe(({ current }) => {
+                    if (current) return;
+                    stop();
+                    resolve();
+                });
+            });
         const withRun = (run: Run): Run[] => {
             const { runs, shown } = get();
             return [run, ...runs].filter(({ id }, index) => index < most || id === shown);
@@ -176,12 +196,33 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 void workspace.checkSources();
                 if (hasFailed) await workspace.checkHelper();
             },
+            async follow(order, isInView) {
+                const work = async () => {
+                    await isIdle();
+                    const done = await run({ ...order, keep: false });
+                    set({ current: null });
+                    if (done.status === "ready") {
+                        const { runs, shown } = get();
+                        const isFirst = isInView() && !runs.find(({ id }) => id === shown)?.call;
+                        if (isFirst) set({ shown: done.value.id, comparedWith: null, failure: null });
+                        else set({ runs: runs.map((each) => (each.id === done.value.id ? { ...each, isNew: true } : each)) });
+                    } else await workspace.checkHelper();
+                    void workspace.checkSources();
+                };
+                await (followed = followed.then(work));
+            },
             add(run) {
                 const added = { ...run, id: ++last };
                 set({ runs: withRun(added), shown: added.id, comparedWith: null, failure: null });
             },
             fail: (failure) => set({ failure: failure && { ...failure, mayHaveWritten: false } }),
-            show: (id, comparedWith) => set({ shown: id, comparedWith: comparedWith ?? null, failure: null }),
+            show: (id, comparedWith) =>
+                set({
+                    shown: id,
+                    comparedWith: comparedWith ?? null,
+                    failure: null,
+                    runs: get().runs.map((run) => (run.id === id && run.isNew ? { ...run, isNew: false } : run)),
+                }),
         };
     });
 }

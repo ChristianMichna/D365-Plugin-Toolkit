@@ -1,4 +1,4 @@
-/** Waits for a real call of a step. Dataverse only records while the user waits, because that is a setting of the whole environment. */
+/** Waits for real calls of a step. Dataverse only records while the user waits, because that is a setting of the whole environment. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { checkCapture, endCapture, loadRealCallIds, loadRealCalls, startCapture, type RealCall } from "../core/capture";
 import { failureOf, loaded, type Failure, type Loadable } from "./loadable";
@@ -16,7 +16,7 @@ export interface CaptureState {
     isClean: boolean;
     /** The tool has waited, and the settings of the environment are as before. */
     isBack: boolean;
-    /** Nobody has set the step off for so long that the tool has given up. */
+    /** Nobody has set the step off for so long that the tool does not wait any more. */
     isOver: boolean;
     /** Why there is nothing to wait for. */
     failure: Failure | null;
@@ -24,7 +24,7 @@ export interface CaptureState {
     leftOn: Failure | null;
     /** Shows the calls of another step. */
     open: (step: string) => Promise<void>;
-    /** Until the next call is there. */
+    /** Until the user stops it, or nothing comes any more. */
     wait: () => Promise<void>;
     stop: () => void;
     /** Puts back what a window that was closed has left, or a try that has failed. */
@@ -41,7 +41,13 @@ const MOST_FAILURES = 3;
 export function createCaptureStore(
     host: Pick<WorkspaceHost, "client" | "actions" | "localStore">,
     workspace: StoreApi<WorkspaceState>,
+    /** The oldest first. */
+    onCall: (step: string, call: RealCall) => void,
 ): StoreApi<CaptureState> {
+    /** The wait before, until the settings are back. */
+    let ended: Promise<void> = Promise.resolve();
+    /** How often a wait was asked for or ended. Only the last word counts. */
+    let turn = 0;
     /** The settings are changed by one after the other. Whoever is out of patience does not end the change before. */
     let last: Promise<unknown> = Promise.resolve();
     const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -69,15 +75,19 @@ export function createCaptureStore(
             const state = await loaded(QUERY_LIMIT_MS, done);
             if (state.status === "failed") set({ leftOn: state, isClean: false });
         };
-        /** Whether there is a call that was not there before. */
+        /** Whether there are calls that were not there before. */
         const look = async (step: string, known: Set<string>): Promise<boolean> => {
             const ids = await within(QUERY_LIMIT_MS, loadRealCallIds(host.client, step));
-            const isNew = ids.some((id) => !known.has(id));
-            if (isNew) await load(step);
-            return isNew;
+            if (ids.every((id) => known.has(id))) return false;
+            const added = (await load(step)).filter(({ id }) => !known.has(id));
+            for (const call of added.reverse()) {
+                known.add(call.id);
+                onCall(step, call);
+            }
+            return added.length > 0;
         };
         const waitFor = async (step: string, wait: string) => {
-            const until = Date.now() + LONGEST_WAIT_MS;
+            let until = Date.now() + LONGEST_WAIT_MS;
             const known = new Set((await load(step)).map(({ id }) => id));
             await within(
                 QUERY_LIMIT_MS,
@@ -88,7 +98,7 @@ export function createCaptureStore(
             if (get().phase === "starting") set({ phase: "waiting" });
             for (let failures = 0; get().phase === "waiting";) {
                 try {
-                    if (await look(step, known)) return;
+                    if (await look(step, known)) until = Date.now() + LONGEST_WAIT_MS;
                     await within(QUERY_LIMIT_MS, checkCapture(host, address(), wait));
                     failures = 0;
                 } catch (error) {
@@ -115,16 +125,23 @@ export function createCaptureStore(
             },
             async wait() {
                 const { step, phase } = get();
-                if (!step || phase !== "off") return;
-                set({ phase: "starting", isClean: false, isBack: false, isOver: false, failure: null });
-                const wait = crypto.randomUUID();
-                await waitFor(step, wait).catch((error: unknown) => get().step === step && set({ failure: failureOf(error) }));
-                set({ phase: "ending" });
-                await putBack(wait);
-                const { isClean, failure } = get();
-                set({ phase: "off", isBack: isClean && !failure && get().step === step });
+                if (!step || phase === "starting" || phase === "waiting") return;
+                const own = ++turn;
+                await ended;
+                if (own !== turn) return;
+                const work = async () => {
+                    set({ phase: "starting", isClean: false, isBack: false, isOver: false, failure: null });
+                    const wait = crypto.randomUUID();
+                    await waitFor(step, wait).catch((error: unknown) => get().step === step && set({ failure: failureOf(error) }));
+                    set({ phase: "ending" });
+                    await putBack(wait);
+                    const { isClean, failure } = get();
+                    set({ phase: "off", isBack: isClean && !failure && get().step === step });
+                };
+                await (ended = work());
             },
             stop() {
+                turn++;
                 if (get().phase !== "off") set({ phase: "ending" });
             },
             restore: () => putBack(),

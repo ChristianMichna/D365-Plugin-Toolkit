@@ -1,7 +1,7 @@
-import { act, screen, within } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { HELPER_VERSION } from "../../src/core/helper";
-import { openProject, openWindow } from "../support/openWindow";
+import { openProject, openWindow, result } from "../support/openWindow";
 
 const BIN = "C:\\Source\\Contoso\\Sales\\bin\\Debug\\net462";
 
@@ -12,7 +12,7 @@ test("leads from an empty environment to the first form", async () => {
     expect(await screen.findByText("Installiert")).toBeVisible();
     expect(world.helper).toBe(HELPER_VERSION);
     await click("Ordner wählen");
-    expect(await screen.findByRole("heading", { name: "ApproveOpportunity starten" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "ApproveOpportunity" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Contoso\.Sales\.dll gebaut \d\d:\d\d/ })).toBeVisible();
     expect(screen.getByText("Contoso")).toBeVisible();
 });
@@ -51,7 +51,7 @@ test("says what to do when nothing is built, and goes on after the build", async
     world.files.set(`${BIN}\\Contoso.Sales.dll`, { text: "Contoso.Sales", changedAt: Date.now() });
     // Back from the window in which they have built.
     act(() => void window.dispatchEvent(new Event("focus")));
-    expect(await screen.findByRole("heading", { name: "ApproveOpportunity starten" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "ApproveOpportunity" })).toBeVisible();
     expect(screen.getByText(/aus der Custom API con_ApproveOpportunity/)).toBeVisible();
 });
 
@@ -65,13 +65,13 @@ test("asks which project when there are several, and can change it later", async
     });
     await click("Ordner wählen");
     await click(/^Contoso\.Service/);
-    expect(await screen.findByRole("heading", { name: "CloseCase starten" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "CloseCase" })).toBeVisible();
     await click(/^Contoso\.Service\.dll/);
     await click("Weiter");
     await click(/^Contoso\.Service\.dll/);
     await click(/^Contoso\.Sales/);
     await click("Weiter");
-    expect(await screen.findByRole("heading", { name: "ApproveOpportunity starten" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "ApproveOpportunity" })).toBeVisible();
 });
 
 test("the runs of another project are not in the way", async () => {
@@ -84,9 +84,9 @@ test("the runs of another project are not in the way", async () => {
     await click(/^Contoso\.Sales\.dll/);
     await click(/^Contoso\.Service/);
     await click("Weiter");
-    expect(await screen.findByRole("heading", { name: "CloseCase starten" })).toBeVisible();
-    expect(within(screen.getByRole("group", { name: "Läufe" })).queryByRole("button")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
+    expect(await screen.findByRole("heading", { name: "CloseCase" })).toBeVisible();
+    expect(result().getByRole("heading", { name: "Noch nicht gelaufen" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Frühere Läufe" })).toBeNull();
 });
 
 test("names the files the build lacks", async () => {
@@ -97,7 +97,7 @@ test("names the files the build lacks", async () => {
 test("speaks the language the user has chosen, also the next time", async () => {
     const { user, host } = await openProject();
     await user.selectOptions(screen.getByRole("combobox", { name: "Sprache" }), "English");
-    expect(screen.getByRole("heading", { name: "Run ApproveOpportunity" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Not run yet" })).toBeVisible();
     expect(await host.localStore.get("language")).toBe("en");
 });
 
@@ -107,7 +107,7 @@ describe("when PPTB gives the window another connection", () => {
         await start("Framework 2027");
         act(() => host.connect({ id: "fabrikam", address: "https://fabrikam.example", name: "Fabrikam", stage: "Production" }));
         expect(await screen.findByText(/„Fabrikam“ ist in PPTB als Production eingetragen/)).toBeVisible();
-        expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Starten" })).toBeNull();
         act(() => host.connect({ id: "adatum", address: "https://adatum.example", name: "Adatum", stage: "Dev" }));
         expect(await screen.findByRole("button", { name: "Ordner wählen" })).toBeVisible();
         expect(screen.getByText("Adatum")).toBeVisible();

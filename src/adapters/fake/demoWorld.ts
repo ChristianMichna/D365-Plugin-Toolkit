@@ -277,7 +277,7 @@ export function demoWorld() {
         /** Of the whole environment: 0 for nothing, 1 for errors, 2 for everything. */
         plugintracelogsetting: 0,
         /** The calls of plug-ins Dataverse has logged. */
-        log: [] as Array<Record<string, string | null>>,
+        log: [] as Array<Record<string, string | number | null>>,
         messages: ["Assign", "Create", "Delete", "SetState", "Update"].map((name) => ({ name })),
         /** Columns no later change can set. */
         onlyForNew: ["accountid", "createdby", "createdon", "modifiedby", "modifiedon", "versionnumber"],
@@ -343,7 +343,12 @@ export function demoWorld() {
 export type FakeWorld = ReturnType<typeof demoWorld>;
 
 /** Somebody sets the step off in the app, for the account Contoso. Dataverse only records it while it has to. */
-export function click({ steps, log, plugintracelogsetting }: FakeWorld, id: string, error: string | null = null) {
+export function click(
+    { steps, log, plugintracelogsetting }: FakeWorld,
+    id: string,
+    error: string | null = null,
+    { save = crypto.randomUUID(), depth = 1 } = {},
+) {
     const step = steps.find(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === id);
     if (!step || plugintracelogsetting !== 2) return;
     const { name: message } = step.sdkmessageid;
@@ -355,6 +360,8 @@ export function click({ steps, log, plugintracelogsetting }: FakeWorld, id: stri
         pluginstepid: id,
         messagename: message,
         primaryentity: table,
+        correlationid: save,
+        depth,
         exceptiondetails: error && `System.ServiceModel.FaultException\`1[Microsoft.Xrm.Sdk.OrganizationServiceFault]: ${error}\nDetail: …`,
         createdon: now,
         performanceexecutionstarttime: now,

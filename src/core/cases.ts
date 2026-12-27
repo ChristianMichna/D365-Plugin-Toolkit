@@ -36,8 +36,11 @@ export const caseTarget = (target: Target): CaseTarget => ({
 function findTarget(of: CaseTarget, targets: Target[]): Target | undefined {
     // Another message or table would make something else of the inputs.
     const alike = targets.filter(({ step }) => step?.message === of.step?.message && step?.table === of.step?.table);
-    const anew = alike.filter(({ className, step }) => className === of.className && step?.stage === of.step?.stage);
-    const found = alike.find((target) => idOf(target) === of.id) ?? (anew.length === 1 ? anew[0] : undefined);
+    const ofClass = alike.filter(({ className }) => className === of.className);
+    const anew = ofClass.filter(({ step }) => step?.stage === of.step?.stage);
+    // Before the class had a step the user could only guess the stage.
+    const only = [anew, of.id === of.className ? ofClass : []].find(({ length }) => length === 1);
+    const found = alike.find((target) => idOf(target) === of.id) ?? only?.[0];
     if (found || !of.step || of.id !== of.className) return found;
     // It was saved before the class had a step, and there still is none.
     const own = targets.find((target) => idOf(target) === of.id);

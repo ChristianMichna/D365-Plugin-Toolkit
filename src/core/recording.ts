@@ -68,7 +68,7 @@ export interface Call {
     durationMs: number;
 }
 
-export interface Trace {
+interface Trace {
     step: number | null;
     /** Not measured, but the time of what was recorded before it. */
     ms: number;
@@ -212,6 +212,14 @@ export function variablesAt(recording: Recording, number: number): Variable[] {
     return [...variables.values()].reverse();
 }
 
+/** The variables of the method once the line of a step is done. */
+export function variablesAfter(recording: Recording, number: number): Variable[] {
+    if (!stepWithValues(recording, number)) return [];
+    const set = setBy(recording, number).reverse();
+    const before = variablesAt(recording, number).filter(({ name }) => !set.some((each) => each.name === name));
+    return [...set, ...before.map((each) => ({ ...each, isNew: false }))];
+}
+
 /** What the line of a step has given a value. */
 export function setBy({ steps, events }: Recording, number: number): Variable[] {
     const step = steps[number];
@@ -223,22 +231,4 @@ export function setBy({ steps, events }: Recording, number: number): Variable[] 
         if (event?.[0] === "v" && event[1] === step?.frame) variables.set(event[2], { name: event[2], type: event[3], text: event[4], isNew: true });
     }
     return [...variables.values()];
-}
-
-/** What each line of the method has last given a value, up to a step. */
-export function valuesByLine(recording: Recording, number: number): Map<number, Variable[]> {
-    const { events } = recording;
-    const lines = new Map<number, Variable[]>();
-    const step = stepWithValues(recording, number);
-    let line: number | null = null;
-    let changed: Variable[] = [];
-    for (let at = 0; step && at <= step.at; at++) {
-        const event = events[at];
-        if (event?.[0] === "skip") line = null;
-        if (event?.[0] === "v" && event[1] === step.frame) changed.push({ name: event[2], type: event[3], text: event[4], isNew: true });
-        if (event?.[0] !== "l" || event[1] !== step.frame) continue;
-        if (line !== null && changed.length) lines.set(line, changed);
-        [line, changed] = [event[2], []];
-    }
-    return lines;
 }

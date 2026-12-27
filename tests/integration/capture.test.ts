@@ -6,31 +6,33 @@ import { createWorkspaceStore, type WorkspaceHost } from "../../src/app/workspac
 
 const STEP = "6f1c2a40-0000-4000-8000-0000000057e0";
 
-async function openWindow(host: WorkspaceHost) {
+async function openWindow(host: WorkspaceHost, onCall: Parameters<typeof createCaptureStore>[2] = () => {}) {
     const workspace = createWorkspaceStore(host);
     await workspace.getState().open();
-    return createCaptureStore(host, workspace);
+    return createCaptureStore(host, workspace, onCall);
 }
 
 async function openCapture(change: (world: FakeWorld) => void = () => {}) {
     const world = demoWorld();
     change(world);
     const host = createFakeHost(world);
-    const store = await openWindow(host);
+    /** What the calls that came in have ended with. */
+    const came: Array<string | null> = [];
+    const store = await openWindow(host, (step, { error }) => step === STEP && came.push(error));
     await store.getState().open(STEP);
     const settings = () => ({ log: world.plugintracelogsetting, isMarked: world.steps[0]!.enablepluginprofiler });
     const isWaiting = () => vi.waitFor(() => expect(store.getState().phase).toBe("waiting"));
-    return { world, host, store, settings, isWaiting };
+    return { world, host, store, settings, isWaiting, came };
 }
 
 afterEach(() => void vi.useRealTimers());
 
-test("records only until the next call is there, which stands before the earlier ones", async () => {
+test("hands over each call that comes in until the user stops it, but none from before", async () => {
     vi.useFakeTimers();
-    const { world, store, settings, isWaiting } = await openCapture((world) => {
+    const { world, store, settings, isWaiting, came } = await openCapture((world) => {
         world.plugintracelogsetting = 2;
         world.steps[0]!.enablepluginprofiler = true;
-        click(world, STEP);
+        click(world, STEP, "From before.");
         world.plugintracelogsetting = 0;
         world.steps[0]!.enablepluginprofiler = false;
     });
@@ -39,15 +41,40 @@ test("records only until the next call is there, which stands before the earlier
     expect(settings()).toEqual({ log: 2, isMarked: true });
     // Not every server knows at once that it has to record. This one only logs the call.
     world.steps[0]!.enablepluginprofiler = false;
-    click(world, STEP);
+    click(world, STEP, "Not recorded.");
     world.steps[0]!.enablepluginprofiler = true;
     await vi.advanceTimersByTimeAsync(5000);
-    expect(store.getState().phase).toBe("waiting");
+    expect(came).toEqual([]);
     click(world, STEP, "The phone number is not complete.");
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    click(world, STEP);
+    // Each of them gives the user new time.
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(came).toEqual(["The phone number is not complete.", null]);
+    expect(store.getState().phase).toBe("waiting");
+    store.getState().stop();
     await vi.advanceTimersByTimeAsync(5000);
     await done;
     expect(settings()).toEqual({ log: 0, isMarked: false });
-    expect(store.getState().calls).toMatchObject({ value: [{ message: "Update", error: "The phone number is not complete." }, { error: null }] });
+    expect(store.getState().calls).toMatchObject({ value: [{ error: null }, { error: "The phone number is not complete." }, { error: "From before." }] });
+});
+
+test("waits again after the settings of the wait before are back, but not when the user has left", async () => {
+    vi.useFakeTimers();
+    const { store, settings, isWaiting } = await openCapture();
+    void store.getState().wait();
+    await isWaiting();
+    store.getState().stop();
+    const again = store.getState().wait();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(store.getState().phase).toBe("waiting");
+    store.getState().stop();
+    void store.getState().wait();
+    store.getState().stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    await again;
+    expect(store.getState().phase).toBe("off");
+    expect(settings()).toEqual({ log: 0, isMarked: false });
 });
 
 test("gives up after ten minutes and puts the settings back", async () => {
@@ -209,6 +236,8 @@ test("does not say that the settings are back when only an earlier try has put t
     host.actions.update = () => Promise.reject(new Error("No answer."));
     click(world, STEP);
     await vi.advanceTimersByTimeAsync(3000);
+    store.getState().stop();
+    await vi.advanceTimersByTimeAsync(3000);
     await done;
     expect(store.getState()).toMatchObject({ isBack: false, leftOn: { message: "No answer." } });
 });
@@ -272,6 +301,8 @@ test("a query without an answer now and then does not end the wait", async () =>
     }
     expect(store.getState()).toMatchObject({ phase: "waiting", failure: null });
     click(world, STEP);
+    await vi.advanceTimersByTimeAsync(3000);
+    store.getState().stop();
     await vi.advanceTimersByTimeAsync(3000);
     await done;
     expect(store.getState()).toMatchObject({ failure: null, isBack: true, calls: { value: [{}] } });

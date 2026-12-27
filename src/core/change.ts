@@ -46,8 +46,22 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
 export interface RecordValues {
     /** The value of a column, null for an empty one. */
     of: (column: Field) => string | null;
+    /** The value of a column the way the user would enter it, to change only a part of it. */
+    input: (column: Field) => TypedInput;
     /** The columns with a value, each as Dataverse shows it. */
     filled: Array<{ name: string; text: string }>;
+}
+
+const TABLE_OF_LOOKUP = "Microsoft.Dynamics.CRM.lookuplogicalname";
+
+const twoDigits = (number: number) => String(number).padStart(2, "0");
+
+/** A moment the way a field for dates takes it. */
+function entered(iso: string, behavior: Field["behavior"]): string {
+    if (behavior) return iso.replace(/Z$/, "");
+    const at = new Date(iso);
+    const day = [at.getFullYear(), twoDigits(at.getMonth() + 1), twoDigits(at.getDate())].join("-");
+    return `${day}T${[at.getHours(), at.getMinutes(), at.getSeconds()].map(twoDigits).join(":")}`;
 }
 
 export async function loadValues(client: DataverseClient, table: string, id: string): Promise<RecordValues> {
@@ -63,6 +77,19 @@ export async function loadValues(client: DataverseClient, table: string, id: str
             const shown = row[`${key}@${SHOWN_VALUE}`];
             if (type === "EntityReference") return String(shown ?? value);
             return type === "Picklist" && shown ? `${value} (${shown})` : String(value);
+        },
+        input(column) {
+            const { name, type, table, tables, behavior } = column;
+            const key = type === "EntityReference" ? `_${name}_value` : name;
+            const value = row[key] ?? null;
+            const input: TypedInput = { name, type, value: value === null ? null : String(value), column, ...(table && { table }) };
+            if (input.value === null) return input;
+            if (type === "DateTime") return { ...input, value: entered(input.value, behavior) };
+            // Three digits behind the point could also be meant as a thousand.
+            if (problemOf(input) === "ambiguous") return { ...input, value: `${input.value}0` };
+            if (type !== "EntityReference") return input;
+            const of = row[`${key}@${TABLE_OF_LOOKUP}`] ?? tables?.[0];
+            return { ...input, ...(of != null && { table: String(of) }), recordName: String(row[`${key}@${SHOWN_VALUE}`] ?? value) };
         },
         filled: Object.entries(row)
             .flatMap(([key, value]) => {

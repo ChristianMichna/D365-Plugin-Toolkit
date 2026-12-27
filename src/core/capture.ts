@@ -12,6 +12,10 @@ export interface RealCall {
     at: number;
     message: string;
     table: string | null;
+    /** What everything that one click has set off has in common. */
+    save: string;
+    /** 1 for what the click itself has set off, more for what other plug-ins have. */
+    depth: number;
     /** What the registered plug-in has ended with. Null when it went well. */
     error: string | null;
     /** The context of the plug-in as Dataverse writes it down. Only the helper can read it. */
@@ -131,6 +135,8 @@ interface LogRow {
     performanceexecutionstarttime: string;
     messagename: string;
     primaryentity: string | null;
+    correlationid: string;
+    depth: number;
     exceptiondetails: string | null;
     profile: string;
 }
@@ -151,17 +157,19 @@ export const loadRealCallIds = async (client: DataverseClient, step: string): Pr
 /** The newest calls of the step in the log, which Dataverse clears after a day. A row can take half a minute to get there. */
 export async function loadRealCalls(client: DataverseClient, step: string): Promise<RealCall[]> {
     const url = collectionUrl("plugintracelogs", {
-        select: ["plugintracelogid", "performanceexecutionstarttime", "messagename", "primaryentity", "exceptiondetails", "profile"],
+        select: ["plugintracelogid", "performanceexecutionstarttime", "messagename", "primaryentity", "correlationid", "depth", "exceptiondetails", "profile"],
         ...recordedOf(step),
     });
     return (await getRows<LogRow>(client, url))
-        .map(({ plugintracelogid, performanceexecutionstarttime, messagename, primaryentity, exceptiondetails, profile }) => ({
-            id: plugintracelogid,
-            at: Date.parse(performanceexecutionstarttime),
-            message: messagename,
-            table: primaryentity && primaryentity !== "none" ? primaryentity : null,
-            error: errorOf(exceptiondetails),
-            recorded: profile,
+        .map((row) => ({
+            id: row.plugintracelogid,
+            at: Date.parse(row.performanceexecutionstarttime),
+            message: row.messagename,
+            table: row.primaryentity && row.primaryentity !== "none" ? row.primaryentity : null,
+            save: row.correlationid,
+            depth: row.depth,
+            error: errorOf(row.exceptiondetails),
+            recorded: row.profile,
         }))
         .sort((a, b) => b.at - a.at);
 }

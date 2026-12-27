@@ -140,7 +140,21 @@ export function InputField(props: FieldProps) {
                 />
             );
         case "String":
-            return <textarea {...shared} rows={1} placeholder={empty} value={value} onChange={({ target }) => set(target.value)} />;
+            return (
+                <textarea
+                    {...shared}
+                    rows={1}
+                    placeholder={empty}
+                    value={value}
+                    onChange={({ target }) => set(target.value)}
+                    // As in every other field. With Shift it makes a new line.
+                    onKeyDown={(event) => {
+                        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        event.currentTarget.form?.requestSubmit();
+                    }}
+                />
+            );
         default:
             return <input {...shared} placeholder={empty} value={value} onChange={({ target }) => set(target.value)} />;
     }

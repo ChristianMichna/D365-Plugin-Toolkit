@@ -1,61 +1,78 @@
-import { screen, within } from "@testing-library/react";
+import { screen } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { currentLine, openProject, result, value, values } from "../support/openWindow";
+import { currentLine, details, openProject, result, runs, value } from "../support/openWindow";
+
+/** The line with this number, with what stands beside it. */
+const line = (number: number) => screen.getAllByRole("listitem").find((each) => each.textContent.startsWith(String(number)))?.textContent;
+
+test("shows the code of the class before anything runs", async () => {
+    const { click } = await openProject();
+    expect(result().getByRole("heading", { name: "Noch nicht gelaufen" })).toBeVisible();
+    await screen.findByRole("group", { name: "Code von ApproveOpportunity.cs" });
+    expect(line(16)).toContain("value.Value > limit");
+    // What every file begins with only comes when the user wants it.
+    expect(screen.queryByText(/^using/)).toBeNull();
+    await click(/^Zeilen 1 bis \d+ ausgeblendet/);
+    expect(line(1)).toContain("using");
+});
 
 test("a crash opens at its line, with the reason and the values", async () => {
     const { start } = await openProject();
     await start("Framework 2027");
-    expect(within(result()).getByRole("heading", { name: "Absturz in Zeile 16 von ApproveOpportunity.cs" })).toBeVisible();
-    expect(within(result()).getByText("Alles zurückgerollt")).toBeVisible();
+    expect(result().getByRole("heading", { name: "Absturz in Zeile 16 von ApproveOpportunity.cs" })).toBeVisible();
+    expect(result().getByText(/alles zurückgerollt/)).toBeVisible();
+    expect(result().getByText("System.NullReferenceException")).toBeVisible();
     expect(currentLine()).toContain("value.Value > limit");
+    expect(currentLine()).toContain("NullReferenceException:");
     expect(value("value")).toBe("null");
     expect(value("limit")).toBe("50000");
-    expect(values().getByText("System.NullReferenceException")).toBeVisible();
-    // The value stands behind the line that has set it.
-    expect(screen.getByText("value = null")).toBeVisible();
+    // The value stands beside the line that has set it.
+    expect(line(14)).toMatch(/null$/);
+    expect(line(15)).toMatch(/50000$/);
 });
 
-test("goes through the code step by step, also into another method", async () => {
-    const { start, click } = await openProject();
+test("goes through the code line by line, also into another method", async () => {
+    const { start, click, user } = await openProject();
     await start("Framework 2027");
-    await click("Ein Schritt zurück");
-    expect(currentLine()).toBe("37        }");
-    expect(screen.getByText("ApproveOpportunity.ReadLimit")).toBeVisible();
-    await click(/RetrieveMultiple con_setting/);
+    await click("Zurück");
+    // Not at the bracket that ends the method.
+    expect(currentLine()).toMatch(/^36.*return/);
+    await click(/^Aufrufe an D365/);
+    await user.click(details().getByText(/^RetrieveMultiple con_setting/));
+    await user.click(details().getAllByRole("button", { name: "Zeile 35" })[0]!);
     expect(currentLine()).toContain("RetrieveMultiple(query)");
-    expect(values().getByText(/con_value: "50000"/)).toBeVisible();
-    await click("Zu Zeile 11");
-    expect(currentLine()).toContain("service.Retrieve(");
+    expect(details().getByText(/^\[1\]\s+con_setting c0a8.*con_value: "50000"/s)).toBeVisible();
+    await click(/service\.Retrieve\(/);
+    expect(currentLine()).toMatch(/^11/);
+    await click("Variablen");
     expect(value("target")).toContain("opportunity 6f1c2a40");
+    screen.getByRole("group", { name: /^Code von/ }).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(currentLine()).toMatch(/^14/);
+    await user.keyboard("{ArrowUp}");
+    expect(currentLine()).toMatch(/^11/);
 });
 
-test("shows on the timeline what was asked and answered, and leads back to the line", async () => {
-    const { start, click } = await openProject();
+test("shows what came of the run, and what was asked and answered", async () => {
+    const { start, click, user } = await openProject();
     await start("Service contract");
-    expect(within(result()).getByText("ApprovalCount")).toBeVisible();
+    expect(value("ApprovalCount")).toBe("2");
+    expect(details().getAllByText("Create task")).toHaveLength(2);
     // The class of the user, not the base class before it.
     expect(currentLine()).toContain('context.InputParameters["Target"]');
-    await click("Zeitachse");
-    const calls = within(screen.getByRole("group", { name: "Aufrufe dieses Laufs" })).getAllByRole("button");
-    expect(calls.map((call) => call.textContent)).toEqual([
-        expect.stringMatching(/^Retrieve opportunityZeile 11, ApproveOpportunity\.cs41 ms/),
-        expect.stringMatching(/^RetrieveMultiple con_setting/),
-        expect.stringMatching(/^Create task/),
-        expect.stringMatching(/^Create task/),
-        expect.stringMatching(/^Trace: 2 approvals/),
-    ]);
-    await click(/^Retrieve opportunity/);
-    expect(screen.getByText(/columns: name, estimatedvalue, ownerid/)).toBeVisible();
-    await click("Im Code zeigen");
-    expect(currentLine()).toContain("service.Retrieve(");
+    await click(/^Aufrufe an D365/);
+    await user.click(details().getByText("Retrieve opportunity"));
+    expect(details().getByText(/columns: name, estimatedvalue, ownerid/)).toBeVisible();
+    await click(/^Trace/);
+    expect(details().getByText(/^2 approvals/)).toBeVisible();
 });
 
 test("keeps the runs of this window, and runs again with the same inputs", async () => {
-    const { start, click, world } = await openProject();
+    const { start, run, click, world } = await openProject();
     await start("Framework 2027");
-    await click("Erneut starten");
-    const runs = within(screen.getByRole("group", { name: "Läufe" }));
-    await expect.poll(() => runs.getAllByRole("button")).toHaveLength(2);
+    await run();
+    await click("Frühere Läufe");
+    expect(runs()).toHaveLength(2);
     expect(world.asked[1]).toEqual(world.asked[0]);
 });
 
@@ -63,9 +80,18 @@ test("an earlier run stays in view when the next one does not start", async () =
     const { start, click, world } = await openProject();
     await start("Framework 2027");
     for (const path of [...world.files.keys()]) if (path.endsWith("Contoso.Sales.dll")) world.files.delete(path);
-    await click("Erneut starten");
+    await click("Starten");
     expect(await screen.findByText(/noch keinen Build/)).toBeVisible();
     expect(currentLine()).toContain("value.Value > limit");
+});
+
+test("says when the run in view is not the one of the inputs in view", async () => {
+    const { start, pickRecord, run } = await openProject();
+    await start("Framework 2027");
+    await pickRecord("Target", "Service contract");
+    expect(result().getByText(/noch der Lauf davor/)).toBeVisible();
+    await run();
+    expect(result().queryByText(/noch der Lauf davor/)).toBeNull();
 });
 
 test("says that the code is newer than the build", async () => {
@@ -76,7 +102,7 @@ test("says that the code is newer than the build", async () => {
 });
 
 test("without a PDB there are only the calls", async () => {
-    const { start, world } = await openProject((demo) => {
+    const { start, click, world } = await openProject((demo) => {
         for (const path of [...demo.files.keys()]) if (path.endsWith(".pdb")) demo.files.delete(path);
     });
     const run = world.runs[1]!;
@@ -85,14 +111,14 @@ test("without a PDB there are only the calls", async () => {
     run.recording = JSON.stringify(recording);
     await start("Service contract");
     expect(screen.getByText(/keine PDB/)).toBeVisible();
-    expect(screen.getByRole("button", { name: "Code" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: /^Retrieve opportunity/ })).toBeVisible();
+    await click(/^Aufrufe an D365/);
+    expect(details().getByText("Retrieve opportunity")).toBeVisible();
 });
 
 test("leads back to the start when somebody has taken the helper away", async () => {
     const { start, click, world } = await openProject();
     await start("Framework 2027");
     world.helper = null;
-    await click("Erneut starten");
+    await click("Starten");
     expect(await screen.findByRole("button", { name: "Helfer installieren" })).toBeVisible();
 });

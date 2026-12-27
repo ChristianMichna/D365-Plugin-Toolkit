@@ -5,7 +5,7 @@ import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 
-export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
+export function StepFacts({ step, draft }: { step: PluginStep; draft: Draft }) {
     const { step: m, capture, types } = useMessages();
     const { message, stage, userId, isAsync } = step;
     const { isReal } = draft;
