@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { currentLine, details, openProject, result, runs, value } from "../support/openWindow";
 
@@ -92,6 +92,23 @@ test("says when the run in view is not the one of the inputs in view", async () 
     expect(result().getByText(/noch der Lauf davor/)).toBeVisible();
     await run();
     expect(result().queryByText(/noch der Lauf davor/)).toBeNull();
+});
+
+test("a start that has failed shows with the class it belongs to", async () => {
+    const { pickRecord, choose, click, host } = await openProject();
+    await pickRecord("Target", "Framework 2027");
+    const { execute } = host.actions;
+    let fail = () => {};
+    host.actions.execute = () => new Promise((_, reject) => (fail = () => reject(new Error("The sandbox is busy."))));
+    await click("Starten");
+    await waitFor(() => expect(screen.getByRole("button", { name: /^Läuft/ })).toBeDisabled());
+    await choose(/^PlanVisit/);
+    fail();
+    expect(await screen.findByRole("button", { name: "Starten" })).toBeEnabled();
+    expect(screen.queryByText(/The sandbox is busy/)).toBeNull();
+    host.actions.execute = execute;
+    await choose(/^ApproveOpportunity/);
+    expect(await screen.findByText(/The sandbox is busy/)).toBeVisible();
 });
 
 test("says that the code is newer than the build", async () => {

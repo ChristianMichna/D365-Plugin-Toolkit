@@ -1,12 +1,12 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { useStore, type StoreApi } from "zustand";
+import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
 import { createCaptureStore, type CaptureState } from "../app/captureStore";
 import { createCaseStore } from "../app/caseStore";
 import { createDebugStore } from "../app/debugStore";
 import { createDeskStore } from "../app/deskStore";
-import { undescribed } from "../app/draft";
-import { createRunStore, isOfTarget } from "../app/runStore";
+import { enteredFor, undescribed } from "../app/draft";
+import { createRunStore, isOfTarget, orderKey, type Run, type RunState } from "../app/runStore";
 import { workOf } from "../app/work";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import type { KnownBuild } from "../core/build";
@@ -28,14 +28,24 @@ import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
 
 export const LANGUAGE = "language";
 
+/** The runs of a project. */
+const ofBuild = ({ runs }: RunState, build: KnownBuild | null): Run[] => runs.filter((run) => run.build.assembly === build?.assembly);
+
 function createStores(host: WorkspaceHost) {
     const workspace = createWorkspaceStore(host);
     const runs = createRunStore(host, workspace.getState());
-    const capture: StoreApi<CaptureState> = createCaptureStore(host, workspace, (id, call) => {
+    const desk = createDeskStore();
+    const capture = createCaptureStore(host, workspace, (id, call) => {
         const { build, callers } = workspace.getState();
         if (build.status !== "ready" || callers.status !== "ready") return;
-        const target = targetsOf(build.value, callers.value).find(({ step }) => step?.id === id);
-        if (target) void runs.getState().follow({ target, inputs: [], record: null, call }, () => capture.getState().step === id);
+        const targets = targetsOf(build.value, callers.value);
+        const target = targets.find(({ step }) => step?.id === id);
+        /** The first one shows itself, and none takes the place of one the user looks at or has chosen. */
+        const isAwaited = () => {
+            const work = workOf(targets, desk.getState(), ofBuild(runs.getState(), build.value), runs.getState());
+            return work !== null && work.target === target && work.draft.isReal && !work.call;
+        };
+        if (target) void runs.getState().follow({ target, inputs: [], record: null, call }, isAwaited);
     });
     return {
         workspace,
@@ -43,7 +53,7 @@ function createStores(host: WorkspaceHost) {
         capture,
         debug: createDebugStore(host, workspace.getState(), runs),
         cases: createCaseStore(host.localStore, workspace),
-        desk: createDeskStore(),
+        desk,
         client: host.client,
         onConnectionChange: host.onConnectionChange,
     };
@@ -134,8 +144,9 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         window.addEventListener("focus", lookAgain);
         return () => window.removeEventListener("focus", lookAgain);
     }, [stores]);
-    // The code waits for nobody once this window or its environment is gone.
-    useEffect(() => () => stores.debug.getState().end(), [stores]);
+    // Neither the code nor the environment waits for somebody who is gone.
+    useEffect(() => () => void stores.capture.getState().open(null), [stores]);
+    useEffect(() => () => stores.debug.getState().end(), [stores, workspace.project]);
     useEffect(
         () =>
             stores.onConnectionChange(() => {
@@ -157,9 +168,15 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     useEffect(() => void stores.cases.getState().load(), [stores, environment, assembly]);
     const areCallersKnown = workspace.callers.status === "ready" || workspace.callers.status === "failed";
     const isReady = helper.status === "ready" && helper.value.kind === "ready" && build !== null && !isSetup;
-    const ofProject = runs.runs.filter((run) => run.build.assembly === build?.assembly);
+    const ofProject = ofBuild(runs, build);
     const runsOf = (of: Target) => ofProject.filter((run) => isOfTarget(run, of));
-    const work = workOf(targets, desk, ofProject, runs);
+    // What a class is asked for depends on what calls it.
+    const work = areCallersKnown ? workOf(targets, desk, ofProject, runs) : null;
+    const realStep = isReady && work?.draft.isReal ? (work.target.step?.id ?? null) : null;
+    useEffect(() => {
+        const { step, open } = stores.capture.getState();
+        if (step !== realStep) void open(realStep);
+    }, [stores, realStep]);
     const isDebugShown = desk.isDebugInView && debug.phase !== "off";
 
     const code = useCode(host.files, build, work?.target.className ?? null);
@@ -176,6 +193,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         !runs.current &&
         !(work.draft.isReal && !work.call) &&
         !(work.draft.keep && !work.isConfirmed) &&
+        // Its result would come up behind the code that waits.
+        !isDebugShown &&
         !(stops > 0 && debug.phase !== "off");
     const start = () => {
         // The Enter key gets here without the button.
@@ -189,7 +208,9 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     };
     const select = (target: Target) => {
         desk.show(target);
-        runs.show(runsOf(target)[0]?.id ?? null);
+        const chosen = workOf(targets, stores.desk.getState(), ofProject, runs);
+        // What stands on the left belongs to it.
+        runs.show(ofProject.find((run) => isOfTarget(run, target) && orderKey(run) === chosen?.key)?.id ?? null);
     };
     const openRecord = async (table: string, id: string) => {
         if (environment) await host.openPage(recordUrl(environment.address, table, id));
@@ -200,7 +221,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
           ? m.form.startKeep
           : stops
             ? m.debug.start(stops)
-            : work?.draft.isReal
+            : work?.draft.isReal && runs.attempts[work.key]
               ? m.calls.again
               : m.form.start;
     const next = debug.place?.recording.steps[debug.place.open[0]?.step ?? -1];
@@ -221,8 +242,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                         onFindCallers={() => void workspace.findCallers()}
                         environment={environment?.name ?? ""}
                         targets={targets}
-                        selected={areCallersKnown ? (work?.target ?? null) : null}
-                        isAsking={!desk.selected && targets.length > 1}
+                        selected={work?.target ?? null}
+                        isAsking={work?.isUnchosen === true && targets.length > 1}
                         tried={work?.tried ?? null}
                         keep={work?.draft.keep ?? false}
                         lastRunOf={(of) => runsOf(of)[0]}
@@ -248,18 +269,20 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                             <button
                                 type="button"
                                 className="button"
-                                onClick={() => debug.order && desk.show(undescribed(debug.order.target).target, { isDebugInView: true })}
+                                onClick={() =>
+                                    debug.order && desk.show(undescribed(debug.order.target).target, { draft: enteredFor(debug.order), isDebugInView: true })
+                                }
                             >
                                 <Icon name={debug.phase === "stopped" ? "pause" : "play"} />
                                 {next && debug.phase === "stopped" ? m.debug.waits(nameOf(debug.order.target), next.line) : m.debug.running}
                             </button>
                         )}
-                        {work && areCallersKnown && (
+                        {work && (
                             <button
                                 type="submit"
                                 form={formId}
                                 className="button primary large start"
-                                title={stops > 0 && debug.phase !== "off" ? m.debug.oneAtATime : undefined}
+                                title={(stops > 0 || isDebugShown) && debug.phase !== "off" ? m.debug.oneAtATime : undefined}
                                 disabled={!canStart}
                             >
                                 <Icon name="play" />
@@ -267,7 +290,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                             </button>
                         )}
                     </PluginBar>
-                    {work && areCallersKnown && (
+                    {work && (
                         <Workspace
                             work={work}
                             desk={desk}

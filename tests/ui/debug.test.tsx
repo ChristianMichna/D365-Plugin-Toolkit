@@ -146,6 +146,35 @@ test("who has confirmed to keep data has to do it again after a look at another 
     expect(keep()).toBeDisabled();
 });
 
+test("what is entered while the code waits is for the next run, and the way back brings the inputs of this one", async () => {
+    const { choose, click, pickRecord } = await openWithBreakpoint();
+    await click(START);
+    await stopped(10);
+    // Its result would come up behind the code that waits.
+    await click("Haltepunkt in Zeile 10");
+    expect(bar().getByRole("button", { name: "Starten" })).toBeDisabled();
+    await pickRecord("Target", "Service contract");
+    expect(result().getByText(/hat noch die von davor/)).toBeVisible();
+    await choose(/^PlanVisit/);
+    await click("ApproveOpportunity hält in Zeile 10");
+    expect(await screen.findByRole("button", { name: "Target: Framework 2027" })).toBeVisible();
+    expect(result().queryByText(/hat noch die von davor/)).toBeNull();
+});
+
+test("an earlier run the user opens is not taken for the one before that was ended", async () => {
+    const { click, start, user } = await openProject();
+    await start("Framework 2027");
+    await start("Service contract");
+    await user.click(breakpoint(14));
+    await click(START);
+    await stopped(14);
+    await click(/^Beenden/);
+    expect(await screen.findByText(/Du hast den letzten Lauf beendet/)).toBeVisible();
+    await click("Frühere Läufe");
+    await user.click(runs()[1]!);
+    expect(screen.queryByText(/Du hast den letzten Lauf beendet/)).toBeNull();
+});
+
 test("another connection ends the run, and the code asks nothing of the new environment", async () => {
     const { click, host, world } = await openWithBreakpoint();
     await click(START);

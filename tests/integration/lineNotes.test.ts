@@ -68,8 +68,11 @@ test.each<[string, string[], number[], string[] | undefined, number[]?]>([
     ["one that did not", ["if (a)", "    b();", "c();"], [1, 3], ["false"]],
     ["a bracket behind the condition", ["if (a) {", "    b();", "}", "c();"], [1, 2], ["true"]],
     ["a condition over two lines, with a bracket in a text", ['if (a == ")"', "    && b)", "{", "    // why", "    c();", "}", "d();"], [1, 5, 7], ["true"]],
-    ["the same line again", ["if (a) return;", "b();"], [1, 1], ["true"]],
-    ["another line instead", ["if (a) return;", "b();"], [1, 2], ["false"]],
+    ["the same line again", ["if (a) return;", "b();", "{"], [1, 1], ["true"]],
+    ["another line instead", ["if (a) return;", "b();", "{"], [1, 2], ["false"]],
+    // As recorded from real builds: one for release has no stop at the jump, nor at the head of an endless loop.
+    ["a jump in a build for release", ["if (a) continue;", "b();", "}"], [1, 2], undefined],
+    ["the next round of a loop in a build for release", ["if (a) {", "    b();", "}"], [1, 1], undefined],
     ["the end of the method, where some builds go at a return", ["if (a) return;", "b();", "}"], [1, 3], undefined],
     ["a block that begins with try", ["if (a)", "{", "    try {", "        b();", "    } finally { c(); }", "}", "d();"], [1, 4], ["true"], [1, 4, 5, 7]],
     ["a block in which nothing can stop", ["if (a)", "{", "    int b;", "}", "c();"], [1, 5], undefined, [1, 5]],
@@ -80,6 +83,19 @@ test.each<[string, string[], number[], string[] | undefined, number[]?]>([
     ["no condition", ["a = b;", "c();"], [1, 2], undefined],
 ])("says whether a condition was met: %s", (_, code, lines, expected, stops) => {
     expect(told(run(lines, [], stops), code.join("\n"))[1]).toEqual(expected);
+});
+
+test.each(["true", "false"])("a lambda on the line of a condition is no other time of it: %s", (isMet) => {
+    const inLambda = (frame: number): RawRecording["events"] => [
+        ["e", frame, 1],
+        ["l", frame, 2, 0],
+        ["v", frame, "twice", "int", "2"],
+        ["l", frame, 2, 0],
+    ];
+    const raw = run([1, 2], [...inLambda(2), ...inLambda(3), ["l", 1, isMet === "true" ? 3 : 4, 0]]);
+    raw.methods.push({ name: "A.Run", file: "A.cs", lines: [2] });
+    const code = "{\nif (all.Any(n => { var twice = n * 2; return twice > 2; }))\n    b();\nc();";
+    for (const isLast of [false, true]) expect(told(raw, code, isLast)[2]).toEqual([isMet]);
 });
 
 test("says nothing about a condition that a method it calls has ended with an exception", () => {

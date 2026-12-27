@@ -309,6 +309,9 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         ]);
     });
 
+    more();
+
+    // After all the others, because Dataverse runs a step for a while after it is gone, and this one refuses every new task.
     test("a call that a trial sets off is logged, but is no real one", { timeout: 150_000 }, async () => {
         const { client, actions } = host;
         const { id } = await host.refusingStep("Create", "PreOperation", "task");
@@ -328,8 +331,6 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             await actions.remove("sdkmessageprocessingstep", id);
         }
     });
-
-    more();
 
     test("the helper leaves nothing behind", async () => {
         await removeHelper(host.client, host.actions);

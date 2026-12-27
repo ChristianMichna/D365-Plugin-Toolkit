@@ -95,6 +95,40 @@ test("the runs of another project are not in the way", async () => {
     expect(screen.queryByRole("button", { name: "Frühere Läufe" })).toBeNull();
 });
 
+test("ends the run that waits at a breakpoint when another project is opened, and asks for the class again", async () => {
+    const { click, pickRecord, host } = await openProject((world) => {
+        world.files.set("C:\\Source\\Contoso\\Service\\Contoso.Service.csproj", { text: "Microsoft.CrmSdk.CoreAssemblies", changedAt: 1 });
+        world.files.set("C:\\Source\\Contoso\\Service\\bin\\Debug\\net462\\Contoso.Service.dll", { text: "Contoso.Service", changedAt: 1 });
+        world.classes["Contoso.Service"] = ["Contoso.Service.CloseCase", "Contoso.Service.OpenCase"];
+    }, "Contoso.Sales");
+    await pickRecord("Target", "Framework 2027");
+    await click("Haltepunkt in Zeile 10");
+    await click(/^Starten, hält an/);
+    await screen.findByRole("heading", { name: /^Angehalten in Zeile 10/ });
+    await click(/^Contoso\.Sales\.dll/);
+    await click(/^Contoso\.Service/);
+    await click("Weiter");
+    expect(await screen.findByRole("group", { name: "Was läuft" })).toBeVisible();
+    expect(screen.queryByText(/hält in Zeile|Angehalten/)).toBeNull();
+    await expect.poll(() => host.localPrograms()).toBe(0);
+});
+
+test("says nothing of the classes before the environment has told what calls them", async () => {
+    let answer = () => {};
+    const { click, host } = openWindow((world) => (world.helper = HELPER_VERSION));
+    const getJson = host.client.getJson.bind(host.client);
+    host.client.getJson = async (url) => {
+        if (url.startsWith("sdkmessageprocessingsteps")) await new Promise<void>((resolve) => (answer = resolve));
+        return getJson(url);
+    };
+    await click("Ordner wählen");
+    expect(await screen.findByText(/^Contoso\.Sales\.dll/)).toBeVisible();
+    expect(screen.queryByText(/keine Plug-in-Klasse/)).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Bei" })).toBeNull();
+    answer();
+    expect(await screen.findByRole("group", { name: "Was läuft" })).toBeVisible();
+});
+
 test("names the files the build lacks", async () => {
     await openProject((world) => world.files.delete(`${BIN}\\Contoso.Pricing.dll`));
     expect(screen.getByText(/Dem Build fehlen Dateien.*Contoso\.Pricing/)).toBeVisible();

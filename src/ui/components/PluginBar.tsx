@@ -173,7 +173,7 @@ export function PluginBar({ build, callers, onFindCallers, environment, selected
             </div>
             {isOpen && !selected?.api && trigger}
             {build.missing.length > 0 && <p className="notice">{m.list.missing(build.missing.join(", "))}</p>}
-            {!selected && <p className="notice">{m.list.noClasses}</p>}
+            {!menu.targets.length && <p className="notice">{m.list.noClasses}</p>}
             <LoadState of={callers} onRetry={onFindCallers} />
         </section>
     );

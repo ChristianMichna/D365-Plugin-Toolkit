@@ -70,6 +70,16 @@ test("a lookup starts with the record it points to, and offers the tables it can
     ]);
 });
 
+test("does not call a value empty when the record cannot be read", async () => {
+    const { host, pickRecord } = await openStep();
+    const getJson = host.client.getJson.bind(host.client);
+    host.client.getJson = (url) => (url.startsWith("accounts(") ? Promise.reject(new Error("No answer.")) : getJson(url));
+    await pickRecord("Datensatz", "Contoso ?6f");
+    expect(await inputs().findByText("No answer.")).toBeVisible();
+    expect(await columns().findByRole("button", { name: /^telephone1/ })).toBeVisible();
+    expect(columns().queryByText("Leer")).toBeNull();
+});
+
 test("an empty value empties the column", async () => {
     const { change, run, user, world, pickRecord } = await openStep();
     await pickRecord("Datensatz", "Contoso ?6f");

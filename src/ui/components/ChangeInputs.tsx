@@ -84,7 +84,15 @@ interface Value {
 
 const rankOf = ({ column, text, isListened }: Value) => (isListened ? 0 : !column ? 3 : text === null ? 2 : 1);
 
-function AllValues({ values, isNew, onPick }: { values: Value[]; isNew: boolean; onPick: (column: Field) => void }) {
+interface AllValuesProps {
+    values: Value[];
+    isNew: boolean;
+    /** Whether the record has told what it holds. */
+    isKnown: boolean;
+    onPick: (column: Field) => void;
+}
+
+function AllValues({ values, isNew, isKnown, onPick }: AllValuesProps) {
     const m = useMessages();
     const [text, setText] = useState("");
     const wanted = text.trim().toLowerCase();
@@ -118,7 +126,7 @@ function AllValues({ values, isNew, onPick }: { values: Value[]; isNew: boolean;
                                     </span>
                                 )}
                             </span>
-                            <span className={text === null ? "hint shown" : "shown"}>{text ?? (isNew ? label : m.step.emptied)}</span>
+                            <span className={text === null ? "hint shown" : "shown"}>{text ?? (isKnown ? m.step.emptied : label)}</span>
                         </>
                     );
                     return (
@@ -226,7 +234,7 @@ export function ChangeInputs({ client, step, draft, problems, columns, values, o
                     )}
                     <LoadState of={columns.answer} onRetry={columns.askAgain} />
                     {(isNew || values.answer.status === "ready" || values.answer.status === "failed") && columns.answer.status === "ready" && (
-                        <AllValues key={record?.id} values={all} isNew={isNew} onPick={pick} />
+                        <AllValues key={record?.id} values={all} isNew={isNew} isKnown={held !== null} onPick={pick} />
                     )}
                 </>
             )}

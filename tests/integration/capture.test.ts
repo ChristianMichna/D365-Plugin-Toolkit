@@ -59,6 +59,34 @@ test("hands over each call that comes in until the user stops it, but none from 
     expect(store.getState().calls).toMatchObject({ value: [{ error: null }, { error: "The phone number is not complete." }, { error: "From before." }] });
 });
 
+test("waits again after an answer that did not come", async () => {
+    const { host, store, isWaiting, settings } = await openCapture();
+    const getJson = host.client.getJson.bind(host.client);
+    host.client.getJson = () => Promise.reject(new Error("No answer."));
+    await store.getState().open(STEP);
+    host.client.getJson = getJson;
+    void store.getState().wait();
+    await isWaiting();
+    store.getState().stop();
+    await vi.waitFor(() => expect(settings()).toEqual({ log: 0, isMarked: false }), 5000);
+});
+
+test("changes nothing for a user who has left before the wait has begun", async () => {
+    const { host, store } = await openCapture();
+    const update = vi.spyOn(host.actions, "update");
+    const getJson = host.client.getJson.bind(host.client);
+    let answer = () => {};
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    host.client.getJson = (url) => answered.then(() => getJson(url));
+    void store.getState().open(STEP);
+    const done = store.getState().wait();
+    await vi.waitFor(() => expect(store.getState().phase).toBe("starting"));
+    void store.getState().open(null);
+    answer();
+    await done;
+    expect(update).not.toHaveBeenCalled();
+});
+
 test("what a trial sets off itself is no real call, and gives no new time", async () => {
     vi.useFakeTimers();
     const { world, store, isWaiting, came } = await openCapture();

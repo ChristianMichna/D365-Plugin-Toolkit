@@ -3,19 +3,21 @@ import type { InputProblem } from "../core/inputs";
 import type { RealCall } from "../core/capture";
 import { idOf, prepare, type Target } from "../core/run";
 import type { DeskState } from "./deskStore";
-import { asDescribed, draftFor, keyOf, type Draft } from "./draft";
-import { earlierRuns, isOfTarget, isSameInput, keyOf as orderKey, type Order, type Run, type RunState } from "./runStore";
+import { asDescribed, draftFor, draftKey, type Draft } from "./draft";
+import { earlierRuns, isOfTarget, isSameInput, orderKey, type Order, type Run, type RunState } from "./runStore";
 
 export interface Work {
     /** As it stands in the list. */
     target: Target;
     /** With what the user has described for it. */
     tried: Target;
+    /** The user has not chosen a class of this project yet, and the first one is in view. */
+    isUnchosen: boolean;
     draft: Draft;
     /** The real call that is chosen. */
     call: RealCall | null;
     order: Omit<Order, "keep">;
-    /** Of the order, see `keyOf` of the runs. */
+    /** Of the order, see `orderKey`. */
     key: string;
     problems: Record<string, InputProblem>;
     isWrong: boolean;
@@ -31,6 +33,9 @@ export interface Work {
     compared: Run | null;
 }
 
+const isListed = (targets: Target[], { selected }: DeskState): boolean =>
+    selected !== null && targets.some((each) => idOf(each) === idOf(selected) || each.className === selected.className);
+
 /** The class in view. One that nothing called may have got a Custom API or a step since it was chosen. */
 const inView = (targets: Target[], selected: Target | null): Target | undefined =>
     targets.find((each) => selected && idOf(each) === idOf(selected)) ?? targets.find(({ className }) => className === selected?.className) ?? targets[0];
@@ -39,8 +44,10 @@ const inView = (targets: Target[], selected: Target | null): Target | undefined 
 export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: id, comparedWith }: RunState): Work | null {
     const target = inView(targets, desk.selected);
     if (!target) return null;
-    const draft = draftFor(target, desk.drafts);
-    const tried = asDescribed(target, draft);
+    const entered = draftFor(target, desk.drafts);
+    const tried = asDescribed(target, entered);
+    // Only a step has real calls, and only something else can keep its data. It may have become the one or the other since.
+    const draft = tried.step ? { ...entered, keep: false } : { ...entered, isReal: false };
     const own = runs.filter((run) => isOfTarget(run, target));
     // One of another class may be the last that was shown. A real call that has come in meanwhile waits for the user in its list.
     const shown = own.find((run) => run.id === id) ?? own.find(({ isNew }) => !isNew) ?? null;
@@ -53,6 +60,7 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
     return {
         target,
         tried,
+        isUnchosen: !isListed(targets, desk),
         draft,
         call,
         order,
@@ -60,8 +68,8 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
         // A real call has inputs of its own.
         problems: draft.isReal ? {} : problems,
         isWrong: !draft.isReal && Object.keys(problems).length > 0,
-        isChecked: desk.checked === keyOf(target),
-        isConfirmed: desk.confirmed === keyOf(target),
+        isChecked: desk.checked === draftKey(target),
+        isConfirmed: desk.confirmed === draftKey(target),
         runs: own,
         shown,
         isStale: shown !== null && orderKey(shown) !== key,

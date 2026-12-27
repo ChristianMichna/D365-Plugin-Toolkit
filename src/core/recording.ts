@@ -51,6 +51,8 @@ export interface Step {
     at: number;
     frame: number;
     method: string;
+    /** From its first line to its last one. A lambda has the name of the method it stands in, but is shorter. */
+    length: number;
     file: string;
     line: number;
     ms: number;
@@ -121,6 +123,11 @@ export interface Variable {
 /** .NET writes FaultException`1[[Some.Fault, Some.Assembly, Version=…]] for what the code calls FaultException<Some.Fault>. */
 const typeName = (type: string): string => type.replace(/`1\[\[([^,\]]+).*$/, "<$1>");
 
+const NO_METHOD = { name: "", file: "", length: 0 };
+
+const methodOf = (raw: RawRecording["methods"][number] | undefined): typeof NO_METHOD =>
+    raw ? { name: raw.name, file: raw.file, length: Math.max(...(raw.lines ?? [0])) - Math.min(...(raw.lines ?? [0])) } : NO_METHOD;
+
 export function readRecording(raw: RawRecording): Recording {
     const { events, error } = raw;
     const recording: Recording = {
@@ -140,21 +147,21 @@ export function readRecording(raw: RawRecording): Recording {
     };
     const { steps, calls, traces, stoppable } = recording;
     for (const { file, lines } of raw.methods) stoppable.set(file, new Set([...(stoppable.get(file) ?? []), ...(lines ?? [])]));
-    const methods = new Map<number, { name: string; file: string }>();
+    const methods = new Map<number, typeof NO_METHOD>();
     const current = new Map<number, number>();
     let now = 0;
     const stepOf = (frame: number) => current.get(frame) ?? null;
     events.forEach((event, at) => {
         switch (event[0]) {
             case "e":
-                methods.set(event[1], raw.methods[event[2]] ?? { name: "", file: "" });
+                methods.set(event[1], methodOf(raw.methods[event[2]]));
                 break;
             case "l": {
                 const [, frame, line, ms] = event;
-                const { name, file } = methods.get(frame) ?? { name: "", file: "" };
+                const { name, file, length } = methods.get(frame) ?? NO_METHOD;
                 now = ms;
                 current.set(frame, steps.length);
-                steps.push({ at, frame, method: name, file, line, ms });
+                steps.push({ at, frame, method: name, length, file, line, ms });
                 break;
             }
             case "c": {

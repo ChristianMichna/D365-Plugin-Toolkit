@@ -6,7 +6,7 @@ import type { Field } from "../../core/customApis";
 import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
 import type { Target } from "../../core/run";
-import { keyOf, type Draft } from "../../app/draft";
+import { draftKey, type Draft } from "../../app/draft";
 import { useMessages } from "../i18n";
 import { useQuery } from "../query";
 import { ChangeInputs } from "./ChangeInputs";
@@ -69,7 +69,7 @@ function Keep({ draft, environment, isConfirmed, onDraft, onConfirm }: KeepProps
     );
 }
 
-interface Props extends KeepProps, Pick<ComponentProps<typeof RealCalls>, "capture" | "isAsked" | "attemptOf" | "runs" | "call" | "onCall"> {
+interface Props extends KeepProps, Pick<ComponentProps<typeof RealCalls>, "capture" | "attemptOf" | "runs" | "call" | "onCall"> {
     /** Of the form, so that the button that starts it can stand elsewhere. */
     id: string;
     /** With what the user has described for it. */
@@ -102,7 +102,17 @@ export function InputPanel({ id, target, client, problems, onOpenRecord, onStart
     const named = inputs.flatMap(({ name }) => (name ? [name] : []));
     const setInputs = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });
     const origin = (real: boolean) => (
-        <button type="button" aria-pressed={isReal === real} onClick={() => onDraft({ ...draft, isReal: real })}>
+        <button
+            type="button"
+            aria-pressed={isReal === real}
+            onClick={() => {
+                onDraft({ ...draft, isReal: real });
+                if (!real || isReal || !step?.id) return;
+                // Waiting changes settings of the environment, so it only begins with this click.
+                void ofCalls.capture.open(step.id);
+                if (step.isActive) void ofCalls.capture.wait();
+            }}
+        >
             {real ? m.inputs.real : m.inputs.own}
         </button>
     );
@@ -159,7 +169,7 @@ export function InputPanel({ id, target, client, problems, onOpenRecord, onStart
             )}
             {step && !step.isActive && !isReal && <p className="notice">{m.step.isOff}</p>}
             <form
-                key={keyOf(target)}
+                key={draftKey(target)}
                 id={id}
                 onSubmit={(event) => {
                     event.preventDefault();

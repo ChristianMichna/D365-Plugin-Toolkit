@@ -4,6 +4,7 @@ import type { Field } from "../core/customApis";
 import type { FoundRecord } from "../core/records";
 import { fitInputs, type TypedInput } from "../core/inputs";
 import { idOf, type Target } from "../core/run";
+import type { Order } from "./runStore";
 import { describeStep, triggerOf, type Trigger } from "../core/steps";
 
 export interface Draft {
@@ -30,7 +31,17 @@ export const NEW_DRAFT: Draft = {
 };
 
 /** What a draft belongs to. A step that has moved to another table starts anew. */
-export const keyOf = (target: Target): string => [idOf(target), target.step?.message, target.step?.table].join(" ");
+export const draftKey = (target: Target): string => [idOf(target), target.step?.message, target.step?.table].join(" ");
+
+/** What was entered for a run. One that keeps its data is only started after the user has said so again. */
+export const enteredFor = ({ target, inputs, record, call = null }: Omit<Order, "keep">): Draft => ({
+    inputs,
+    record,
+    call,
+    trigger: triggerOf(target.step),
+    isReal: call !== null,
+    keep: false,
+});
 
 export const newInput = (): TypedInput => ({ name: "", type: "String", value: null });
 
@@ -46,8 +57,8 @@ export const asInput = (column: Field): TypedInput => ({
 /** What the user has entered for a class before. What was entered before it got its Custom API or its step stays, as far as it fits. */
 export function draftFor(target: Target, drafts: Record<string, Draft>): Draft {
     const { api, step } = target;
-    const own = drafts[keyOf(target)];
-    const ofClass = drafts[keyOf({ ...target, api: null, step: null })];
+    const own = drafts[draftKey(target)];
+    const ofClass = drafts[draftKey({ ...target, api: null, step: null })];
     if (api) {
         const before = own ?? ofClass ?? NEW_DRAFT;
         return { ...before, inputs: fitInputs(api.fields, before.inputs) };

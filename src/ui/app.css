@@ -667,6 +667,7 @@ pre.bad {
 }
 
 .inputs {
+    position: relative;
     display: flex;
     flex: 0 0 clamp(320px, 30vw, 408px);
     flex-direction: column;
@@ -784,6 +785,7 @@ pre.bad {
 }
 
 .columns {
+    position: relative;
     gap: 0;
     max-height: 340px;
     overflow: auto;
@@ -970,6 +972,7 @@ pre.bad {
 
 /* The code */
 .run > .code-box {
+    position: relative;
     flex: 1 1 0;
     min-height: 0;
     padding: 8px 8px 14px;

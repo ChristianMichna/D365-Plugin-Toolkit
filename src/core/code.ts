@@ -1,6 +1,6 @@
 /** The text of a C# file, read without a compiler: what matters of it, and where a run could stop. */
 
-const indentOf = (line: string): number => line.search(/\S|$/);
+export const indentOf = (line: string): number => line.search(/\S|$/);
 
 /** A comment, or a text in one of the ways C# writes it. One that has no end ends with its line, or with the file where it may go over lines. */
 const NO_CODE =

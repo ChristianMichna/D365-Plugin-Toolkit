@@ -25,7 +25,7 @@ export interface DebugState {
     at: number;
     /** The last one, also while the code runs on. */
     place: Place | null;
-    /** The user has ended the last one before the code was through. */
+    /** The user has ended the last one before the code was through. With the time it was started. */
     ended: { target: Target; at: number } | null;
     /** They stay for the next start, until the window closes. */
     breakpoints: Breakpoint[];
@@ -100,7 +100,7 @@ export function createDebugStore(
                 } catch (error) {
                     if (!isWanted()) return;
                     finish();
-                    runs.getState().fail(failureOf(error));
+                    runs.getState().fail({ ...failureOf(error), target: order.target });
                     // Somebody else may have removed or updated the helper.
                     await workspace.checkHelper();
                 }
@@ -119,10 +119,11 @@ export function createDebugStore(
             },
             end() {
                 const session = current?.session;
-                const { order } = get();
+                const { order, at } = get();
                 finish();
-                if (order) set({ ended: { target: order.target, at: Date.now() } });
-                void session?.end().catch((error: unknown) => runs.getState().fail(failureOf(error)));
+                if (!order) return;
+                set({ ended: { target: order.target, at } });
+                void session?.end().catch((error: unknown) => runs.getState().fail({ ...failureOf(error), target: order.target }));
             },
         };
     });

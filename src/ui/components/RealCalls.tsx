@@ -1,5 +1,5 @@
 /** The real calls of a step, each with what came of it with the code of the user. New ones come in by themselves. */
-import { Fragment, useEffect } from "react";
+import { Fragment } from "react";
 import type { CaptureState } from "../../app/captureStore";
 import type { Attempt, Run } from "../../app/runStore";
 import type { RealCall } from "../../core/capture";
@@ -11,8 +11,6 @@ interface Props {
     step: PluginStep;
     environment: string;
     capture: CaptureState;
-    /** The user wants to wait. Whoever only looks at an earlier call changes nothing in the environment. */
-    isAsked: boolean;
     /** What became of a call with the code of the user. */
     attemptOf: (call: RealCall) => Attempt | undefined;
     runs: Run[];
@@ -37,17 +35,10 @@ function tell(run: Run | undefined, attempt: Attempt | undefined, m: Messages): 
     return { text: run.isNew ? `${m.calls.isNew}, ${text}` : text, tone: crash ? "bad" : "good" };
 }
 
-export function RealCalls({ step, environment, capture, isAsked, attemptOf, runs, call, onCall }: Props) {
+export function RealCalls({ step, environment, capture, attemptOf, runs, call, onCall }: Props) {
     const m = useMessages();
     const { calls, phase, isOver, failure, open, wait, stop } = capture;
     const { id, isActive } = step;
-    useEffect(() => {
-        void open(id);
-        return () => void open(null);
-    }, [id, open]);
-    useEffect(() => {
-        if (id && isActive && isAsked) void wait();
-    }, [id, isActive, isAsked, wait]);
     const saves = calls.status === "ready" ? bySave(calls.value) : [];
     const isWaiting = phase === "waiting" || phase === "starting";
     return (

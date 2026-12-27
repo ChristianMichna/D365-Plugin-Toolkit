@@ -13,16 +13,22 @@ export type LineNote =
 /** Such as a service, of which the recording only knows what it is. */
 export const saysNothing = ({ type, text }: Variable): boolean => text === type;
 
-/** The times each line of a file was run. Several statements of a line that follow each other are one time. */
+/**
+ * The times each line of a file was run. Several statements of a line that follow each other are one time. A lambda on the line of a statement is a method
+ * of its own for the recording, but no other time of that line.
+ */
 export function visitsOf(recording: Recording, file: string): Map<number, number[]> {
     const visits = new Map<number, number[]>();
     /** By the frame. */
     const last = new Map<number, Step>();
+    /** By the line, the length of the method around everything on it. */
+    const outer = new Map<number, number>();
+    for (const { file: of, line, length } of recording.steps) if (of === file) outer.set(line, Math.max(length, outer.get(line) ?? 0));
     recording.steps.forEach((step, number) => {
         const before = last.get(step.frame);
         const isGoingOn = before?.line === step.line && !hasGap(recording, before, step);
         last.set(step.frame, step);
-        if (step.file !== file || isGoingOn) return;
+        if (step.file !== file || isGoingOn || step.length !== outer.get(step.line)) return;
         visits.set(step.line, [...(visits.get(step.line) ?? []), number]);
     });
     return visits;
@@ -97,10 +103,12 @@ function conditionOf(recording: Recording, number: number, code: string[]): bool
     if (!next || hasGap(recording, step, next)) return null;
     // The condition itself may have ended with an exception, also one of a method it has called.
     if (exceptions.some((thrown) => thrown.step === null || (thrown.step >= number && thrown.step < at))) return null;
+    // A build for release has no stop at a `return` or `continue`, nor at the head of an endless loop, so it can go on anywhere either way.
+    const isDebugBuild = [...(stoppable.get(step.file) ?? [])].some((line) => code[line - 1]?.trim() === "{");
+    if (!isDebugBuild && (body.last === step.line || next.line === step.line)) return null;
     if (next.line >= body.first && next.line <= body.last) return true;
     if (next.line === body.shared) return null;
-    // Some builds leave out the stop at a `return`, and go straight to the end of the method.
-    if (body.last === step.line) return code[next.line - 1]?.trim() === "}" ? null : false;
+    if (body.last === step.line) return false;
     // Without a stop inside, nobody sees that it ran.
     return [...(stoppable.get(step.file) ?? [])].some((line) => line >= body.first && line <= body.last && line !== step.line) ? false : null;
 }

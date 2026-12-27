@@ -14,7 +14,7 @@ async function openWaiting(change?: (world: FakeWorld) => void) {
     await opened.click("Echter Klick in D365");
     expect(await screen.findByText("Wartet auf einen Klick in D365")).toBeVisible();
     // There is nothing to start yet.
-    expect(screen.getByRole("button", { name: "Aufruf erneut starten" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Starten" })).toBeDisabled();
     return opened;
 }
 
@@ -100,6 +100,53 @@ test("says why a real call could not run, and lets the user start it again", asy
     expect(world.asked).toMatchObject([{ call: world.log[0]!.profile }]);
     expect(inputs().queryByText(/The sandbox is busy/)).toBeNull();
 }, 15_000);
+
+test("who has stopped waiting changes the settings again only with another click", async () => {
+    const { world, click } = await openWaiting();
+    await click("Nicht mehr warten");
+    await screen.findByRole("button", { name: "Wieder warten" }, SOON);
+    expect(world.plugintracelogsetting).toBe(0);
+    await click(/^Contoso\.Sales\.dll/);
+    await click("Weiter");
+    expect(await screen.findByText("Wartet gerade nicht")).toBeVisible();
+    // Time enough for a wait to begin.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(world.plugintracelogsetting).toBe(0);
+    await click("Wieder warten");
+    await waitFor(() => expect(world.plugintracelogsetting).toBe(2));
+}, 15_000);
+
+test("the call the user has chosen stays, whatever comes in or was started elsewhere", async () => {
+    const { world, choose, click, run, pickRecord } = await openWaiting();
+    clickInApp(world, STEP);
+    await waitFor(() => expect(result().getByText(/Mit dem echten Aufruf von/)).toBeVisible(), SOON);
+    clickInApp(world, STEP);
+    await waitFor(() => expect(calls()).toHaveLength(2), SOON);
+    const time = result().getByText(/Mit dem echten Aufruf von/).textContent;
+    // Another class runs meanwhile, and the user comes back.
+    await choose(/^PlanVisit/);
+    await pickRecord("Account", "Contoso ?6f");
+    await run();
+    await choose(/^WatchAccount\s*Update/);
+    expect(result().getByText(/Mit dem echten Aufruf von/)).toHaveTextContent(time);
+    expect(result().queryByText(/noch der Lauf davor/)).toBeNull();
+    expect(await screen.findByText("Wartet gerade nicht", undefined, SOON)).toBeVisible();
+    await click("Wieder warten");
+    await screen.findByText("Wartet auf einen Klick in D365");
+    clickInApp(world, STEP);
+    await waitFor(() => expect(calls()).toHaveLength(3), SOON);
+    await waitFor(() => expect(calls()[0]).toHaveTextContent("Neu"), SOON);
+    expect(result().getByText(/Mit dem echten Aufruf von/)).toHaveTextContent(time);
+}, 25_000);
+
+test("a class that has no step any more can still be started", async () => {
+    const { choose, click, user } = await openProject();
+    await choose(/^CleanPhone/);
+    await click("Echter Klick in D365");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Bei" }), "Custom API oder andere Nachricht");
+    expect(inputs().getByRole("button", { name: "Eingabe hinzufügen" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Starten" })).toBeEnabled();
+});
 
 test("a look at the run of an earlier real call changes nothing in the environment", async () => {
     const { world, click, user } = await openWaiting();

@@ -51,6 +51,12 @@ export interface Attempt {
     newer: string[];
 }
 
+export interface FailedStart extends Failure {
+    target: Target;
+    /** The code may have run all the same, and was told to keep its data. */
+    mayHaveWritten: boolean;
+}
+
 export interface RunState {
     /** The newest first. */
     runs: Run[];
@@ -61,19 +67,19 @@ export interface RunState {
     current: Order | null;
     /** Whether that one will be shown once it is done, because the user has started it. */
     isAwaited: boolean;
-    /** Why the last one has no recording. */
-    failure: (Failure & { mayHaveWritten: boolean }) | null;
-    /** By `keyOf`. They stay when the recordings are too many to keep. */
+    /** Why the last one the user has started has no recording. It stays until the next one, or until they choose another run. */
+    failure: FailedStart | null;
+    /** By `orderKey`. They stay when the recordings are too many to keep. */
     attempts: Record<string, Attempt>;
     start: (order: Order) => Promise<void>;
     /** One after the other, each as a trial, without showing them. */
     startAll: (orders: Array<Omit<Order, "keep">>) => Promise<void>;
-    /** Runs what a real call has handed over, after what is on its way. The first one shows itself, and none takes the place of another one in view. */
-    follow: (order: Omit<Order, "keep">, isInView: () => boolean) => Promise<void>;
+    /** Runs what a real call has handed over, after what is on its way. @param isAwaited Whether the user waits for it. Otherwise it is only marked as new. */
+    follow: (order: Omit<Order, "keep">, isAwaited: () => boolean) => Promise<void>;
     /** Takes in a run that was made elsewhere, and shows it. */
     add: (run: Omit<Run, "id">) => void;
     /** Says why one that was made elsewhere has no recording. Null for a new try. */
-    fail: (failure: Failure | null) => void;
+    fail: (failure: Omit<FailedStart, "mayHaveWritten"> | null) => void;
     show: (id: number | null, comparedWith?: number) => void;
 }
 
@@ -98,7 +104,7 @@ const inputOf = (order: Omit<Order, "keep">) => order.call?.id ?? sent(order);
 export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify(inputOf(run)) === JSON.stringify(inputOf(other));
 
 /** The same for everything that runs the same with the same inputs. */
-export const keyOf = (order: Omit<Order, "keep">): string => JSON.stringify([idOf(order.target), triggerOf(order.target.step), inputOf(order)]);
+export const orderKey = (order: Omit<Order, "keep">): string => JSON.stringify([idOf(order.target), triggerOf(order.target.step), inputOf(order)]);
 
 interface Workspace {
     /** The build as it is now. */
@@ -137,7 +143,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             const outdated = new Set(runs.filter(isLikeIt).slice(most - 1));
             return [run, ...runs.filter((each) => !outdated.has(each) || each.id === shown)];
         };
-        const run = async (order: Order): Promise<Loadable<Run>> => {
+        const run = async (order: Order, isNew = false): Promise<Loadable<Run>> => {
             set({ current: order });
             const at = Date.now();
             let builtAt: number | null = null;
@@ -145,7 +151,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 const build = await workspace.refresh();
                 builtAt = build.builtAt;
                 const recording = await runTarget(files, actions, { ...order, build, inputs: sent(order) });
-                return { ...order, id: ++last, at, build, recording, stops: null, sources: await readSources(files, recording, build.builtAt) };
+                return { ...order, id: ++last, isNew, at, build, recording, stops: null, sources: await readSources(files, recording, build.builtAt) };
             };
             const done = await loaded(RUN_LIMIT_MS, work());
             const attempt: Attempt =
@@ -169,7 +175,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                           newer: [],
                       };
             set({
-                attempts: { ...get().attempts, [keyOf(order)]: attempt },
+                attempts: { ...get().attempts, [orderKey(order)]: attempt },
                 ...(done.status === "ready" && { runs: withRun(done.value) }),
             });
             return done;
@@ -187,7 +193,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 set({ failure: null, isAwaited: true });
                 const done = await run(order);
                 if (done.status === "ready") set({ shown: done.value.id, comparedWith: null, failure: null });
-                if (done.status === "failed") set({ failure: { ...done, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
+                if (done.status === "failed") set({ failure: { ...done, target: order.target, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
                 set({ current: null, isAwaited: false });
                 void workspace.checkSources();
                 // Somebody else may have removed or updated the helper.
@@ -202,17 +208,13 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 void workspace.checkSources();
                 if (hasFailed) await workspace.checkHelper();
             },
-            async follow(order, isInView) {
+            async follow(order, isAwaited) {
                 const work = async () => {
                     await isIdle();
-                    const done = await run({ ...order, keep: false });
+                    const done = await run({ ...order, keep: false }, true);
                     set({ current: null });
-                    if (done.status === "ready") {
-                        const { runs, shown } = get();
-                        const isFirst = isInView() && !runs.find(({ id }) => id === shown)?.call;
-                        if (isFirst) set({ shown: done.value.id, comparedWith: null, failure: null });
-                        else set({ runs: runs.map((each) => (each.id === done.value.id ? { ...each, isNew: true } : each)) });
-                    } else await workspace.checkHelper();
+                    if (done.status === "failed") await workspace.checkHelper();
+                    else if (done.status === "ready" && isAwaited()) get().show(done.value.id);
                     void workspace.checkSources();
                 };
                 await (followed = followed.then(work));
@@ -226,7 +228,6 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 set({
                     shown: id,
                     comparedWith: comparedWith ?? null,
-                    failure: null,
                     runs: get().runs.map((run) => (run.id === id && run.isNew ? { ...run, isNew: false } : run)),
                 }),
         };

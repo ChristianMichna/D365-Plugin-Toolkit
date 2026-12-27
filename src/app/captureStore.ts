@@ -89,6 +89,7 @@ export function createCaptureStore(
             let until = Date.now() + LONGEST_WAIT_MS;
             const known = new Set((await (listed ?? load(step))).map(({ id }) => id));
             listed = null;
+            if (get().phase !== "starting") return;
             await within(
                 QUERY_LIMIT_MS,
                 inTurn(() => startCapture(host, address(), step, wait)),
@@ -121,8 +122,12 @@ export function createCaptureStore(
                 set({ step, calls: { status: step ? "loading" : "idle" }, isOver: false, failure: null });
                 listed = step ? load(step) : null;
                 if (!listed) return;
-                const calls = await loaded(QUERY_LIMIT_MS, listed);
-                if (calls.status === "failed" && get().step === step) set({ calls });
+                const own = listed;
+                const calls = await loaded(QUERY_LIMIT_MS, own);
+                if (calls.status !== "failed") return;
+                // The next wait asks again.
+                if (listed === own) listed = null;
+                if (get().step === step) set({ calls });
             },
             async wait() {
                 const { step, phase } = get();

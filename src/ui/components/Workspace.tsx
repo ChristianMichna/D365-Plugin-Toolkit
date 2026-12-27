@@ -4,15 +4,14 @@ import type { CaptureState } from "../../app/captureStore";
 import type { CaseState } from "../../app/caseStore";
 import type { DebugState } from "../../app/debugStore";
 import type { DeskState } from "../../app/deskStore";
-import { NEW_DRAFT, undescribed } from "../../app/draft";
-import { isOfTarget, keyOf, type Run, type RunState } from "../../app/runStore";
+import { enteredFor, NEW_DRAFT, undescribed } from "../../app/draft";
+import { isOfTarget, orderKey, type Run, type RunState } from "../../app/runStore";
 import { beforeCorrection, type Work } from "../../app/work";
 import type { KnownBuild } from "../../core/build";
 import type { RealCall } from "../../core/capture";
 import { caseTarget } from "../../core/cases";
 import type { DataverseClient } from "../../core/ports";
 import { idOf } from "../../core/run";
-import { triggerOf } from "../../core/steps";
 import { caseInView, isCurrent, type KnownCase } from "../cases";
 import { useMessages } from "../i18n";
 import { CaseBox } from "./CaseBox";
@@ -59,18 +58,16 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
     // On the computer of the user .NET writes some values in another way, so only a run in the environment says what to expect.
     const outcome = attempt && isCurrent(attempt, tried, build.builtAt) ? attempt.outcome : null;
     const lastRun = work.runs.find(({ id }) => id === attempt?.run);
-    const attemptOf = (call: RealCall) => runs.attempts[keyOf({ target: tried, inputs: [], record: null, call })];
+    const attemptOf = (call: RealCall) => runs.attempts[orderKey({ target: tried, inputs: [], record: null, call })];
 
     /** Its inputs come back with it, so that both sides belong together. */
-    const showRun = ({ id, target: of, inputs, record, call = null }: Run) => {
-        const trigger = target.api || target.step || of.step ? (triggerOf(of.step) ?? draft.trigger) : null;
-        // A run that keeps its data is only started after the user has said so again.
-        const its = { inputs, record, call, trigger, isReal: call !== null, keep: false };
-        desk.show(target, { draft: its, isWaiting: desk.isWaiting && its.isReal });
-        runs.show(id);
+    const showRun = (run: Run) => {
+        desk.show(target, { draft: enteredFor(run) });
+        runs.fail(null);
+        runs.show(run.id);
     };
     const showCall = (call: RealCall) => {
-        desk.show(target, { draft: { ...draft, call }, isWaiting: desk.isWaiting });
+        desk.show(target, { draft: { ...draft, call } });
         const run = work.runs.find(({ id }) => id === attemptOf(call)?.run);
         if (run) runs.show(run.id);
     };
@@ -84,6 +81,7 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
         void runs.startAll(
             known.flatMap(({ order, testCase }) => (order?.isFit ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [])),
         );
+    const failure = runs.failure && idOf(runs.failure.target) === idOf(tried) ? runs.failure : null;
     const compare = (run: Run) => shown && runs.show(shown.id, run.id);
     return (
         <div className="workspace">
@@ -100,7 +98,6 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
                 onOpenRecord={onOpenRecord}
                 onStart={onStart}
                 capture={capture}
-                isAsked={desk.isWaiting}
                 attemptOf={attemptOf}
                 runs={work.runs}
                 call={work.call}
@@ -132,7 +129,7 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
                 </CaseList>
             </InputPanel>
             {shown && compared && !isDebugShown ? (
-                <CompareView before={compared} after={shown} earlier={earlier} failure={runs.failure} onBefore={compare} onBack={() => runs.show(shown.id)} />
+                <CompareView before={compared} after={shown} earlier={earlier} failure={failure} onBefore={compare} onBack={() => runs.show(shown.id)} />
             ) : (
                 <RunPanel
                     className={target.className}
@@ -141,13 +138,20 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
                     isNewBuild={earlier[0] !== undefined && earlier[0].build.builtAt !== shown?.build.builtAt}
                     before={beforeCorrection(work)}
                     onCompare={compare}
-                    isBeforeEnded={debug.ended !== null && idOf(debug.ended.target) === idOf(target) && debug.ended.at > (shown?.at ?? 0)}
+                    isBeforeEnded={
+                        debug.ended !== null &&
+                        idOf(debug.ended.target) === idOf(tried) &&
+                        // Not every earlier run the user opens.
+                        shown?.id === work.runs[0]?.id &&
+                        debug.ended.at > (shown?.at ?? 0)
+                    }
                     isRunning={runs.isAwaited && runs.current !== null && idOf(runs.current.target) === idOf(tried)}
                     isDebugged={isDebugShown}
+                    isOtherDebugged={debug.order !== null && orderKey(debug.order) !== key}
                     debug={debug}
                     onOpenRecord={onOpenRecord}
                     code={code}
-                    failure={runs.failure}
+                    failure={failure}
                     environment={environment}
                     stops={stops}
                     actions={

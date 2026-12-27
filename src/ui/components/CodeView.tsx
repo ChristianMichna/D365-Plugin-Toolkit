@@ -1,7 +1,7 @@
 /** The code of a file, with what each line has done beside it. */
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { DebugState } from "../../app/debugStore";
-import { codeOnly, insideOf, statementsIn } from "../../core/code";
+import { codeOnly, indentOf, insideOf, statementsIn } from "../../core/code";
 import { notesOf, visitsOf, type LineNote } from "../../core/lineNotes";
 import type { Recording } from "../../core/recording";
 import type { Source } from "../../core/run";
@@ -76,8 +76,6 @@ interface Props {
     onMove: (by: 1 | -1) => void;
     debug: Pick<DebugState, "breakpoints" | "toggle">;
 }
-
-const indentOf = (line: string) => line.search(/\S|$/);
 
 export function CodeView({ className, file, source, recording, step, open, onStep, onMove, debug }: Props) {
     const messages = useMessages();

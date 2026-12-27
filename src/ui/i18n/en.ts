@@ -241,6 +241,7 @@ export const en = {
         hints: actionHints,
         end: "End",
         ended: "Ended before the code was through",
+        isStale: "The inputs have changed. This run still has the ones from before.",
         isBeforeEnded: "You ended the last run before the code was through. This is still the run before.",
         endHint: "End the run without a recording",
         openCalls: "Open calls",
