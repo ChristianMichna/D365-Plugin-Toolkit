@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { correct, type FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { INPUT_TYPES } from "../../src/core/helper";
+import type { RawRecording } from "../../src/core/recording";
 import { call, connect, disconnect, errorOf, logs, resultOf, toDisk } from "../support/agent";
 
 const FRAMEWORK = "6f1c2a40-0000-4000-8000-000000009be2";
@@ -502,7 +503,7 @@ describe("compare", () => {
                 after: { line: 16, variables: { value: "null" }, set: { steps: "1" }, next: { line: 18 } },
             },
             outputs: [{ name: "ApprovalCount", after: "1" }],
-            calls: [{ does: "Create task", before: 0, after: 1 }],
+            calls: { onlyAfter: { calls: [{ does: "Create task", line: 20 }] } },
         });
         expect(result).not.toHaveProperty("inputs");
         expect(result).not.toHaveProperty("firstOtherValues");
@@ -521,6 +522,76 @@ describe("compare", () => {
             ]) as object[],
         });
         expect(result).not.toHaveProperty("code");
+    });
+
+    /** Runs the same call twice, each time with something else in its recording. */
+    async function compareWith(change: (raw: RawRecording, isLater: boolean) => unknown) {
+        const { world } = connect();
+        const recorded = world.runs.map((run) => run.recording);
+        for (const isLater of [false, true]) {
+            world.runs.forEach((run, index) => {
+                const raw = JSON.parse(recorded[index]!) as RawRecording;
+                change(raw, isLater);
+                run.recording = JSON.stringify(raw);
+            });
+            await resultOf(approve(SERVICE));
+        }
+        return resultOf({ action: "compare" });
+    }
+
+    test("tells what a call of both has asked differently", async () => {
+        const result = await compareWith(({ events }, isLater) => {
+            for (const event of events) if (isLater && event[0] === "c" && event[2] === "Create") event[4] = event[4].replace("Approval 2", "Approval 3");
+        });
+        expect(result).toMatchObject({
+            sameWay: true,
+            calls: {
+                changed: [
+                    {
+                        does: "Create task",
+                        callBefore: 3,
+                        callAfter: 3,
+                        line: 20,
+                        request: { before: expect.stringContaining("Approval 2") as string, after: expect.stringContaining("Approval 3") as string },
+                    },
+                ],
+            },
+        });
+    });
+
+    test("tells where long texts begin to differ, and knows the new records of both runs", async () => {
+        const text = "x".repeat(5000);
+        const result = await compareWith(({ events, outputs }, isLater) => {
+            const id = `c0a80009-0000-4000-8000-00000000000${isLater ? 2 : 1}`;
+            for (const event of events) if (event[0] === "c" && event[2] === "Create" && event[4].includes("Approval 1")) event[5] = id;
+            outputs.push({ name: "Task", type: "Guid", text: id }, { name: "Json", type: "string", text: `${text}${isLater ? "new" : "old"}` });
+        });
+        expect(result).toMatchObject({
+            sameWay: true,
+            outputs: [{ name: "Json", before: expect.stringMatching(/xold$/) as string, after: expect.stringMatching(/xnew$/) as string }],
+        });
+        expect(result).not.toHaveProperty("calls");
+    });
+
+    test("passes on what to know of the runs", async () => {
+        const result = await compareWith(({ events }, isLater) => isLater && events.splice(10, 0, ["novalues"]));
+        expect(result).toMatchObject({ warnings: [expect.stringMatching(/^Run \d+: The variables were only recorded up to step/)] });
+    });
+
+    test("tells that a step was described in another way", async () => {
+        connect();
+        const watch = (stage: string) => ({
+            action: "run",
+            target: "Contoso.Sales.WatchAccount",
+            trigger: { message: "Update", table: "account", stage },
+            record: CONTOSO,
+            changes: [{ name: "name", value: "Contoso" }],
+        });
+        await resultOf(watch("PreOperation"));
+        await resultOf(watch("PostOperation"));
+        expect(await resultOf({ action: "compare" })).toMatchObject({
+            inputs: { before: expect.stringContaining("PreOperation") as string, after: expect.stringContaining("PostOperation") as string },
+        });
     });
 
     test("says that nothing is different", async () => {

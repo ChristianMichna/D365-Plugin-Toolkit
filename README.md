@@ -64,7 +64,7 @@ PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The A
 - `{ "action": "recording", "run": 1, "step": 42 }` reads the steps up to one, with what each line has set, and with `"call"` one call with its whole request and
   answer.
 - `{ "action": "compare" }` compares the last run with the one before it that had the same target and inputs, such as before and after a correction: the
-  lines that have changed, the first variables with another value, the step after which the runs went different ways, outputs and calls. `"before"` and `"run"`
+  lines that have changed, the first variables with another value, the step after which the runs went different ways, outputs, and what the calls asked and got. `"before"` and `"run"`
   name other runs.
 
 An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, or use an environment that is not set to "Dev". It reads

@@ -27,18 +27,19 @@ function run({ steps, code, isNewer = false, builtAt = 0, before = {}, fails = f
     if (fails) events.push(["x", 1, "System.Exception", "No."]);
     const error = fails ? { type: "System.Exception", message: "No.", at: events.length - 1 } : null;
     const recording = readRecording({ durationMs: 1, outputs: [], target: [], error, methods: [{ name: "Loop.Run", file: FILE }], events });
-    return { recording, sources: { [FILE]: { lines: code, isNewer } }, builtAt };
+    return { recording, sources: { [FILE]: { lines: code, isNewer } }, builtAt, root: "" };
 }
 
 const CODE = ["{", "var sum = 0;", "foreach (var each in all)", "sum += each;", "return sum;", "}"];
 
 test("finds where the same code goes another way, because of another record", () => {
-    const of = (raw: string): ComparedRun => ({ recording: readRecording(JSON.parse(raw) as RawRecording), sources: {}, builtAt: 0 });
+    const of = (raw: string): ComparedRun => ({ recording: readRecording(JSON.parse(raw) as RawRecording), sources: {}, builtAt: 0, root: "" });
     const [crash, approved] = [of(approveCrash), of(approve)];
     const { parting, values, unknownFiles } = compareRuns(crash, approved);
     // The line that fails in one of them. That its value differs has been known since line 14.
-    expect(parting).toEqual({ before: crash.recording.crash?.origin.step, after: crash.recording.crash?.origin.step });
-    expect(crash.recording.steps[parting!.before]?.line).toBe(16);
+    const step = crash.recording.crash?.origin.step;
+    expect(parting).toEqual({ before: { step, thrown: 0 }, after: { step, thrown: null } });
+    expect(crash.recording.steps[step!]?.line).toBe(16);
     expect(values[0]).toMatchObject({ name: "deal" });
     expect(values).toContainEqual(expect.objectContaining({ name: "value", was: "null", is: "80000" }));
     // It is the same build.
@@ -50,6 +51,7 @@ test("two runs of the same code with the same values do not part", () => {
     expect(compareRuns(run({ steps, code: CODE }), run({ steps, code: CODE }))).toEqual({
         changes: [],
         parting: null,
+        passed: { before: 0, after: 0 },
         values: [],
         unknownFiles: [],
         until: null,
@@ -59,8 +61,8 @@ test("two runs of the same code with the same values do not part", () => {
 test("a loop that runs once more parts after its last common round", () => {
     const before = run({ steps: [[2], [3], [4], [3], [5]], code: CODE });
     const after = run({ steps: [[2], [3], [4], [3], [4], [3], [5]], code: CODE });
-    expect(compareRuns(before, after).parting).toEqual({ before: 3, after: 3 });
-    expect(compareRuns(after, before).parting).toEqual({ before: 3, after: 3 });
+    expect(compareRuns(before, after).parting).toEqual({ before: { step: 3, thrown: null }, after: { step: 3, thrown: null } });
+    expect(compareRuns(after, before).parting).toEqual({ before: { step: 3, thrown: null }, after: { step: 3, thrown: null } });
 });
 
 test("lines that were put in before do not count as another way", () => {
@@ -86,7 +88,8 @@ test("a corrected line parts them where it leads elsewhere", () => {
     const before = run({ steps: [[2], [3]], code: CODE, fails: true });
     const after = run({ steps: [[2], [3], [6]], code: guarded, builtAt: 1 });
     expect(compareRuns(before, after)).toMatchObject({
-        parting: { before: 1, after: 1 },
+        parting: { before: { step: 1, thrown: 0 }, after: { step: 1, thrown: null } },
+        passed: { before: 1, after: 1 },
         changes: [
             {
                 lines: [
@@ -101,16 +104,104 @@ test("a corrected line parts them where it leads elsewhere", () => {
 test("the id of a record the code has created is no other value", () => {
     const created = (id: string, name: string) =>
         run({
-            steps: [
-                [2, { id }],
-                [5, { name }],
-            ],
+            steps: [[2, { id }], [5, { name }], [6]],
             code: CODE,
             before: { 1: [["c", 1, "Create", "task", "", id, null, 1, 1]] },
         });
     const [one, other] = ["c0a80001-0000-4000-8000-000000000000", "c0a80002-0000-4000-8000-000000000000"];
     expect(compareRuns(created(one, "a"), created(other, "a")).values).toEqual([]);
-    expect(compareRuns(created(one, "a"), created(other, "b")).values).toEqual([{ before: 1, after: 1, name: "name", was: "a", is: "b" }]);
+    expect(compareRuns(created(one, "a"), created(other, "b")).values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "name", was: "a", is: "b" }]);
+});
+
+/** A run told by its events, for more than one method. */
+function recorded(events: RawRecording["events"], { code = CODE, builtAt = 0, root = "", file = FILE } = {}): ComparedRun {
+    const methods = ["Loop.Run", "Loop.Next"].map((name) => ({ name, file }));
+    const at = events.length - 1;
+    const [kind, , type, message] = events[at]!;
+    const error = kind === "x" ? { type, message, at } : null;
+    const recording = readRecording({ durationMs: 1, outputs: [], target: [], error, methods, events });
+    return { recording, sources: { [file]: { lines: code, isNewer: false } }, builtAt, root };
+}
+
+const line = (frame: number, number: number): RawRecording["events"][number] => ["l", frame, number, 0];
+const value = (frame: number, name: string, text: string): RawRecording["events"][number] => ["v", frame, name, "int", text];
+
+test("runs that differ from the first step on part before it", () => {
+    const { parting } = compareRuns(run({ steps: [[2], [3]], code: CODE }), run({ steps: [[5], [6]], code: CODE }));
+    expect(parting).toEqual({ before: { step: null, thrown: null }, after: { step: null, thrown: null } });
+});
+
+test("finds a value that only one of the runs has changed, and what a method was called with", () => {
+    const of = (amount: string, sum?: string) =>
+        recorded([["e", 1, 0], value(1, "amount", amount), line(1, 2), value(1, "sum", "0"), line(1, 4), ...(sum ? [value(1, "sum", sum)] : []), line(1, 5)]);
+    expect(compareRuns(of("1"), of("1", "500")).values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "sum", was: "0", is: "500" }]);
+    expect(compareRuns(of("1"), of("999")).values).toEqual([{ before: 0, after: 0, method: "Loop.Run", name: "amount", was: "1", is: "999" }]);
+});
+
+test("finds what a corrected line has made of a value", () => {
+    const corrected = CODE.with(1, "var sum = 10;");
+    const { values, parting, passed } = compareRuns(
+        run({ steps: [[1], [2, { sum: "0" }], [5]], code: CODE }),
+        run({ steps: [[1], [2, { sum: "10" }], [5]], code: corrected, builtAt: 1 }),
+    );
+    expect({ parting, passed }).toEqual({ parting: null, passed: { before: 1, after: 1 } });
+    expect(values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "sum", was: "0", is: "10" }]);
+});
+
+test("compares no values once one of the runs has stopped reading them", () => {
+    const of = (...stop: RawRecording["events"]) =>
+        recorded([["e", 1, 0], line(1, 2), value(1, "sum", "0"), line(1, 3), ...stop, ...(stop.length ? [] : [value(1, "sum", "1")]), line(1, 5)]);
+    expect(compareRuns(of(["novalues"]), of()).values).toEqual([]);
+});
+
+test("runs part in the method that was called, not at its caller that fails later", () => {
+    const start: RawRecording["events"] = [["e", 1, 0], line(1, 2), ["e", 2, 1], line(2, 3)];
+    const failed = recorded([...start, line(2, 4), ["x", 1, "Fault", "No."]]);
+    const passed = recorded([...start, line(2, 5), line(1, 6)]);
+    expect(compareRuns(failed, passed).parting).toEqual({ before: { step: 1, thrown: null }, after: { step: 1, thrown: null } });
+    // With the same way through the method it is the caller.
+    const late = recorded([...start, line(2, 4), line(1, 6)]);
+    expect(compareRuns(failed, late).parting).toEqual({ before: { step: 2, thrown: 0 }, after: { step: 2, thrown: null } });
+});
+
+test("another round of a recursion is another way", () => {
+    const deep = recorded([["e", 1, 0], line(1, 2), ["e", 2, 0], line(2, 2), line(2, 5), line(1, 5)]);
+    const deeper = recorded([["e", 1, 0], line(1, 2), ["e", 2, 0], line(2, 2), ["e", 3, 0], line(3, 5), line(2, 5)]);
+    expect(compareRuns(deep, deeper).parting).toEqual({ before: { step: 1, thrown: null }, after: { step: 1, thrown: null } });
+});
+
+test("another error on a changed line is another way, and another message another value", () => {
+    const broken = CODE.with(3, "sum += (int)each;");
+    const of = (type: string, message: string, code: string[], builtAt: number) =>
+        recorded([["e", 1, 0], line(1, 3), line(1, 4), ["x", 1, type, message]], { code, builtAt });
+    const [missing, cast] = [of("NullReference", "a", CODE, 0), of("InvalidCast", "b", broken, 1)];
+    expect(compareRuns(missing, cast).parting).toEqual({ before: { step: 1, thrown: 0 }, after: { step: 1, thrown: 0 } });
+    expect(compareRuns(missing, of("NullReference", "c", CODE, 0))).toMatchObject({ parting: null, values: [{ name: "NullReference", was: "a", is: "c" }] });
+});
+
+test("the same project in another folder is the same code, also beside the project", () => {
+    const events: RawRecording["events"] = [["e", 1, 0], line(1, 2), line(1, 5)];
+    for (const file of ["Sales\\Loop.cs", "Shared\\Loop.cs"]) {
+        const [one, other] = [
+            recorded(events, { root: "C:\\one\\Sales", file: `C:\\one\\${file}` }),
+            recorded(events, { root: "C:\\two\\copy\\Sales", file: `C:\\two\\copy\\${file}`, code: CODE.with(3, "sum++;"), builtAt: 1 }),
+        ];
+        expect(compareRuns(one, other)).toMatchObject({ parting: null, unknownFiles: [], changes: [{ lines: [{ before: 4 }, { after: 4 }] }] });
+    }
+});
+
+test("a long file with a change at both ends is compared in between", () => {
+    const long = Array.from({ length: 2100 }, (_, index) => `line ${index};`);
+    const changed = ["using X;", ...long.with(2090, "fixed;")];
+    const before = run({ steps: [[10], [11], [10], [12]], code: long });
+    const { changes, parting } = compareRuns(before, run({ steps: [[11], [12], [13]], code: changed, builtAt: 1 }));
+    expect(changes[0]?.lines).toHaveLength(3);
+    expect(parting).toEqual({ before: { step: 1, thrown: null }, after: { step: 1, thrown: null } });
+});
+
+test("does not hide a file that only one of the runs went through", () => {
+    const other = recorded([["e", 1, 0], line(1, 2)], { file: "Other.cs", builtAt: 1 });
+    expect(compareRuns(recorded([["e", 1, 0], line(1, 2)]), other).unknownFiles).toEqual([FILE, "Other.cs"]);
 });
 
 test("says so when it can only compare the start, or not the code", () => {
@@ -118,7 +209,7 @@ test("says so when it can only compare the start, or not the code", () => {
     const long = run({ steps, code: CODE, before: { 3: [["skip", 5000]] } });
     expect(compareRuns(long, run({ steps, code: CODE }))).toMatchObject({ parting: null, until: 3 });
     // What differs before the gap is known all the same.
-    expect(compareRuns(long, run({ steps: [[2], [5]], code: CODE }))).toMatchObject({ parting: { before: 0, after: 0 }, until: null });
+    expect(compareRuns(long, run({ steps: [[2], [5]], code: CODE }))).toMatchObject({ parting: { before: { step: 0 }, after: { step: 0 } }, until: null });
     const changed = run({ steps, code: CODE, isNewer: true, builtAt: 1 });
     expect(compareRuns(run({ steps, code: CODE }), changed)).toMatchObject({ changes: [], unknownFiles: [FILE] });
 });
