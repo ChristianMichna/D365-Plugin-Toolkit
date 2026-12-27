@@ -302,7 +302,7 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
                       `Whether ${unknownFiles.map(nameOfFile).join(", ")} changed is not known, because the tool does not have the code of both builds. Lines there were only compared by their numbers.`,
                   ]
                 : []),
-            ...(isOtherBuild && !changes.length && !unknownFiles.length
+            ...(hasSteps && isOtherBuild && !changes.length && !unknownFiles.length
                 ? ["These are two builds, but the files the runs went through are the same. Something else may have changed, such as a constant."]
                 : []),
             ...(until === null

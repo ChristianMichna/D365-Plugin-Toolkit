@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
-import { correct } from "../../src/adapters/fake/demoWorld";
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, test } from "vitest";
+import { correct, ROOT, type FakeWorld } from "../../src/adapters/fake/demoWorld";
+import type { RawRecording } from "../../src/core/recording";
 import { openProject } from "../support/openWindow";
 
 const cells = (row: string) => {
@@ -83,4 +84,185 @@ test("shows what a call has asked differently", async () => {
         expect.stringMatching(/^2 \+.*Release 2: /),
         expect.stringMatching(/^3 .*regardingobjectid/),
     ]);
+});
+
+const FILE = `${ROOT}\\Sales\\ApproveOpportunity.cs`;
+
+type Events = RawRecording["events"];
+
+/** The next run of the project goes this way through this code. The code decides whether it is another build. */
+function build(world: FakeWorld, code: string[], events: Events, others: Partial<RawRecording> = {}) {
+    const text = code.join("\n");
+    const file = world.files.get(FILE)!;
+    if (file.text !== text) {
+        for (const [path, each] of world.files)
+            if (path.endsWith(".dll") || path.endsWith(".pdb")) world.files.set(path, { ...each, changedAt: each.changedAt + 1000 });
+        world.files.set(FILE, { ...file, text });
+    }
+    const recording: RawRecording = {
+        durationMs: 1,
+        outputs: [],
+        target: [],
+        error: null,
+        methods: [
+            { name: "ApproveOpportunity.Execute", file: FILE },
+            { name: "ApproveOpportunity.Build", file: FILE },
+        ],
+        events: [["e", 1, 0], ...events],
+        ...others,
+    };
+    for (const run of world.runs) run.recording = JSON.stringify(recording);
+}
+
+const line = (number: number, frame = 1): Events[number] => ["l", frame, number, 0];
+const create = (subject: string): Events[number] => ["c", 1, "Create", "task", `task\nsubject: "${subject}"`, null, null, 0, 1];
+/** The run ends with this exception. */
+const failing = (events: Events, message: string, type = "System.ServiceModel.FaultException"): [Events, Partial<RawRecording>] => [
+    [...events, ["x", 1, type, message]],
+    { error: { type, message, at: events.length + 1 } },
+];
+
+/** The second run compared with the first one. */
+async function compareInWindow(first: (world: FakeWorld) => void, second: (world: FakeWorld) => void) {
+    const opened = await openProject(first);
+    await opened.start("Framework 2027");
+    second(opened.world);
+    await opened.click("Erneut starten");
+    await opened.click("Mit früherem Lauf vergleichen");
+    return opened;
+}
+
+const verdict = () => screen.getByRole("heading", { level: 1 }).textContent;
+const side = (name: string) => within(screen.getByRole("region", { name }));
+
+test("a run that does not start is not taken for the one in view", async () => {
+    const { click, world } = await compareInWindow(
+        () => {},
+        () => {},
+    );
+    for (const path of [...world.files.keys()]) if (path.endsWith("Contoso.Sales.dll")) world.files.delete(path);
+    await click("Erneut starten");
+    expect(await screen.findByRole("alert")).toHaveTextContent("noch keinen Build");
+});
+
+test("does not call the code the same when nothing is known about it", async () => {
+    await compareInWindow(
+        (world) => build(world, ["old"], []),
+        (world) => build(world, ["new"], []),
+    );
+    expect(screen.getByText(/keine PDB hat\. Ob sich der Code geändert hat, ist nicht bekannt/)).toBeVisible();
+    expect(screen.queryByText(/ist gleich/)).toBeNull();
+});
+
+describe("two runs that fail", () => {
+    const code = ["if (isLarge)", "    Log();", "service.Update(row);"];
+
+    test("in another way when the next error comes at the same line", async () => {
+        await compareInWindow(
+            (world) => build(world, code, ...failing([line(1), line(3)], "'contoso_nme' is no attribute")),
+            (world) => build(world, code, ...failing([line(1), line(3)], "Principal user is missing prvWriteAccount")),
+        );
+        expect(verdict()).toBe("Der Lauf stürzt jetzt anders ab");
+    });
+
+    test("in the same way when only the way there was another one", async () => {
+        await compareInWindow(
+            (world) => build(world, code, ...failing([line(1), line(3)], "No.")),
+            (world) => build(world, code, ...failing([line(1), line(2), line(3)], "No.")),
+        );
+        expect(verdict()).toBe("Der Lauf stürzt immer noch genauso ab");
+        expect(screen.getByRole("heading", { name: "Ab hier laufen beide auseinander" })).toBeVisible();
+    });
+
+    test("in another way when the same error comes from another line", async () => {
+        await compareInWindow(
+            (world) => build(world, code, ...failing([line(1)], "No.")),
+            (world) => build(world, code, ...failing([line(1), line(3)], "No.")),
+        );
+        expect(verdict()).toBe("Der Lauf stürzt jetzt anders ab");
+    });
+});
+
+test("names the line that has thrown, also when a method it called ran last", async () => {
+    const code = ["void Execute()", "    service.Update(Build(target));", "Row Build(Row target)", "    return target;"];
+    const way: Events = [line(2), ["e", 2, 1], line(4, 2)];
+    await compareInWindow(
+        (world) => build(world, code, ...failing(way, "No.")),
+        (world) => build(world, code, way),
+    );
+    const before = side("Vorher");
+    expect(before.getByText("In Zeile 4 von ApproveOpportunity.cs: return target;")).toBeVisible();
+    expect(before.getByText("Ausgelöst in Zeile 2: service.Update(Build(target));")).toBeVisible();
+});
+
+test("shows no code that may not be the one that ran", async () => {
+    const code = ["var a = 1;", "if (a > b)", "    Log();", "Save();"];
+    await compareInWindow(
+        (world) => build(world, code, [line(1), line(2), line(3)]),
+        (world) => {
+            build(world, code, [line(1), line(2), line(4)]);
+            world.files.set(FILE, { text: ["// new", ...code].join("\n"), changedAt: Date.now() + 1000 });
+        },
+    );
+    expect(side("Vorher").getByText("In Zeile 2 von ApproveOpportunity.cs: if (a > b)")).toBeVisible();
+    expect(side("Nachher").getByText("In Zeile 2 von ApproveOpportunity.cs")).toBeVisible();
+    expect(screen.getByText(/^Wie der Code von ApproveOpportunity\.cs beim Build aussah, ist nicht bekannt/)).toBeVisible();
+});
+
+test("shows the calls that only one of the runs has made", async () => {
+    const code = ["if (isLarge)", "    Create(large);", "else Create(small);"];
+    await compareInWindow(
+        (world) => build(world, code, [line(1), line(2), create("Large")]),
+        (world) => build(world, code, [line(1), line(3), create("Small")]),
+    );
+    expect(cells("Aufrufe")).toEqual(["Create task", "Create task"]);
+    expect(screen.getByText(/nur vorher/)).toHaveTextContent("Create task nur vorher Zeile 2, ApproveOpportunity.cs");
+    expect(screen.getByText(/nur nachher/)).toHaveTextContent("Create task nur nachher Zeile 3, ApproveOpportunity.cs");
+    expect(screen.getAllByRole("list", { name: "Create task: Anfrage" }).map((list) => list.textContent)).toEqual([
+        expect.stringContaining('subject: "Large"'),
+        expect.stringContaining('subject: "Small"'),
+    ]);
+});
+
+test("says of a long run how far it is compared, and that changed lines are not", async () => {
+    const way = (number: number): Events => [line(1), line(2), ["skip", number], line(3)];
+    await compareInWindow(
+        (world) => build(world, ["var a = 1;", "Save(a);", "End();"], way(5)),
+        (world) => build(world, ["var a = 2;", "Save(a);", "End();"], way(5)),
+    );
+    expect(screen.getByText(/bis dahin gingen beide den gleichen Weg, abgesehen von dem, was in geänderten Zeilen lief/)).toBeVisible();
+});
+
+test("compares what a step has made of its Target, and says when the step itself has changed", async () => {
+    const { click, pickRecord, user, world } = await openProject();
+    await click(/^WatchAccount\s*Update/);
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await click(/^Spalte 1: /);
+    await click(/^telephone1/);
+    await user.type(await screen.findByRole("textbox", { name: "telephone1" }), "040 1");
+    await click("Probelauf starten");
+    await click("Eingaben ändern");
+    await user.type(await screen.findByRole("textbox", { name: "telephone1" }), " 2");
+    await click("Probelauf starten");
+    await click("Mit früherem Lauf vergleichen");
+    expect(cells("Änderungen am Target")).toEqual([expect.stringContaining('telephone1 = "0401"'), expect.stringContaining('telephone1 = "04012"')]);
+    expect(verdict()).toBe("Die Läufe kommen zu verschiedenen Ergebnissen");
+    expect(screen.queryByText(/verschieden registriert/)).toBeNull();
+
+    world.steps[0]!.configuration = "strict";
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(async () => {
+        await click("Erneut starten");
+        await click("Mit früherem Lauf vergleichen");
+        expect(screen.getByText(/verschieden registriert/)).toBeVisible();
+    });
+});
+
+test("names the types of outputs that look the same", async () => {
+    const output = (type: string) => ({ outputs: [{ name: "Status", type, text: "5" }] });
+    await compareInWindow(
+        (world) => build(world, ["End();"], [line(1)], output("Int32")),
+        (world) => build(world, ["End();"], [line(1)], output("OptionSetValue")),
+    );
+    expect(cells("Ausgaben")).toEqual(["Status = 5 (Int32)", "Status = 5 (OptionSetValue)"]);
 });

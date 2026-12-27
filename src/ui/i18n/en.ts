@@ -4,9 +4,10 @@ import type { Problem } from "../../core/errors";
 import type { InputType } from "../../core/helper";
 import type { InputProblem } from "../../core/inputs";
 import type { Stage } from "../../core/steps";
-import { shownMoment } from "./moment";
+import { exactTime, shownMoment } from "./moment";
 
 const count = (number: number) => number.toLocaleString("en");
+const place = (line: number, file: string | null, code: string | null) => `line ${line}${file ? ` of ${file}` : ""}${code ? `: ${code}` : ""}`;
 
 const problems: Record<Problem, string> = {
     timeLimit: "Dataverse took too long to answer.",
@@ -250,18 +251,26 @@ export const en = {
         parting: "From here on they went different ways",
         sameWay: "Both went the same way through the code",
         passed: "This is true for the lines both builds have. What ran on changed lines is not compared.",
-        line: (line: number) => `Line ${line}:`,
-        next: (line: number, otherFile: string | null, code: string) => `Then line ${line}${otherFile ? ` of ${otherFile}` : ""}: ${code}`,
+        at: (line: number, file: string | null, code: string | null) => `At ${place(line, file, code)}`,
+        thrownAt: (line: number, file: string | null, code: string | null) => `Thrown at ${place(line, file, code)}`,
+        next: (line: number, file: string | null, code: string | null) => `Then ${place(line, file, code)}`,
         end: "Then the run ends.",
-        values: "Values that were different before that",
+        valuesBefore: "Values that were different before that",
+        values: "Values that were different",
         variable: "Variable",
-        since: (line: number) => `since line ${line}`,
+        since: (line: number, file: string) => `since ${place(line, file, null)}`,
         more: (number: number) => `${count(number)} more`,
-        otherCalls: "Calls that asked or got something else",
+        otherCalls: "Calls that were different",
+        onlyBefore: "only before",
+        onlyAfter: "only after",
         unknownFiles: (files: string) => `The tool does not have the code of both builds for ${files}. It cannot tell what has changed there.`,
         hiddenChange: "The code both runs went through is the same. Something else may have changed, such as a constant.",
-        until: (steps: number) =>
-            `One of the runs was so long that its middle is left out. Only the first ${count(steps)} steps are compared, and up to there both went the same way.`,
+        noSteps: "There are no lines of at least one of the runs, because its build has no PDB. Whether the code has changed is not known.",
+        noCode: (files: string) => `The code of ${files} as it was built is not known, so you only see the numbers of its lines.`,
+        noValues: "Reading the values took too long in at least one of the runs. Later values are not compared.",
+        otherStep: "The step was registered in another way for each of the runs, such as with other images or another configuration.",
+        until: (steps: number, hasPassed: boolean) =>
+            `One of the runs was so long that its middle is left out. Only the first ${count(steps)} steps are compared, and up to there both went the same way${hasPassed ? ", apart from what ran on changed lines, which is not compared" : ""}.`,
     },
     code: {
         back: "One step back",
@@ -296,8 +305,7 @@ export const en = {
     },
     ms: (number: number) => (number < 1000 ? `${number} ms` : `${(number / 1000).toFixed(1)} s`),
     moment: (iso: string, behavior?: DateBehavior) => shownMoment("en", iso, behavior),
-    /** Runs and builds can follow each other within a minute. */
-    exactTime: (at: number) => new Date(at).toLocaleTimeString("en"),
+    exactTime: (at: number) => exactTime("en", at),
     time: (at: number) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }),
 };
 

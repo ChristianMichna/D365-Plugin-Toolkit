@@ -7,3 +7,9 @@ export const shownMoment = (locale: string, iso: string, behavior?: DateBehavior
         ...(behavior !== "DateOnly" && { timeStyle: "short" }),
         ...(behavior && { timeZone: "UTC" }),
     });
+
+/** To the second, because runs and builds can follow each other within a minute. With the date when it was not today. */
+export const exactTime = (locale: string, at: number): string => {
+    const moment = new Date(at);
+    return moment.toDateString() === new Date().toDateString() ? moment.toLocaleTimeString(locale) : moment.toLocaleString(locale);
+};

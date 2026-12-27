@@ -45,6 +45,8 @@ export interface Comparison {
     changes: Array<{ file: string; lines: ChangedLine[] }>;
     /** Null when the runs never went different ways. */
     parting: { before: Exit; after: Exit } | null;
+    /** Whether both failed with the same error at the same place, as far as the place is known. */
+    isSameFailure: boolean;
     /** How many steps on changed lines were passed over up to there. Nothing on the other side stands for them. */
     passed: { before: number; after: number };
     /** The variables that got another value on the common way, each with the first one. */
@@ -335,7 +337,14 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
         step: lastStep(way, last) < 0 ? null : lastStep(way, last),
         thrown: way[at]?.thrown ?? null,
     });
+    const failureOf = ({ crash }: Recording, plainOf: Plain) => crash && [crash.origin.type, plainOf(crash.origin.message), plainOf(crash.message)].join("\n");
+    const [oldPlace, freshPlace] = [
+        lineOf(old, old.crash?.origin.step ?? null, matched.placeBefore),
+        lineOf(fresh, fresh.crash?.origin.step ?? null, matched.placeAfter),
+    ];
+    const isSamePlace = oldPlace === undefined || freshPlace === undefined || oldPlace === freshPlace;
     return {
+        isSameFailure: old.crash !== null && failureOf(old, plain.before) === failureOf(fresh, plain.after) && isSamePlace,
         changes: matched.changes,
         unknownFiles: matched.unknownFiles,
         values,

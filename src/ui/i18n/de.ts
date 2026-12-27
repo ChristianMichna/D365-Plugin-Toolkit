@@ -1,7 +1,8 @@
 import type { Messages } from "./en";
-import { shownMoment } from "./moment";
+import { exactTime, shownMoment } from "./moment";
 
 const count = (number: number) => number.toLocaleString("de");
+const place = (line: number, file: string | null, code: string | null) => `Zeile ${line}${file ? ` von ${file}` : ""}${code ? `: ${code}` : ""}`;
 
 export const de: Messages = {
     language: "Sprache",
@@ -237,18 +238,26 @@ export const de: Messages = {
         parting: "Ab hier laufen beide auseinander",
         sameWay: "Beide sind den gleichen Weg durch den Code gegangen",
         passed: "Das gilt für die Zeilen, die beide Builds haben. Was in geänderten Zeilen lief, ist nicht verglichen.",
-        line: (line) => `Zeile ${line}:`,
-        next: (line, otherFile, code) => `Danach Zeile ${line}${otherFile ? ` von ${otherFile}` : ""}: ${code}`,
+        at: (line, file, code) => `In ${place(line, file, code)}`,
+        thrownAt: (line, file, code) => `Ausgelöst in ${place(line, file, code)}`,
+        next: (line, file, code) => `Danach ${place(line, file, code)}`,
         end: "Danach endet der Lauf.",
-        values: "Werte, die vorher schon anders waren",
+        valuesBefore: "Werte, die vorher schon anders waren",
+        values: "Werte, die anders waren",
         variable: "Variable",
-        since: (line) => `seit Zeile ${line}`,
+        since: (line, file) => `seit ${place(line, file, null)}`,
         more: (number) => `${count(number)} weitere`,
-        otherCalls: "Aufrufe mit anderer Anfrage oder Antwort",
+        otherCalls: "Aufrufe, die anders waren",
+        onlyBefore: "nur vorher",
+        onlyAfter: "nur nachher",
         unknownFiles: (files) => `Von ${files} kennt das Tool nicht den Code beider Builds. Was sich dort geändert hat, ist nicht zu sehen.`,
         hiddenChange: "Der Code, durch den beide Läufe gingen, ist gleich. Etwas anderes kann sich geändert haben, etwa eine Konstante.",
-        until: (steps) =>
-            `Einer der Läufe war so lang, dass seine Mitte fehlt. Verglichen sind nur die ersten ${count(steps)} Schritte, und bis dahin gingen beide den gleichen Weg.`,
+        noSteps: "Von mindestens einem der Läufe gibt es keine Zeilen, weil sein Build keine PDB hat. Ob sich der Code geändert hat, ist nicht bekannt.",
+        noCode: (files) => `Wie der Code von ${files} beim Build aussah, ist nicht bekannt. Deshalb siehst du von dort nur die Nummern der Zeilen.`,
+        noValues: "Das Lesen der Werte hat in mindestens einem der Läufe zu lange gedauert. Spätere Werte sind nicht verglichen.",
+        otherStep: "Der Step war bei beiden Läufen verschieden registriert, etwa mit anderen Images oder einer anderen Konfiguration.",
+        until: (steps, hasPassed) =>
+            `Einer der Läufe war so lang, dass seine Mitte fehlt. Verglichen sind nur die ersten ${count(steps)} Schritte, und bis dahin gingen beide den gleichen Weg${hasPassed ? ", abgesehen von dem, was in geänderten Zeilen lief. Das ist nicht verglichen" : ""}.`,
     },
     code: {
         back: "Ein Schritt zurück",
@@ -283,6 +292,6 @@ export const de: Messages = {
     },
     ms: (number) => (number < 1000 ? `${number} ms` : `${(number / 1000).toFixed(1).replace(".", ",")} s`),
     moment: (iso, behavior) => shownMoment("de", iso, behavior),
-    exactTime: (at) => new Date(at).toLocaleTimeString("de"),
+    exactTime: (at) => exactTime("de", at),
     time: (at) => new Date(at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" }),
 };

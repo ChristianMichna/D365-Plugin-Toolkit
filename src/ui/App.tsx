@@ -136,6 +136,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             before={compared}
                             after={shown}
                             earlier={earlier}
+                            failure={runs.failure}
                             onBefore={(run) => runs.show(shown.id, run.id)}
                             onBack={() => runs.show(shown.id)}
                         />

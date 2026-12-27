@@ -43,9 +43,12 @@ export interface RunState {
 
 /** The runs before one that can be compared with it, the newest first. */
 export const earlierRuns = (runs: Run[], { id, target }: Run): Run[] => {
-    const nameOf = ({ step, className, api }: Target) => [className, api?.name, step?.id ?? step?.name].join(" ");
-    return runs.filter((run) => run.id < id && nameOf(run.target) === nameOf(target));
+    const callerOf = ({ step, className, api }: Target) => [className, api?.name, step?.id ?? step?.name].join(" ");
+    return runs.filter((run) => run.id < id && callerOf(run.target) === callerOf(target));
 };
+
+/** Whether the step was registered in the same way, with the same images and configuration. */
+export const isSameStep = (run: Run, other: Run): boolean => JSON.stringify(run.target.step) === JSON.stringify(other.target.step);
 
 export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify([run.inputs, run.record?.id]) === JSON.stringify([other.inputs, other.record?.id]);
 
