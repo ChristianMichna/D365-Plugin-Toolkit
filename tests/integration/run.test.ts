@@ -134,11 +134,13 @@ test("real calls run one after the other, and only one the user waits for shows 
         ...{ id, at: 0, message: "", table: null, save: "", depth: 1, error: null },
         recorded: btoa(JSON.stringify({ message: "con_ApproveOpportunity", inputs: [{ value: WORKING }] })),
     });
-    const follow = (id: string, isAwaited = false) => store.getState().follow({ target, inputs: [], record: null, call: call(id) }, () => isAwaited);
+    let wanted = Infinity;
+    const follow = (id: string, isAwaited = false) =>
+        store.getState().follow({ target, inputs: [], record: null, call: call(id) }, { isWanted: () => wanted-- > 0, isAwaited: () => isAwaited });
     // The user starts one at the same time.
     const own = store.getState().start({ target, inputs: [], record: null, call: call("own"), keep: false });
     await Promise.all([own, follow("a"), follow("b")]);
-    const runs = () => store.getState().runs.map(({ id, call, isNew = false }) => [call?.id, isNew, id === store.getState().shown]);
+    const runs = () => store.getState().runs.map(({ id, call, isNew = false }) => [call?.id, isNew, id === store.getState().shown[0]]);
     expect(runs()).toEqual([
         ["b", true, false],
         ["a", true, false],
@@ -147,13 +149,17 @@ test("real calls run one after the other, and only one the user waits for shows 
     ]);
     store.getState().show(store.getState().runs[1]!.id);
     expect(runs()[1]).toEqual(["a", false, true]);
-    store.getState().show(null);
     // The user looks at another class by now.
     await follow("c");
-    expect(store.getState().shown).toBeNull();
+    expect(runs()[0]).toEqual(["c", true, false]);
     await follow("d", true);
     expect(runs()[0]).toEqual(["d", false, true]);
     expect(world.asked).toHaveLength(6);
+    // Whoever has stopped waiting does not have to wait until all of them are through.
+    wanted = 1;
+    await Promise.all([follow("e"), follow("f")]);
+    expect(world.asked).toHaveLength(7);
+    expect(store.getState().current).toBeNull();
 });
 
 test("has a recording without the code when the tool cannot read it", async () => {

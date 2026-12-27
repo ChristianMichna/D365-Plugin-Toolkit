@@ -94,6 +94,26 @@ test("says when the run in view is not the one of the inputs in view", async () 
     expect(result().queryByText(/noch der Lauf davor/)).toBeNull();
 });
 
+test("a run of another class changes nothing of what is in view", async () => {
+    const { pickRecord, choose, click, start, compare, host } = await openProject();
+    await start("Framework 2027");
+    await start("Service contract");
+    await choose(/^PlanVisit/);
+    await pickRecord("Account", "Contoso ?6f");
+    const { execute } = host.actions;
+    let goOn = () => {};
+    const held = new Promise<void>((resolve) => (goOn = resolve));
+    host.actions.execute = (...order) => held.then(() => execute(...order));
+    await click("Starten");
+    await choose(/^ApproveOpportunity/);
+    await compare();
+    const compared = () => screen.getByRole("main").textContent;
+    const before = compared();
+    goOn();
+    expect(await screen.findByRole("button", { name: "Starten" })).toBeEnabled();
+    expect(compared()).toBe(before);
+});
+
 test("a start that has failed shows with the class it belongs to", async () => {
     const { pickRecord, choose, click, host } = await openProject();
     await pickRecord("Target", "Framework 2027");

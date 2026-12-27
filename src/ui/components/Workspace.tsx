@@ -5,7 +5,7 @@ import type { CaseState } from "../../app/caseStore";
 import type { DebugState } from "../../app/debugStore";
 import type { DeskState } from "../../app/deskStore";
 import { enteredFor, NEW_DRAFT, undescribed } from "../../app/draft";
-import { isOfTarget, orderKey, type Run, type RunState } from "../../app/runStore";
+import { orderKey, type Run, type RunState } from "../../app/runStore";
 import { beforeCorrection, type Work } from "../../app/work";
 import type { KnownBuild } from "../../core/build";
 import type { RealCall } from "../../core/capture";
@@ -75,7 +75,8 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
         if (!order) return;
         const { target, trigger } = undescribed(order.target);
         desk.show(target, { openedCase: testCase.id, draft: { ...NEW_DRAFT, inputs: order.typed, record: testCase.record, trigger } });
-        runs.show(runs.attempts[key ?? ""]?.run ?? ofProject.find((run) => isOfTarget(run, target))?.id ?? null);
+        const run = ofProject.find(({ id }) => id === runs.attempts[key ?? ""]?.run);
+        if (run) runs.show(run.id);
     };
     const runAll = () =>
         void runs.startAll(

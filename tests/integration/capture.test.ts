@@ -92,13 +92,15 @@ test("what a trial sets off itself is no real call, and gives no new time", asyn
     const { world, store, isWaiting, came } = await openCapture();
     const done = store.getState().wait();
     await isWaiting();
+    click(world, STEP);
     for (let minute = 0; minute < 11; minute++) {
-        click(world, STEP, null, { depth: 2, isOfTrial: true });
+        for (let trial = 0; trial < 10; trial++) click(world, STEP, null, { depth: 2, isOfTrial: true });
         await vi.advanceTimersByTimeAsync(60_000);
     }
     await done;
-    expect(came).toEqual([]);
-    expect(store.getState()).toMatchObject({ isOver: true, calls: { value: [] } });
+    expect(came).toEqual([null]);
+    // The real one stays, although there are more of the others than the tool asks for.
+    expect(store.getState()).toMatchObject({ isOver: true, calls: { value: [{ depth: 1 }] } });
 });
 
 test("waits again after the settings of the wait before are back, but not when the user has left", async () => {

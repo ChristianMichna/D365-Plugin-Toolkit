@@ -93,6 +93,23 @@ test("stops at a breakpoint each time, also at the next start", async () => {
     expect(screen.getByRole("button", { name: "Starten" })).toBeEnabled();
 });
 
+test("stops although the build spells the path in another way than the disk", async () => {
+    const opened = await openProject((world) => {
+        for (const run of world.runs) run.recording = run.recording.replaceAll("C:\\\\Source", "c:\\\\source");
+        for (const [path, file] of [...world.files]) world.files.set(path.replace("C:\\Source", "c:\\source"), file);
+    });
+    const { click, pickRecord, user } = opened;
+    await pickRecord("Target", "Framework 2027");
+    await click("Haltepunkt in Zeile 14");
+    await click(START);
+    await stopped(14);
+    expect(breakpoint(14)).toHaveAttribute("aria-pressed", "true");
+    await user.keyboard("{F5}");
+    await screen.findByRole("heading", { name: /^Absturz in Zeile 16/ });
+    await user.click(breakpoint(14));
+    expect(screen.getByRole("button", { name: "Starten" })).toBeEnabled();
+});
+
 test("a run that is ended leaves the one from before in view", async () => {
     const { click, start, user } = await openProject();
     await start("Framework 2027");

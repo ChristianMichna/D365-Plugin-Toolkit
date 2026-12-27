@@ -57,12 +57,20 @@ export interface FailedStart extends Failure {
     mayHaveWritten: boolean;
 }
 
+interface Follower {
+    /** Whether the user still waits for calls, asked when its turn has come. */
+    isWanted: () => boolean;
+    /** Whether the run shows itself. Otherwise it is only marked as new. */
+    isAwaited: () => boolean;
+}
+
 export interface RunState {
     /** The newest first. */
     runs: Run[];
-    shown: number | null;
-    /** An earlier run next to the one shown, to compare them. */
-    comparedWith: number | null;
+    /** Those the user has looked at, the last one first. A class shows the first one of its own, so that a run of another class changes nothing there. */
+    shown: number[];
+    /** An earlier run next to one of them. */
+    compared: { run: number; before: number } | null;
     /** On its way. */
     current: Order | null;
     /** Whether that one will be shown once it is done, because the user has started it. */
@@ -74,13 +82,14 @@ export interface RunState {
     start: (order: Order) => Promise<void>;
     /** One after the other, each as a trial, without showing them. */
     startAll: (orders: Array<Omit<Order, "keep">>) => Promise<void>;
-    /** Runs what a real call has handed over, after what is on its way. @param isAwaited Whether the user waits for it. Otherwise it is only marked as new. */
-    follow: (order: Omit<Order, "keep">, isAwaited: () => boolean) => Promise<void>;
+    /** Runs what a real call has handed over, after what is on its way. */
+    follow: (order: Omit<Order, "keep">, by: Follower) => Promise<void>;
     /** Takes in a run that was made elsewhere, and shows it. */
     add: (run: Omit<Run, "id">) => void;
     /** Says why one that was made elsewhere has no recording. Null for a new try. */
     fail: (failure: Omit<FailedStart, "mayHaveWritten"> | null) => void;
-    show: (id: number | null, comparedWith?: number) => void;
+    /** @param before An earlier run to compare it with. */
+    show: (id: number, before?: number) => void;
 }
 
 /** Whether a run belongs to a class as it stands in the list. What nothing calls yet can be described in many ways, and all of them are its runs. */
@@ -141,7 +150,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             // Real calls come in by themselves, and must not push out what the user has tried.
             const isLikeIt = ({ call }: Run) => Boolean(call) === Boolean(run.call);
             const outdated = new Set(runs.filter(isLikeIt).slice(most - 1));
-            return [run, ...runs.filter((each) => !outdated.has(each) || each.id === shown)];
+            return [run, ...runs.filter((each) => !outdated.has(each) || each.id === shown[0])];
         };
         const run = async (order: Order, isNew = false): Promise<Loadable<Run>> => {
             set({ current: order });
@@ -182,8 +191,8 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
         };
         return {
             runs: [],
-            shown: null,
-            comparedWith: null,
+            shown: [],
+            compared: null,
             current: null,
             isAwaited: false,
             failure: null,
@@ -192,7 +201,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 if (get().current) return;
                 set({ failure: null, isAwaited: true });
                 const done = await run(order);
-                if (done.status === "ready") set({ shown: done.value.id, comparedWith: null, failure: null });
+                if (done.status === "ready") set({ shown: [done.value.id, ...get().shown], failure: null });
                 if (done.status === "failed") set({ failure: { ...done, target: order.target, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
                 set({ current: null, isAwaited: false });
                 void workspace.checkSources();
@@ -208,26 +217,30 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 void workspace.checkSources();
                 if (hasFailed) await workspace.checkHelper();
             },
-            async follow(order, isAwaited) {
+            async follow(order, { isWanted, isAwaited }) {
                 const work = async () => {
                     await isIdle();
+                    if (!isWanted()) return;
                     const done = await run({ ...order, keep: false }, true);
                     set({ current: null });
                     if (done.status === "failed") await workspace.checkHelper();
                     else if (done.status === "ready" && isAwaited()) get().show(done.value.id);
                     void workspace.checkSources();
                 };
-                await (followed = followed.then(work));
+                const done = followed.then(work);
+                // One that goes wrong does not end the others.
+                followed = done.catch(() => {});
+                await done;
             },
             add(run) {
                 const added = { ...run, id: ++last };
-                set({ runs: withRun(added), shown: added.id, comparedWith: null, failure: null });
+                set({ runs: withRun(added), shown: [added.id, ...get().shown], failure: null });
             },
             fail: (failure) => set({ failure: failure && { ...failure, mayHaveWritten: false } }),
-            show: (id, comparedWith) =>
+            show: (id, before) =>
                 set({
-                    shown: id,
-                    comparedWith: comparedWith ?? null,
+                    shown: [id, ...get().shown.filter((each) => each !== id)],
+                    compared: before === undefined ? null : { run: id, before },
                     runs: get().runs.map((run) => (run.id === id && run.isNew ? { ...run, isNew: false } : run)),
                 }),
         };

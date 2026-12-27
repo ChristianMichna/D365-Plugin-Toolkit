@@ -10,6 +10,7 @@ import { createRunStore, isOfTarget, orderKey, type Run, type RunState } from ".
 import { workOf } from "../app/work";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import type { KnownBuild } from "../core/build";
+import { isSameFile } from "../core/debug";
 import type { Environment, ProjectFiles } from "../core/ports";
 import { findCode, nameOf, targetsOf, type Target } from "../core/run";
 import { recordUrl } from "../core/webApi";
@@ -40,12 +41,14 @@ function createStores(host: WorkspaceHost) {
         if (build.status !== "ready" || callers.status !== "ready") return;
         const targets = targetsOf(build.value, callers.value);
         const target = targets.find(({ step }) => step?.id === id);
+        // Many can come at once, and the user may have stopped the wait since.
+        const isWanted = () => capture.getState().step === id && capture.getState().phase === "waiting";
         /** The first one shows itself, and none takes the place of one the user looks at or has chosen. */
         const isAwaited = () => {
             const work = workOf(targets, desk.getState(), ofBuild(runs.getState(), build.value), runs.getState());
             return work !== null && work.target === target && work.draft.isReal && !work.call;
         };
-        if (target) void runs.getState().follow({ target, inputs: [], record: null, call }, isAwaited);
+        if (target) void runs.getState().follow({ target, inputs: [], record: null, call }, { isWanted, isAwaited });
     });
     return {
         workspace,
@@ -180,9 +183,9 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const isDebugShown = desk.isDebugInView && debug.phase !== "off";
 
     const code = useCode(host.files, build, work?.target.className ?? null);
-    const files = new Set([...(code ? [code.file] : []), ...Object.keys(work?.shown?.sources ?? {})]);
+    const files = work?.shown ? Object.keys(work.shown.sources) : code ? [code.file] : [];
     /** Those the user can see. One in the file of another class would only surprise. */
-    const stops = work?.draft.keep ? 0 : debug.breakpoints.filter(({ file }) => files.has(file)).length;
+    const stops = work?.draft.keep ? 0 : debug.breakpoints.filter(({ file }) => files.some((each) => isSameFile(each, file))).length;
 
     const known =
         cases.cases.status === "ready" && build
@@ -210,7 +213,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         desk.show(target);
         const chosen = workOf(targets, stores.desk.getState(), ofProject, runs);
         // What stands on the left belongs to it.
-        runs.show(ofProject.find((run) => isOfTarget(run, target) && orderKey(run) === chosen?.key)?.id ?? null);
+        const run = ofProject.find((each) => isOfTarget(each, target) && orderKey(each) === chosen?.key);
+        if (run) runs.show(run.id);
     };
     const openRecord = async (table: string, id: string) => {
         if (environment) await host.openPage(recordUrl(environment.address, table, id));

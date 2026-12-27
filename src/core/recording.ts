@@ -107,6 +107,8 @@ export interface Recording {
     stoppable: Map<string, Set<number>>;
     /** Lines, values and other entries in the middle of a long run that are left out. */
     skipped: number;
+    /** Where in the events they are missing. */
+    gaps: number[];
     /** After so many steps the variables are not read any more, because that took too long. */
     valuesUntil: number | null;
     events: Event[];
@@ -142,6 +144,7 @@ export function readRecording(raw: RawRecording): Recording {
         exceptions: [],
         stoppable: new Map(),
         skipped: 0,
+        gaps: [],
         valuesUntil: null,
         events,
     };
@@ -181,6 +184,7 @@ export function readRecording(raw: RawRecording): Recording {
             }
             case "skip":
                 recording.skipped += event[1];
+                recording.gaps.push(at);
                 // What follows comes from inside the gap, and no line before it has made it.
                 current.clear();
                 break;
@@ -220,8 +224,7 @@ export function variablesAt(recording: Recording, number: number): Variable[] {
 }
 
 /** Whether something between two steps is left out. */
-export const hasGap = ({ events, skipped }: Recording, one: Step, other: Step): boolean =>
-    skipped > 0 && events.some(([kind], at) => kind === "skip" && at > one.at && at < other.at);
+export const hasGap = ({ gaps }: Recording, one: Step, other: Step): boolean => gaps.some((at) => at > one.at && at < other.at);
 
 /** The steps of a time a line was run. A line can hold several statements. @param first The step it begins with. */
 export function stepsOfVisit(recording: Recording, first: number): number[] {

@@ -48,7 +48,7 @@ const ALL = 2;
 /** Dataverse ends a call after two minutes, and the tool makes two. */
 const LONGEST_CHANGE_MS = 5 * 60_000;
 /** More than one click sets off. */
-const MOST_CALLS = 20;
+const MOST_CALLS = 50;
 
 const keyOf = (address: string) => `capture|${address.toLowerCase().replace(/\/+$/, "")}`;
 

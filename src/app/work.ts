@@ -41,7 +41,7 @@ const inView = (targets: Target[], selected: Target | null): Target | undefined 
     targets.find((each) => selected && idOf(each) === idOf(selected)) ?? targets.find(({ className }) => className === selected?.className) ?? targets[0];
 
 /** @param runs Those of the project. */
-export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: id, comparedWith }: RunState): Work | null {
+export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: seen, compared }: RunState): Work | null {
     const target = inView(targets, desk.selected);
     if (!target) return null;
     const entered = draftFor(target, desk.drafts);
@@ -49,8 +49,9 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
     // Only a step has real calls, and only something else can keep its data. It may have become the one or the other since.
     const draft = tried.step ? { ...entered, keep: false } : { ...entered, isReal: false };
     const own = runs.filter((run) => isOfTarget(run, target));
-    // One of another class may be the last that was shown. A real call that has come in meanwhile waits for the user in its list.
-    const shown = own.find((run) => run.id === id) ?? own.find(({ isNew }) => !isNew) ?? null;
+    const last = seen.find((id) => own.some((run) => run.id === id));
+    // A real call that has come in meanwhile waits for the user in its list.
+    const shown = own.find((run) => (last === undefined ? !run.isNew : run.id === last)) ?? null;
     // The first call opens itself, so it is chosen until the user chooses another one.
     const call = draft.isReal ? (draft.call ?? shown?.call ?? null) : null;
     const order = { target: tried, inputs: draft.inputs, record: draft.record, call };
@@ -74,7 +75,7 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
         shown,
         isStale: shown !== null && orderKey(shown) !== key,
         earlier,
-        compared: earlier.find((run) => run.id === comparedWith) ?? null,
+        compared: (compared?.run === shown?.id && earlier.find((run) => run.id === compared?.before)) || null,
     };
 }
 

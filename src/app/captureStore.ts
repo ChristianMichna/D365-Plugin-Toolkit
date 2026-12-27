@@ -62,7 +62,10 @@ export function createCaptureStore(
     return createStore<CaptureState>((set, get) => {
         const load = async (step: string): Promise<RealCall[]> => {
             const calls = await within(QUERY_LIMIT_MS, loadRealCalls(host.client, step));
-            if (get().step === step) set({ calls: { status: "ready", value: calls } });
+            const { calls: before } = get();
+            // Trials of the user set the step off as well, and must not push out what is there.
+            const known = before.status === "ready" ? before.value.filter(({ id }) => !calls.some((call) => call.id === id)) : [];
+            if (get().step === step) set({ calls: { status: "ready", value: [...calls, ...known].sort((a, b) => b.at - a.at) } });
             return calls;
         };
         const putBack = async (id?: string) => {

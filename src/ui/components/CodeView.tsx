@@ -2,6 +2,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { DebugState } from "../../app/debugStore";
 import { codeOnly, indentOf, insideOf, statementsIn } from "../../core/code";
+import { isSameFile } from "../../core/debug";
 import { notesOf, visitsOf, type LineNote } from "../../core/lineNotes";
 import type { Recording } from "../../core/recording";
 import type { Source } from "../../core/run";
@@ -135,7 +136,7 @@ export function CodeView({ className, file, source, recording, step, open, onSte
                     const line = first + index;
                     const isNow = line === now?.line;
                     const time = times.get(line);
-                    const hasBreakpoint = debug.breakpoints.some((each) => each.file === file && each.line === line);
+                    const hasBreakpoint = debug.breakpoints.some((each) => isSameFile(each.file, file) && each.line === line);
                     const canStop = hasBreakpoint || (stoppable ? stoppable.has(line) : guessed.has(line));
                     const depth = waitsAt(line);
                     const isIdle = Boolean(stoppable?.has(line)) && time === undefined && !open.length && recording?.skipped === 0;
