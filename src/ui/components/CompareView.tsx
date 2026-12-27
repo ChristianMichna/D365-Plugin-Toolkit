@@ -197,7 +197,7 @@ function Limits({ before, after, comparison }: { before: Run; after: Run; compar
         !isOtherBuild && parting && unseen.length > 0 && m.noCode(namesOf(unseen)),
         haveSteps && isOtherBuild && !changes.length && !unknownFiles.length && m.hiddenChange,
         until !== null && until <= passed.before && m.noWay,
-        until !== null && until > passed.before && m.until(until, passed.before + passed.after > 0),
+        until !== null && until > passed.before && m.until(until, passed.before + passed.after > 0, isByNumbers),
         both.some(({ recording }) => hasCutTexts(recording)) && m.cut,
         both.some(({ recording }) => recording.valuesUntil !== null) && m.noValues,
         !isSameStep(before, after) && m.otherStep,

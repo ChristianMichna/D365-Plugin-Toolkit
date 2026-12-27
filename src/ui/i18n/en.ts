@@ -280,8 +280,8 @@ export const en = {
         noCode: (files: string) => `The code of ${files} as it was built is not known, so you only see the numbers of its lines.`,
         noValues: "Reading the values took too long in at least one of the runs. Later values are not compared.",
         otherStep: "The step was registered in another way for each of the runs, such as with other images or another configuration.",
-        until: (steps: number, hasPassed: boolean) =>
-            `One of the runs was so long that its middle is left out. Only the first ${count(steps)} steps are compared, and up to there both went the same way${hasPassed ? ", apart from what ran on changed lines, which is not compared" : ""}.`,
+        until: (steps: number, hasPassed: boolean, isByNumbers: boolean) =>
+            `One of the runs was so long that its middle is left out. Only the first ${count(steps)} steps are compared, and up to there both went the same way${isByNumbers ? " by the numbers of the lines" : ""}${hasPassed ? ", apart from what ran on changed lines, which is not compared" : ""}.`,
     },
     code: {
         back: "One step back",

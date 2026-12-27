@@ -305,7 +305,7 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
             ...(until === null
                 ? []
                 : [
-                      `Only the first ${until} steps could be compared, because a long run leaves out its middle. Up to there the runs did not part${passed.before || passed.after ? ", apart from steps on changed lines, which were not compared" : ""}.`,
+                      `Only the first ${until} steps could be compared, because a long run leaves out its middle. Up to there the runs did not part${isByNumbers ? ", as far as the numbers of the lines tell" : ""}${passed.before || passed.after ? ", apart from steps on changed lines, which were not compared" : ""}.`,
                   ]),
             ...[before, after].flatMap((run) => run.warnings.map((warning) => `Run ${run.id}: ${warning}`)),
         ],

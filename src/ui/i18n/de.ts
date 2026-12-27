@@ -266,8 +266,8 @@ export const de: Messages = {
         noCode: (files) => `Wie der Code von ${files} beim Build aussah, ist nicht bekannt. Deshalb siehst du von dort nur die Nummern der Zeilen.`,
         noValues: "Das Lesen der Werte hat in mindestens einem der Läufe zu lange gedauert. Spätere Werte sind nicht verglichen.",
         otherStep: "Der Step war bei beiden Läufen verschieden registriert, etwa mit anderen Images oder einer anderen Konfiguration.",
-        until: (steps, hasPassed) =>
-            `Einer der Läufe war so lang, dass seine Mitte fehlt. Verglichen sind nur die ersten ${count(steps)} Schritte, und bis dahin gingen beide den gleichen Weg${hasPassed ? ", abgesehen von dem, was in geänderten Zeilen lief. Das ist nicht verglichen" : ""}.`,
+        until: (steps, hasPassed, isByNumbers) =>
+            `Einer der Läufe war so lang, dass seine Mitte fehlt. Verglichen sind nur die ersten ${count(steps)} Schritte, und bis dahin gingen beide${isByNumbers ? " nach den Nummern der Zeilen" : ""} den gleichen Weg${hasPassed ? ", abgesehen von dem, was in geänderten Zeilen lief. Das ist nicht verglichen" : ""}.`,
     },
     code: {
         back: "Ein Schritt zurück",
