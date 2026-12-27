@@ -1,7 +1,8 @@
 /** Asks for the inputs of a class and starts it. */
 import { useId, useState } from "react";
 import type { CaptureState } from "../../app/captureStore";
-import type { RunState } from "../../app/runStore";
+import type { DebugState } from "../../app/debugStore";
+import type { Order, RunState } from "../../app/runStore";
 import type { RealCall } from "../../core/capture";
 import type { Field } from "../../core/customApis";
 import { isChangeStep, isForEveryTable, listensTo } from "../../core/change";
@@ -12,6 +13,7 @@ import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
 import { CallPicker } from "./CallPicker";
 import { ChangeFields } from "./ChangeFields";
+import { Breakpoints, DebugButton } from "./Breakpoints";
 import { Icon } from "./Icon";
 import { InputField, OwnInputs, ProblemNote } from "./InputFields";
 import { FailureNote } from "./LoadState";
@@ -23,6 +25,8 @@ interface Props {
     onDraft: (draft: Draft) => void;
     client: DataverseClient;
     runs: RunState;
+    debug: DebugState;
+    onDebug: (order: Order) => void;
     capture: CaptureState;
     /** The real call that is chosen. */
     call: RealCall | null;
@@ -56,7 +60,7 @@ function ApiInput({ field, place, problems, ...props }: ApiInputProps) {
     );
 }
 
-export function RunForm({ target, environment, draft, onDraft, client, runs, capture, call }: Props) {
+export function RunForm({ target, environment, draft, onDraft, client, runs, debug, onDebug, capture, call }: Props) {
     const m = useMessages();
     /** The user has tried to start, so that problems show from now on. */
     const [isChecked, setChecked] = useState(false);
@@ -175,10 +179,28 @@ export function RunForm({ target, environment, draft, onDraft, client, runs, cap
                 {runs.failure && <FailureNote of={runs.failure} title={m.form.failed} />}
                 {runs.failure?.mayHaveWritten && <p className="problem">{m.form.mayHaveWritten}</p>}
                 {isChecked && isWrong && <p className="problem">{m.form.checkInputs}</p>}
-                <button type="submit" className="button primary large" disabled={isRunning || isOpen || (keep && !isConfirmed)}>
-                    <Icon name="play" />
-                    {isRunning ? m.form.running : keep ? m.form.startKeep : m.form.startTrial}
-                </button>
+                <div className="line">
+                    <button type="submit" className="button primary large" disabled={isRunning || isOpen || (keep && !isConfirmed)}>
+                        <Icon name="play" />
+                        {isRunning ? m.form.running : keep ? m.form.startKeep : m.form.startTrial}
+                    </button>
+                    {!keep && (
+                        <DebugButton
+                            debug={debug}
+                            isDisabled={isOpen}
+                            onClick={() => {
+                                setChecked(true);
+                                if (!isWrong) onDebug({ target, inputs, record, call, keep: false });
+                            }}
+                        />
+                    )}
+                </div>
+                {!keep && (
+                    <div className="stack tight">
+                        <p className="hint">{m.debug.about(environment)}</p>
+                        <Breakpoints debug={debug} />
+                    </div>
+                )}
             </div>
         </form>
     );

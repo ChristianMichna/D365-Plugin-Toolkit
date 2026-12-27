@@ -164,7 +164,13 @@ public class Silent : DispatchProxy
     {
         if (args!.OfType<Func<Task>>().SingleOrDefault() is { } later) return later();
         args!.OfType<Action>().SingleOrDefault()?.Invoke();
-        return method!.ReturnType.IsValueType && method.ReturnType != typeof(void) ? Activator.CreateInstance(method.ReturnType) : null;
+        // Code that asks first whether the log is on runs like in Dataverse.
+        return method!.ReturnType == typeof(bool) ? true : method.ReturnType == typeof(IDisposable) ? new Scope() : null;
+    }
+
+    sealed class Scope : IDisposable
+    {
+        public void Dispose() { }
     }
 }
 

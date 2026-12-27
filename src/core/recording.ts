@@ -27,7 +27,8 @@ export interface RawRecording {
     /** The id a step on Create has got for its record in this run. */
     newId?: string;
     error: { type: string; message: string; at: number } | null;
-    methods: Array<{ name: string; file: string }>;
+    /** With the lines in which a run can stop. */
+    methods: Array<{ name: string; file: string; lines?: number[] | null }>;
     events: Event[];
 }
 
@@ -100,6 +101,8 @@ export interface Recording {
     calls: Call[];
     traces: Trace[];
     exceptions: Thrown[];
+    /** By the file, the lines in which a run can stop. */
+    stoppable: Map<string, Set<number>>;
     /** Lines, values and other entries in the middle of a long run that are left out. */
     skipped: number;
     /** After so many steps the variables are not read any more, because that took too long. */
@@ -130,11 +133,13 @@ export function readRecording(raw: RawRecording): Recording {
         calls: [],
         traces: [],
         exceptions: [],
+        stoppable: new Map(),
         skipped: 0,
         valuesUntil: null,
         events,
     };
-    const { steps, calls, traces } = recording;
+    const { steps, calls, traces, stoppable } = recording;
+    for (const { file, lines } of raw.methods) stoppable.set(file, new Set([...(stoppable.get(file) ?? []), ...(lines ?? [])]));
     const methods = new Map<number, { name: string; file: string }>();
     const current = new Map<number, number>();
     let now = 0;

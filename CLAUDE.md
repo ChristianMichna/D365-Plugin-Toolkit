@@ -16,6 +16,8 @@ contract against a real environment.
 - `src/app/` framework-free stores (zustand vanilla). May import `core`.
 - `src/ui/` React window, texts (`i18n/`) and look (`theme/`, the only place for colours). May import `core` and `app`, never `adapters`.
 - `src/main.tsx` wires the adapters into the window: PPTB in the build, the demo in `npm run dev`.
+- A run with breakpoints is `src/core/debug.ts` (the talk with `helper/Local`) and `src/app/debugStore.ts`. Its result is a normal run in `runStore`. The version of
+  the program in `pptb.config.json` is always the one of the helper.
 - `src/headless.ts` is the entry for an AI (PPTB's MCP server), declared in `pptb.config.json`. What it can do lives in `src/core/agent/`.
 - `virtual:helper` (`scripts/helperFile.ts`) is the built helper with its version. `src/core/helperSolution.ts` packs it into the solution the tool installs.
 

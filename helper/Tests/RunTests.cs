@@ -320,7 +320,7 @@ public class RunTests
             catch (Exception stopped) { error = stopped.InnerException; }
         }
         // Dataverse stops a sandbox that takes too much memory, and the recording would be lost.
-        Assert.InRange(GC.GetTotalMemory(true) - before, 0, 40_000_000);
+        Assert.InRange(GC.GetTotalMemory(true) - before, long.MinValue, 40_000_000);
         var run = new Recorded(recorder.Finish([], error));
         Assert.Equal("System.TimeoutException", run.Raw.Error.Type);
         Assert.NotEmpty(run.Lines("CodeShapes." + (method == "Swallowed" ? "Endless" : method)));

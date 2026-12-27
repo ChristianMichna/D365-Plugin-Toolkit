@@ -295,6 +295,7 @@ public class Log : System.Reflection.DispatchProxy
     protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
     {
         args!.OfType<Action>().SingleOrDefault()?.Invoke();
-        return args!.OfType<Func<Task>>().SingleOrDefault()?.Invoke();
+        if (method!.ReturnType == typeof(IDisposable)) return new CancellationTokenSource();
+        return method.ReturnType == typeof(bool) ? true : args!.OfType<Func<Task>>().SingleOrDefault()?.Invoke();
     }
 }

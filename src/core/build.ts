@@ -34,7 +34,7 @@ export interface KnownBuild extends Build {
     missing: string[];
 }
 
-const join = (folder: string, name: string) => `${folder}${folder.includes("\\") ? "\\" : "/"}${name}`;
+export const join = (folder: string, name: string) => `${folder}${folder.includes("\\") ? "\\" : "/"}${name}`;
 
 const NO_SOURCES = new Set(["bin", "obj", "node_modules", "packages", "testresults"]);
 
@@ -125,7 +125,7 @@ export async function findBuild(files: FileReader, project: Project): Promise<Bu
     };
 }
 
-const readFile = async (files: FileReader, path: string): Promise<string> => toBase64(await files.readBytes(path));
+export const readFile = async (files: FileReader, path: string): Promise<string> => toBase64(await files.readBytes(path));
 
 /** The files of a build the way the helper gets them. */
 export async function readBuild(files: FileReader, build: KnownBuild) {

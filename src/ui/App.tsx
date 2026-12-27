@@ -3,7 +3,8 @@ import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
 import { createCaptureStore, type CaptureState } from "../app/captureStore";
 import { createCaseStore } from "../app/caseStore";
-import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Run } from "../app/runStore";
+import { createDebugStore } from "../app/debugStore";
+import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Order, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import { caseTarget } from "../core/cases";
 import { isForEveryTable } from "../core/change";
@@ -13,7 +14,9 @@ import { idOf, prepare, targetsOf, type Target } from "../core/run";
 import { caseInView, isCurrent, knownCases, type KnownCase } from "./cases";
 import { CaseBox } from "./components/CaseBox";
 import { CaseList } from "./components/CaseList";
+import { DebugButton } from "./components/Breakpoints";
 import { CompareView } from "./components/CompareView";
+import { DebugView } from "./components/DebugView";
 import { Header } from "./components/Header";
 import { Icon } from "./components/Icon";
 import { FailureNote } from "./components/LoadState";
@@ -29,9 +32,11 @@ export const LANGUAGE = "language";
 
 function createStores(host: WorkspaceHost) {
     const workspace = createWorkspaceStore(host);
+    const runs = createRunStore(host, workspace.getState());
     return {
         workspace,
-        runs: createRunStore(host, workspace.getState()),
+        runs,
+        debug: createDebugStore(host, workspace.getState(), runs),
         cases: createCaseStore(host.localStore, workspace),
         capture: createCaptureStore(host, workspace),
         client: host.client,
@@ -84,6 +89,9 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const runs = useStore(stores.runs);
     const cases = useStore(stores.cases);
     const capture = useStore(stores.capture);
+    const debug = useStore(stores.debug);
+    /** The user can look at something else while the code waits. */
+    const [isDebugInView, setDebugInView] = useState(false);
     const [selected, setSelected] = useState<Target | null>(null);
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
     /** The test case the user has opened last, and how often one was opened, which fills the form anew. */
@@ -105,6 +113,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         window.addEventListener("focus", lookAgain);
         return () => window.removeEventListener("focus", lookAgain);
     }, [stores]);
+    // The code waits for nobody once this window or its environment is gone.
+    useEffect(() => () => stores.debug.getState().end(), [stores]);
     useEffect(
         () =>
             stores.onConnectionChange(() => {
@@ -140,7 +150,18 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const draft = target && draftFor(target, drafts[keyOf(target)] ?? (target.step ? undefined : drafts[keyOf({ ...target, api: null })]));
 
     /** With the step or the Custom API as it is now. */
-    const again = (run: Run) => void runs.start({ ...run, target: targets.find((each) => keyOf(each) === keyOf(run.target)) ?? run.target });
+    const orderOf = ({ target, inputs, record, call }: Run): Order => ({
+        target: targets.find((each) => keyOf(each) === keyOf(target)) ?? target,
+        inputs,
+        record,
+        call,
+        keep: false,
+    });
+    const startDebug = (order: Order) => {
+        setDebugInView(true);
+        void debug.start(order);
+    };
+    const isDebugShown = isDebugInView && debug.phase !== "off";
     const known =
         cases.cases.status === "ready" && build
             ? knownCases(cases.cases.value, targets, workspace.callers.status === "ready", runs.attempts, build.builtAt)
@@ -154,8 +175,10 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const key = order && orderKey(order);
     const inView = order && key && !isOfCall ? caseInView(known, opened.id, order.target, key) : null;
     const attempt = runs.attempts[key ?? ""];
-    const outcome = shown ? outcomeOf(shown.recording) : attempt && target && build && isCurrent(attempt, target, build.builtAt) ? attempt.outcome : null;
-    const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);
+    // On the computer of the user .NET writes some values in another way, so only a run in the environment says what to expect.
+    const outcome =
+        shown?.stops === null ? outcomeOf(shown.recording) : attempt && target && build && isCurrent(attempt, target, build.builtAt) ? attempt.outcome : null;
+    const lastRun = shown?.stops === null ? null : ofProject.find(({ id }) => id === attempt?.run);
     const canBeSaved =
         order !== null &&
         !isOfCall &&
@@ -178,6 +201,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
             known.flatMap(({ order, testCase }) => (order?.isFit ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [])),
         );
     const select = (each: Target) => {
+        setDebugInView(false);
         setSelected(each);
         setOpened({ ...opened, id: null });
         runs.show(null);
@@ -192,11 +216,14 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         <div className="app">
             <Header environment={environment} build={isReady ? build : null} locale={locale} onLocale={onLocale} onChangeProject={() => setSetup(true)}>
                 {/* A run that changes data is only started from its form, where the user confirms it. */}
-                {isReady && shown && !shown.keep && (
-                    <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => again(shown)}>
-                        <Icon name="play" />
-                        {runs.current ? m.form.running : m.result.again}
-                    </button>
+                {isReady && shown && !shown.keep && !isDebugShown && (
+                    <>
+                        <DebugButton debug={debug} onClick={() => startDebug(orderOf(shown))} />
+                        <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => void runs.start(orderOf(shown))}>
+                            <Icon name="play" />
+                            {runs.current ? m.form.running : m.result.again}
+                        </button>
+                    </>
                 )}
             </Header>
             {capture.leftOn && (
@@ -209,11 +236,15 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                         workspace={workspace}
                         build={build}
                         targets={targets}
-                        selected={shown ? null : target}
+                        selected={shown || isDebugShown ? null : target}
                         runs={ofProject}
-                        shown={[shown, compared].flatMap((run) => run ?? [])}
+                        shown={isDebugShown ? [] : [shown, compared].flatMap((run) => run ?? [])}
                         onSelect={select}
+                        debug={debug}
+                        isDebugShown={isDebugShown}
+                        onShowDebug={() => setDebugInView(true)}
                         onShow={(run) => {
+                            setDebugInView(false);
                             setOpened({ ...opened, id: null });
                             runs.show(run.id);
                         }}
@@ -231,7 +262,9 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                             />
                         )}
                     </SideList>
-                    {shown && compared ? (
+                    {isDebugShown ? (
+                        <DebugView debug={debug} />
+                    ) : shown && compared ? (
                         <CompareView
                             before={compared}
                             after={shown}
@@ -244,6 +277,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                         <RunView
                             key={shown.id}
                             run={shown}
+                            debug={debug}
                             failure={runs.failure}
                             earlier={earlier.find((run) => isSameInput(run, shown)) ?? earlier[0] ?? null}
                             onCompare={(run) => runs.show(shown.id, run.id)}
@@ -269,6 +303,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                                         onDraft={(changed) => setDrafts({ ...drafts, [keyOf(target)]: changed })}
                                         client={stores.client}
                                         runs={runs}
+                                        debug={debug}
+                                        onDebug={startDebug}
                                         capture={capture}
                                         call={call}
                                     />

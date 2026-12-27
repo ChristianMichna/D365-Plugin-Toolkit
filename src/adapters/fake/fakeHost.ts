@@ -3,6 +3,7 @@ import { strFromU8, strToU8, unzipSync } from "fflate";
 import type { HelperRequest } from "../../core/helper";
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
 import { pack, unpack } from "../../core/wire";
+import { createFakeLocal } from "./fakeLocal";
 import { click, correct, demoWorld, ROOT, type FakeWorld } from "./demoWorld";
 
 const wait = (ms: number) => (ms ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
@@ -142,7 +143,8 @@ function createActions(world: FakeWorld): DataverseActions {
             if (name !== "plugkit_Run" || !world.helper) throw new Error(`Resource not found for the segment '${name}'.`);
             const request = unpack(parameters.Request as string) as HelperRequest & { helper: string };
             if (request.helper !== world.helper) throw refusal(`PTK1-VERSION:${world.helper}`);
-            const result = answer(world, request);
+            // What a run on the computer of the user asks first.
+            const result = (request.do as string) === "context" ? `{"Response":""}` : answer(world, request);
             const packed = pack(JSON.parse(result)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
             const stays = request.do !== "run" || (request.keep && !result.includes(`"error": {`));
             if (stays) return { Answer: packed };
@@ -200,6 +202,7 @@ export function createFakeHost(world: FakeWorld = demoWorld()) {
     return {
         client: createClient(world),
         actions: createActions(world),
+        ...createFakeLocal(world, (request) => answer(world, request)),
         files: createFiles(world),
         localStore: createFakeLocalStore(),
         loadEnvironment: () => Promise.resolve(world.environment),

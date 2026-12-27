@@ -9,7 +9,7 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 The tool runs the class behind a Custom API, a registered plug-in step, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
 every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself, read what
-happened and compare two runs. Inputs can be saved as test cases and run again after every build, and the real calls of a step can be recorded and run again with new code.
+happened and compare two runs. A trial run can also stop at breakpoints and go on line by line. Inputs can be saved as test cases and run again after every build, and the real calls of a step can be recorded and run again with new code.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
@@ -46,10 +46,32 @@ configurations. Before a step in PostOperation it really makes the change, insid
 owner, status, users and times that Dataverse sets to `Target`. An Update already has user and time in PreOperation, except in elastic and virtual tables.
 Before a new record is saved, these are missing, and default values of its other columns always are. Other plug-ins stay out of that change, and your user
 needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). From PreOperation on, a step on Delete runs as SYSTEM like in
-Dataverse, or as the user it is registered for. The secure configuration is never in the request or the recording as a whole: there it says "(secure
+Dataverse, or as the user it is registered for. The helper reads the secure configuration itself. It is never in the recording as a whole: there it says "(secure
 configuration)". A part of it that the plug-in takes out can still show, and one of less than four characters always does. A new record can use up a number of
 an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` can only be run with a real call, because a list of records cannot be entered yet. For every other message
 the plug-in runs without the operation itself, with the parameters it is given.
+
+### Run with breakpoints
+
+"Start with breakpoints" runs the same code on your computer instead of in the sandbox. It stops before every line you mark with a click next
+to its number, or in the first line when you have marked none, and where you step to. The keys are those of Visual Studio: F5 goes on, F10 to the next line, F11
+into a call, Shift+F11 out of it, and Shift+F5 ends the run.
+While it waits you see the open calls and all variables, and can look back at every line before. At the end there is a recording like after any other run.
+
+The program behind it (`helper/Local`) needs the .NET runtime 8 or newer and a version of PPTB that can start such programs (1.2.9 or newer). PPTB asks you
+before it starts one and gets it from [nuget.org](https://www.nuget.org/packages/D365PluginToolkit.Local). [Its page](helper/Local/PACKAGE.md) says what it does, what it gets
+to see, and how to check that it was built from this repository. In short:
+
+- It has no connection and no sign-in of its own. Its calls go through the window to the helper in the environment. For a registered step that includes the secure
+  configuration, which passes the window on its way to the program and is written nowhere.
+- Nothing stays: it is always a trial, and data cannot be kept. Dataverse takes back every call on its own, so each new one brings the earlier writes along. **Other plug-ins on
+  these tables therefore run several times**, and numbers of autonumber columns are used up.
+- The ids Dataverse gives to the records of other messages, such as `QualifyLead`, change with every call.
+- It runs under modern .NET with the time zone of your computer, not under the .NET Framework. Code that only works there needs the normal run.
+- After a write that Dataverse refuses, code that catches the error can go on. In Dataverse the next call may then fail.
+- Your code cannot write to elastic and virtual tables, because nothing could be taken back there. The run then ends and says so.
+
+An AI cannot start such a run: PPTB starts programs only for a window.
 
 ### Real calls of a step
 
@@ -114,14 +136,14 @@ SDK for the helper, so `scripts/cloudflare-build.sh` gets it from Microsoft firs
 
 It needs Node 22 and the .NET SDK 8 or newer, on any system. Start with `npm ci` and `npm run helper`, because the window brings the built helper along.
 
-| Task                                 | Command                                                                                                                 |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Window with demo data                | `npm run dev`                                                                                                           |
-| Everything CI checks of the window   | `npm run check`                                                                                                         |
-| Build for PPTB                       | `npm run build`, then load this folder as a local tool                                                                  |
-| Build the helper                     | `npm run helper`                                                                                                        |
-| Tests of the helper                  | `dotnet build -c Release helper/Samples/Sales`, once, then `dotnet test helper/Tests`                                   |
-| Contract with a real Dev environment | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`, after the two builds above and a sign-in code |
+| Task                                 | Command                                                                                                                                                     |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Window with demo data                | `npm run dev`                                                                                                                                               |
+| Everything CI checks of the window   | `npm run check`                                                                                                                                             |
+| Build for PPTB                       | `npm run build`, then load this folder as a local tool                                                                                                      |
+| Build the helper                     | `npm run helper`                                                                                                                                            |
+| Tests of the helper                  | `dotnet build -c Release helper/Samples/Sales`, once, then `dotnet test helper/Tests`                                                                       |
+| Contract with a real Dev environment | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`, after the builds above, `dotnet build -c Release helper/Local` and a sign-in code |
 
 The recordings of the demo come from the helper itself. When their format changes, write them anew with `UPDATE_DEMO=1 dotnet test helper/Tests`.
 

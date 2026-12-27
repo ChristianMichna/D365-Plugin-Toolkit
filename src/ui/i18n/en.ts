@@ -1,5 +1,6 @@
 /** English, and the shape of every catalogue. */
 import type { DateBehavior } from "../../core/customApis";
+import type { Resume } from "../../core/debug";
 import type { Problem } from "../../core/errors";
 import type { InputType } from "../../core/helper";
 import type { InputProblem } from "../../core/inputs";
@@ -21,6 +22,20 @@ const problems: Record<Problem, string> = {
     managed: "This step belongs to a managed solution. Recording its calls would leave a change on top of that solution, so the tool does not do it.",
     endedElsewhere: "Another window of this tool or somebody else has turned the recording off, so this window does not wait any more.",
     unsettled: "Another window of this tool was just turning the recording on. Look again in five minutes.",
+    noRuntime: "Your computer has no .NET runtime of version 8 or later. Install it from Microsoft (dotnet.microsoft.com) and restart PPTB.",
+    notApproved: "PPTB has not started the program because it was not allowed to. Start again and agree. Without the program, you can still use trial runs.",
+    noDownload: "PPTB could not get the program from nuget.org. Check your internet connection or the proxy.",
+    noSdk: "The SDK of Microsoft is not next to your build, and the code needs it on your computer. Build the project so that it ends up in the output folder:",
+    programEnded: "The program on your computer has ended in the middle of the run. That happens, for example, when a method calls itself without end.",
+    notEnded: "PPTB could not end the program on your computer. The next start with breakpoints tries again.",
+};
+
+const actions: Record<Resume, string> = { continue: "Continue", over: "Next line", into: "Step in", out: "Step out" };
+const actionHints: Record<Resume, string> = {
+    continue: "To the next breakpoint",
+    over: "To the next line of this method",
+    into: "Into the method this line calls",
+    out: "Back to the method that has called this one",
 };
 
 const inputProblems: Record<InputProblem, string> = {
@@ -146,6 +161,34 @@ export const en = {
         checkInputs: "Some inputs are not right yet.",
         failed: "The run did not start or has no recording.",
         mayHaveWritten: "If the code did run, its data may be in the environment now. Look there before you run it again.",
+    },
+    debug: {
+        start: "Start with breakpoints",
+        about: (environment: string) =>
+            `With breakpoints, your code runs on your computer and talks to ${environment}. It stops where you want. Everything is rolled back here, too. For that, the tool sends each change again with the calls that follow, and other plug-ins on these tables run several times.`,
+        firstLine: "It stops in the first line. There you set breakpoints with a click to the left of the line number.",
+        breakpoints: "It stops at:",
+        at: (file: string, line: number) => `${file}, line ${line}`,
+        remove: (file: string, line: number) => `Remove the breakpoint in ${file}, line ${line}`,
+        oneAtATime: "Code is running on your computer already. End it first.",
+        starting: "Starting on your computer …",
+        startingHint: "The first time, PPTB asks whether the program of the tool may start, and gets it from nuget.org.",
+        stoppedAt: (line: number, file: string) => `Stopped at line ${line} of ${file}`,
+        stopped: "Stopped",
+        stoppedHint: "Your code runs on your computer and waits for you.",
+        thrown: (type: string, message: string, where: { line: number; file: string } | null) =>
+            `${where ? `Line ${where.line} of ${where.file}` : "The code"} has thrown a ${type.replace(/^[\w.]*\./, "")}: ${message}`,
+        inList: (line: number) => `Stopped at line ${line}`,
+        running: "Running on your computer …",
+        runningHint: "Your code runs until it stops again or is done.",
+        nothingStays: "Nothing stays",
+        actions,
+        hints: actionHints,
+        end: "End",
+        endHint: "End the run without a recording",
+        openCalls: "Open calls",
+        wasLocal: (stops: number) =>
+            `Ran on your computer, ${stops === 0 ? "without stopping" : stops === 1 ? "stopped once" : `stopped ${count(stops)} times`}.`,
     },
     step: {
         on: (message: string, table: string | null) => (table ? `${message} of ${table}` : message),
@@ -375,7 +418,9 @@ export const en = {
         back: "One step back",
         forward: "One step forward",
         step: (number: number, all: number) => `Step ${count(number)} of ${count(all)}`,
+        stepNow: (number: number) => `Step ${count(number)}, now`,
         slider: "Step",
+        breakpoint: (line: number) => `Breakpoint in line ${line}`,
         goTo: (line: number) => `Go to line ${line}`,
         marks: "Important moments",
         crash: "Crash",

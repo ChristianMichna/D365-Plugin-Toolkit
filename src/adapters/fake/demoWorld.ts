@@ -130,6 +130,8 @@ export function demoWorld() {
             [`${BIN}\\Contoso.Sales.dll`]: { text: "Contoso.Sales", ...fresh },
             [`${BIN}\\Contoso.Sales.pdb`]: { text: "symbols", ...fresh },
             [`${BIN}\\Contoso.Pricing.dll`]: { text: "Contoso.Pricing", ...fresh },
+            [`${BIN}\\Microsoft.Crm.Sdk.Proxy.dll`]: { text: "Microsoft.Crm.Sdk.Proxy", ...old },
+            [`${BIN}\\Microsoft.Xrm.Sdk.dll`]: { text: "Microsoft.Xrm.Sdk", ...old },
             [`${BIN}\\Newtonsoft.Json.dll`]: { text: "Newtonsoft.Json", ...old },
             [`${ROOT}\\Pricing\\Contoso.Pricing.csproj`]: { text: `<Project Sdk="Microsoft.NET.Sdk"></Project>`, ...old },
             [`${ROOT}\\Tests\\Contoso.Sales.Tests.csproj`]: {
@@ -275,6 +277,10 @@ export function demoWorld() {
         isCorrected: false,
         /** After what time somebody in the app sets off a step that is recorded. Null for never. */
         clicksAfterMs: null as number | null,
+        /** What PPTB asks before it starts the program on the computer of the user. */
+        consent: () => Promise.resolve(),
+        /** What PPTB does before it ends that program. */
+        beforeStop: () => Promise.resolve(),
         /** So that a person sees that something is going on. */
         delayMs: 0,
     };

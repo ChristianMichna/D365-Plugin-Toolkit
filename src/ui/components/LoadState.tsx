@@ -2,14 +2,15 @@ import type { Failure, Loadable } from "../../app/loadable";
 import { useMessages } from "../i18n";
 
 /** What the tool says about itself needs no second sentence. */
-const SAID = new Set<Failure["reason"]>(["timeLimit", "switching", "moved"]);
+const SAID = new Set<Failure["reason"]>(["timeLimit", "switching", "moved", "programEnded"]);
 
 export function FailureNote({ of: { reason, message }, title, onRetry }: { of: Failure; title?: string; onRetry?: () => void }) {
     const m = useMessages();
     return (
         <div className="failure" role="alert">
             <div className="stack tight">
-                {title && <strong>{title}</strong>}
+                {/* That one is not about the run. */}
+                {title && reason !== "notEnded" && <strong>{title}</strong>}
                 {reason !== "error" && <span>{m.problems[reason]}</span>}
                 {!SAID.has(reason) && <span className="details">{message}</span>}
             </div>

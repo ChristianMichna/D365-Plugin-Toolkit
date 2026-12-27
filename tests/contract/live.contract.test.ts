@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "vitest";
 import { createLiveEnvironment, type LiveEnvironment } from "../support/liveEnvironment";
+import { startLocalProgram } from "../support/localProgram";
 import { STAGES } from "../../src/core/steps";
 import { createDisk } from "../support/disk";
-import { openBuild, planVisit, repeatRealCall, watchAccount, toolContract, type ContractHost } from "./toolContract";
+import { openBuild, planVisit, repeatRealCall, stepThroughVisit, watchAccount, toolContract, type ContractHost } from "./toolContract";
 
 const SAMPLES = fileURLToPath(new URL("../../helper/Samples", import.meta.url));
 
@@ -79,6 +80,7 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
             host = {
                 ...live,
                 files: createDisk(),
+                startLocal: startLocalProgram,
                 folder: SAMPLES,
                 assembly: "PluginToolkit.Helper",
                 assemblyOfSteps: await assemblyWithImages(),
@@ -92,6 +94,7 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
             test("nothing stays after a trial, and the data does when the user wants it", async () => {
                 const build = await openBuild(host);
                 await planVisit(host, build);
+                await stepThroughVisit(host, build);
                 expect(await visits()).toHaveLength(0);
                 await planVisit(host, build, true);
                 const [visit, ...others] = await visits();

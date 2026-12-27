@@ -1,5 +1,6 @@
 /** What can run, and what has run. */
 import type { Run } from "../../app/runStore";
+import type { DebugState } from "../../app/debugStore";
 import type { WorkspaceState } from "../../app/workspaceStore";
 import type { KnownBuild } from "../../core/build";
 import { idOf, nameOf, type Target } from "../../core/run";
@@ -20,13 +21,18 @@ interface Props {
     shown: Run[];
     onSelect: (target: Target) => void;
     onShow: (run: Run) => void;
+    debug: DebugState;
+    /** Whether the run that waits is in view. */
+    isDebugShown: boolean;
+    onShowDebug: () => void;
     /** The test cases. */
     children: ReactNode;
 }
 
-export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow, children }: Props) {
+export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow, debug, isDebugShown, onShowDebug, children }: Props) {
     const m = useMessages();
     const { callers } = workspace;
+    const next = debug.place?.recording.steps[debug.place.open[0]?.step ?? -1];
     /** What tells a step from others that stand for the same change: the first of these that none of them shares. */
     const differenceOf = (step: PluginStep): string | null => {
         const steps = targets.flatMap((target) => target.step ?? []);
@@ -80,7 +86,22 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
             {children}
             <div className="stack tight" role="group" aria-label={m.list.runs}>
                 <h2 className="label">{m.list.runs}</h2>
-                {!runs.length && <p className="hint">{m.list.noRuns}</p>}
+                {debug.order && (
+                    <button type="button" className="row" aria-pressed={isDebugShown} onClick={onShowDebug}>
+                        <span className="mark warn">
+                            <Icon name={debug.phase === "stopped" ? "pause" : "play"} />
+                        </span>
+                        <span className="row-text">
+                            <span>
+                                {nameOf(debug.order.target)}
+                                {debug.order.target.step && `, ${debug.order.target.step.message}`}
+                            </span>
+                            <span className="secondary">{debug.phase === "stopped" && next ? m.debug.inList(next.line) : m.debug.running}</span>
+                        </span>
+                        <span className="secondary">{m.time(debug.at)}</span>
+                    </button>
+                )}
+                {!runs.length && !debug.order && <p className="hint">{m.list.noRuns}</p>}
                 {runs.map((run) => {
                     const { crash, steps } = run.recording;
                     const step = crash?.origin.step ?? null;

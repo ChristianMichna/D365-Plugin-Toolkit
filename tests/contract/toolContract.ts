@@ -6,6 +6,7 @@ import { endCapture, loadRealCallIds, loadRealCalls, startCapture, type RealCall
 import { loadValues } from "../../src/core/change";
 import { loadColumns } from "../../src/core/columns";
 import { loadCustomApis } from "../../src/core/customApis";
+import { startDebugging, type Stop } from "../../src/core/debug";
 import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
 import { checkNames } from "../../src/core/names";
 import { findRecords } from "../../src/core/records";
@@ -14,7 +15,7 @@ import { readSources, runTarget } from "../../src/core/run";
 import { loadMessage, loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
 import { idIn } from "../../src/core/webApi";
 
-export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files" | "localStore"> {
+export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files" | "localStore" | "startLocal"> {
     /** Of the sample builds. */
     folder: string;
     /** An assembly that a Custom API with one parameter belongs to. */
@@ -26,10 +27,30 @@ export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" |
     refusingStep: (message: "Create" | "Update", stage: Stage) => Promise<{ id: string; click: () => Promise<unknown> }>;
 }
 
-export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): Promise<Recording> => {
-    const inputs: Input[] = [{ name: "Account", type: "EntityReference", table: "account", value: host.account.id }];
-    return runTarget(host.files, host.actions, build, { className: "Contoso.Sales.PlanVisit", api: null, step: null }, inputs, keep);
+const visitOf = ({ account }: ContractHost, build: KnownBuild) => {
+    const inputs: Input[] = [{ name: "Account", type: "EntityReference", table: "account", value: account.id }];
+    return { build, target: { className: "Contoso.Sales.PlanVisit", api: null, step: null }, inputs };
 };
+
+export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): Promise<Recording> =>
+    runTarget(host.files, host.actions, { ...visitOf(host, build), keep });
+
+/** The same on this computer, from line to line. */
+export async function stepThroughVisit(host: ContractHost, build: KnownBuild): Promise<{ recording: Recording; stops: Stop[] }> {
+    const stops: Stop[] = [];
+    const session = startDebugging(host, visitOf(host, build), [], {
+        onStart: () => {},
+        onStop(stop) {
+            stops.push(stop);
+            session.resume("over");
+        },
+    });
+    try {
+        return { recording: await session.done, stops };
+    } finally {
+        await session.end();
+    }
+}
 
 /** Runs WatchAccount as a step that gets a new phone number, of the account of the host or of a new one with this id. */
 export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage, newId?: string): Promise<Recording> {
@@ -51,7 +72,7 @@ export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage
         { name: "telephone1", type: "String", value: "030 12 34" },
         ...(newId ? [{ name: "accountid", type: "Guid" as const, value: newId }] : []),
     ]);
-    return runTarget(host.files, host.actions, build, { className: step.className, api: null, step }, inputs, false);
+    return runTarget(host.files, host.actions, { build, target: { className: step.className, api: null, step }, inputs, keep: false });
 }
 
 export async function openBuild({ files, actions, folder }: ContractHost): Promise<KnownBuild> {
@@ -92,7 +113,7 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
         expect(await loadRealCallIds(client, id)).toContain(calls[0]?.id);
         expect(calls[0]).toMatchObject({ message, table: "account", error: expect.not.stringContaining("Exception") as string });
         const target = { className: "Contoso.Sales.WatchAccount", api: null, step };
-        return await runTarget(host.files, actions, await openBuild(host), target, [], false, calls[0]);
+        return await runTarget(host.files, actions, { build: await openBuild(host), target, inputs: [], keep: false, call: calls[0] });
     } finally {
         await actions.remove("sdkmessageprocessingstep", id);
     }
@@ -218,6 +239,23 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             return sources[file]!.lines[line - 1];
         };
         expect(lineOf(recording.calls[1]!)).toContain("service.Create(visit)");
+    });
+
+    test("on the computer of the user the code goes the same way and finds what it has written", async () => {
+        const build = await openBuild(host);
+        const inEnvironment = await planVisit(host, build);
+        const { recording, stops } = await stepThroughVisit(host, build);
+        expect(recording.crash).toBeNull();
+        const course = ({ steps, calls, outputs }: Recording) => ({
+            lines: steps.map(({ method, line }) => `${method} ${line}`),
+            calls: calls.map(({ message, table, error }) => [message, table, error]),
+            // Without the id of the new task.
+            outputs: outputs.map(({ name, text }) => [name, text.split(" ")[0]]),
+        });
+        expect(course(recording)).toEqual(course(inEnvironment));
+        expect(stops[0]!.open).toHaveLength(2);
+        const beforeTheEnd = stops.findLast(({ open }) => open.length === 2)!;
+        expect(beforeTheEnd.recording.calls.map(({ message }) => message)).toEqual(["Retrieve", "Create", "RetrieveMultiple"]);
     });
 
     test("a step before saving shows what it makes of the target", async () => {

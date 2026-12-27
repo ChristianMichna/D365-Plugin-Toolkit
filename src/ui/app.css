@@ -267,6 +267,11 @@ textarea.field {
     font-weight: 700;
 }
 
+.number.warn {
+    background: var(--warn-surface);
+    color: var(--warn);
+}
+
 .number.done {
     background: var(--good-surface);
     color: var(--good);
@@ -427,6 +432,10 @@ textarea.field {
 .side .label,
 .side .hint {
     padding: 0 10px;
+}
+
+.mark.warn {
+    color: var(--warn);
 }
 
 .mark.good {
@@ -667,6 +676,40 @@ textarea.field {
     font-size: 16px;
 }
 
+.controls .space {
+    flex-basis: 0;
+}
+
+.controls {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+}
+
+kbd {
+    margin-left: 2px;
+    color: var(--text-secondary);
+    font: 400 12px var(--font-mono);
+}
+
+.primary kbd {
+    color: inherit;
+}
+
+.open-call {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    border-radius: 8px;
+    background: var(--surface-raised);
+    font: 400 13px var(--font-mono);
+    overflow-wrap: anywhere;
+}
+
+.open-call[aria-pressed="true"] {
+    background: var(--accent-surface);
+}
+
 .outputs {
     display: flex;
     flex-wrap: wrap;
@@ -748,6 +791,10 @@ textarea.field {
     background: var(--accent-surface);
 }
 
+.code li.now.next {
+    background: var(--warn-surface);
+}
+
 .code li.now.bad {
     background: var(--bad-surface);
 }
@@ -761,6 +808,35 @@ textarea.field {
     font-size: 13px;
     overflow-wrap: anywhere;
     white-space: pre-wrap;
+}
+
+.breakpoint {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 24px;
+    height: 22px;
+}
+
+.dot,
+button.breakpoint::before {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+}
+
+.dot,
+button.breakpoint[aria-pressed="true"]::before {
+    background: var(--breakpoint);
+}
+
+button.breakpoint::before {
+    content: "";
+}
+
+.code li:hover button.breakpoint[aria-pressed="false"]::before,
+button.breakpoint[aria-pressed="false"]:focus-visible::before {
+    border: 1.5px solid var(--line-off);
 }
 
 .line-number {

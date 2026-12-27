@@ -111,18 +111,22 @@ export type HelperRequest =
 const TRIES = 8;
 const PAUSE_MS = 1_500;
 
-/** A trial run answers with an error, because only that makes Dataverse roll everything back. */
-export async function askHelper(actions: DataverseActions, request: HelperRequest): Promise<unknown> {
-    const packed = pack({ helper: version, ...request });
+export const packRequest = (request: HelperRequest): string => pack({ helper: version, ...request });
+
+export const askHelper = async (actions: DataverseActions, request: HelperRequest): Promise<unknown> =>
+    unpack(await sendToHelper(actions, packRequest(request)));
+
+/** Both are packed. A trial run answers with an error, because only that makes Dataverse roll everything back. */
+export async function sendToHelper(actions: DataverseActions, packed: string): Promise<string> {
     for (let tries = 1; ; tries++) {
         try {
             const { Answer } = (await actions.execute(API, { Request: packed })) as { Answer?: string };
             if (!Answer) throw new ProblemError("incomplete", "The answer of the helper is empty.");
-            return unpack(Answer);
+            return Answer;
         } catch (error) {
             const message = messageOf(error);
             const answer = /PTK1:([\w-]+)/.exec(message)?.[1];
-            if (answer) return unpack(answer);
+            if (answer) return answer;
             const other = /PTK1-VERSION:([\d.]+)/.exec(message)?.[1];
             if (!other) throw error;
             if (tries === TRIES) throw new ProblemError("switching", `Dataverse still answers with version ${other} of the helper.`);
