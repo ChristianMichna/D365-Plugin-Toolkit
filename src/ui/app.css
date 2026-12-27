@@ -1207,7 +1207,7 @@ button.time-row[aria-pressed="true"] {
     background: var(--scrim);
 }
 
-.ai-guide :is(h1, h2, h3, p, ol, ul) {
+.ai-guide :where(h1, h2, h3, p, ol, ul) {
     margin: 0;
 }
 
@@ -1266,7 +1266,7 @@ button.time-row[aria-pressed="true"] {
 .ai-actions {
     display: grid;
     gap: 18px;
-    margin-top: 16px !important;
+    margin-top: 16px;
     padding: 0;
     list-style: none;
 }
@@ -1328,14 +1328,14 @@ button.time-row[aria-pressed="true"] {
     overflow-wrap: anywhere;
 }
 
-.ai-side,
-.ai-side section {
+.ai-side {
     display: grid;
     align-content: start;
     gap: 24px;
 }
 
 .ai-side section {
+    display: grid;
     gap: 10px;
 }
 

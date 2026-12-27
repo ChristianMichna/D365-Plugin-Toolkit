@@ -458,6 +458,7 @@ export const en = {
         abilitiesHint: "Click an example to copy it, and change it to what you need.",
         copy: "Copy",
         copied: "Copied. Paste it into the chat with your AI.",
+        commandCopied: "Copied. Run it in a terminal, with your token in place of TOKEN.",
         copyFailed: "Copying did not work. The text is selected now, so press Ctrl+C.",
         close: "Close",
         effects: { reads: "Only reads", undone: "Rolled back" },
@@ -497,9 +498,9 @@ export const en = {
         connect: "Connect your AI once",
         steps: (connection: string | null) => [
             "Install the helper in this window, if you have not done that yet.",
-            'In the ToolBox around this tool, click the MCP icon at the bottom left and tick "Keep MCP Server Running".',
-            'Under "AI Clients", click "Connect" for Claude Desktop or Visual Studio Code.',
-            'Restart Claude Desktop. In Visual Studio Code, run "MCP: List Servers" and start "pptb".',
+            'At the bottom left of the ToolBox desktop app, click the MCP icon and tick "Keep MCP Server Running".',
+            'Under "AI Clients", click "Connect" for Claude Desktop (which needs Node.js for it) or Visual Studio Code.',
+            'Restart Claude Desktop. In Visual Studio Code, press Ctrl+Shift+P, choose "MCP: List Servers" and start "pptb".',
             connection === null
                 ? "Ask your question. The AI wants to know which connection of the ToolBox to use."
                 : `Ask your question. When the AI wants to know the connection, choose "${connection}".`,
@@ -508,9 +509,10 @@ export const en = {
         goodToKnow: "Good to know",
         toolName: "If your AI takes the wrong tool, name this one:",
         notes: [
-            "An AI needs the folder of your project. In Visual Studio Code or Claude Code it usually knows it already. Otherwise, write the path into your question.",
-            "An AI can neither install the helper nor keep the data of a run.",
-            "Calls of your code to other services are not rolled back.",
+            "An AI needs the folder of your project. In Visual Studio Code or Claude Code it usually knows it already, and can correct and build the code, too. Otherwise, write the path into your question.",
+            'An AI only works in environments that are set to "Dev" in PPTB. It can neither install the helper nor keep the data of a run.',
+            "It only knows the runs it has started itself, until the ToolBox closes.",
+            "Not rolled back are calls of your code to other services, and what it writes to elastic and virtual tables.",
             "Your AI reads real data of the environment, and that goes to its provider. Use one your company allows.",
         ],
     },

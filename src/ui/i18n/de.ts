@@ -444,6 +444,7 @@ export const de: Messages = {
         abilitiesHint: "Klick auf ein Beispiel, um es zu kopieren, und passe es an.",
         copy: "Kopieren",
         copied: "Kopiert. Füge es in den Chat mit deiner KI ein.",
+        commandCopied: "Kopiert. Führe ihn in einem Terminal aus, mit deinem Token statt TOKEN.",
         copyFailed: "Das Kopieren hat nicht geklappt. Der Text ist jetzt markiert, drücke also Strg+C.",
         close: "Schließen",
         effects: { reads: "Liest nur", undone: "Wird zurückgerollt" },
@@ -484,9 +485,9 @@ export const de: Messages = {
         connect: "KI einmal verbinden",
         steps: (connection) => [
             "Installiere den Helfer in diesem Fenster, falls noch nicht geschehen.",
-            "Klick in der ToolBox, die dieses Tool umgibt, unten links auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
-            "Klick unter „AI Clients“ bei Claude Desktop oder Visual Studio Code auf „Connect“.",
-            "Starte Claude Desktop neu. In Visual Studio Code führst du „MCP: List Servers“ aus und startest „pptb“.",
+            "Klick in der Desktop-App der ToolBox unten links auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
+            "Klick unter „AI Clients“ bei Claude Desktop (braucht dafür Node.js) oder Visual Studio Code auf „Connect“.",
+            "Starte Claude Desktop neu. In Visual Studio Code drückst du Strg+Umschalt+P, wählst „MCP: List Servers“ und startest „pptb“.",
             connection === null
                 ? "Stell deine Frage. Die KI will wissen, welche Verbindung der ToolBox sie nehmen soll."
                 : `Stell deine Frage. Will die KI die Verbindung wissen, wähle „${connection}“.`,
@@ -496,9 +497,10 @@ export const de: Messages = {
         goodToKnow: "Gut zu wissen",
         toolName: "Nimmt deine KI das falsche Tool, nenne ihr dieses:",
         notes: [
-            "Eine KI braucht den Ordner deines Projekts. In Visual Studio Code oder Claude Code kennt sie ihn meist schon. Sonst schreib den Pfad in deine Frage.",
-            "Eine KI kann weder den Helfer installieren noch die Daten eines Laufs behalten.",
-            "Aufrufe deines Codes an andere Dienste werden nicht zurückgerollt.",
+            "Eine KI braucht den Ordner deines Projekts. In Visual Studio Code oder Claude Code kennt sie ihn meist schon und kann den Code auch korrigieren und bauen. Sonst schreib den Pfad in deine Frage.",
+            "Eine KI arbeitet nur in Umgebungen, die in PPTB als „Dev“ eingetragen sind. Sie kann weder den Helfer installieren noch die Daten eines Laufs behalten.",
+            "Sie kennt nur die Läufe, die sie selbst gestartet hat, bis die ToolBox geschlossen wird.",
+            "Nicht zurückgerollt werden Aufrufe deines Codes an andere Dienste und was er in elastische und virtuelle Tabellen schreibt.",
             "Deine KI liest echte Daten der Umgebung, und die gehen an ihren Anbieter. Nimm eine, die deine Firma erlaubt.",
         ],
     },
