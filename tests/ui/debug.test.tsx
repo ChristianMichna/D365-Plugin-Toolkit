@@ -36,6 +36,10 @@ test("stops in the first line and goes on line by line, into a method and out of
     await user.keyboard("{Shift>}{F11}{/Shift}");
     await stopped(16);
     expect(value("limit")).toBe("50000");
+    // The line that crashes leaves the method, and the next stop says why.
+    await user.keyboard("{F10}");
+    await stopped(18, "PluginBase.cs");
+    expect(within(result()).getByText(/^Zeile 16 von ApproveOpportunity.cs hat eine NullReferenceException geworfen/)).toBeVisible();
     await click(/^Weiter/);
     expect(await screen.findByRole("heading", { name: "Absturz in Zeile 16 von ApproveOpportunity.cs" })).toBeVisible();
     expect(within(result()).getByText(/Auf deinem Rechner/)).toBeVisible();

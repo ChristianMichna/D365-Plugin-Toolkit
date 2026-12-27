@@ -175,6 +175,8 @@ export const en = {
         stoppedAt: (line: number, file: string) => `Stopped at line ${line} of ${file}`,
         stopped: "Stopped",
         stoppedHint: "Your code runs on your computer and waits for you.",
+        thrown: (type: string, message: string, where: { line: number; file: string } | null) =>
+            `${where ? `Line ${where.line} of ${where.file}` : "The code"} has thrown a ${type.replace(/^[\w.]*\./, "")}: ${message}`,
         inList: (line: number) => `Stopped at line ${line}`,
         running: "Running on your computer …",
         runningHint: "It stops at the next breakpoint.",

@@ -127,6 +127,8 @@ export const de: Messages = {
         stoppedAt: (line, file) => `Angehalten in Zeile ${line} von ${file}`,
         stopped: "Angehalten",
         stoppedHint: "Dein Code läuft auf deinem Rechner und wartet auf dich.",
+        thrown: (type, message, where) =>
+            `${where ? `Zeile ${where.line} von ${where.file}` : "Der Code"} hat eine ${type.replace(/^[\w.]*\./, "")} geworfen: ${message}`,
         inList: (line) => `Angehalten in Zeile ${line}`,
         running: "Läuft auf deinem Rechner …",
         runningHint: "Er hält am nächsten Haltepunkt an.",

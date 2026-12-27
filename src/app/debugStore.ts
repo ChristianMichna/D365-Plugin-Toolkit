@@ -15,6 +15,8 @@ export interface Place extends Stop {
     sources: Record<string, Source>;
     /** How often the run has stopped so far. It is also what tells one stop from the next. */
     number: number;
+    /** Exceptions the code has thrown since the stop before. They often are why it goes on somewhere else. */
+    thrown: Recording["exceptions"];
 }
 
 export interface DebugState {
@@ -61,6 +63,7 @@ export function createDebugStore(
             const at = Date.now();
             set({ phase: "starting", order, at, place: null, failure: null });
             let stops = 0;
+            let exceptions = 0;
             let sources: Record<string, Source> = {};
             const readNew = async (recording: Recording, build: KnownBuild) => {
                 const steps = recording.steps.filter(({ file }) => !(file in sources));
@@ -71,8 +74,10 @@ export function createDebugStore(
                 const build = await workspace.refresh();
                 const session = await startDebugging(host, { ...order, build, inputs: sent(order) }, get().breakpoints, (stop) => {
                     const number = ++stops;
+                    const thrown = stop.recording.exceptions.slice(exceptions);
+                    exceptions = stop.recording.exceptions.length;
                     void readNew(stop.recording, build).then((sources) => {
-                        if (isWanted() && number === stops) set({ phase: "stopped", place: { ...stop, target: order.target, build, sources, number } });
+                        if (isWanted() && number === stops) set({ phase: "stopped", place: { ...stop, target: order.target, build, sources, number, thrown } });
                     });
                 });
                 own.session = session;

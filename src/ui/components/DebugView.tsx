@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { DebugState, Place } from "../../app/debugStore";
 import type { Resume } from "../../core/debug";
 import { fileName } from "../file";
-import { useMessages } from "../i18n";
+import { useMessages, type Messages } from "../i18n";
 import { Icon, type IconName } from "./Icon";
 import { RecordingView } from "./RecordingView";
 
@@ -29,6 +29,14 @@ function useIsLong(isRunning: boolean): boolean {
         };
     }, [isRunning]);
     return isLong;
+}
+
+/** An exception leads to another place than the next line, so it is named. */
+function whyHere(place: Place | null, m: Messages["debug"]): string {
+    const thrown = place?.thrown.at(-1);
+    if (!thrown) return m.stoppedHint;
+    const step = place?.recording.steps[thrown.step ?? -1];
+    return m.thrown(thrown.type, thrown.message, step ? { line: step.line, file: fileName(step.file) } : null);
 }
 
 function Controls({ debug: { phase, place, resume, end } }: { debug: DebugState }) {
@@ -58,7 +66,7 @@ function Controls({ debug: { phase, place, resume, end } }: { debug: DebugState 
             </span>
             <div className="stack tight">
                 <h1>{phase === "starting" ? m.starting : isWaiting ? (next ? m.stoppedAt(next.line, fileName(next.file)) : m.stopped) : m.running}</h1>
-                <p className="hint">{phase === "starting" ? m.startingHint : isWaiting ? m.stoppedHint : m.runningHint}</p>
+                <p className="hint">{phase === "starting" ? m.startingHint : isWaiting ? whyHere(place, m) : m.runningHint}</p>
             </div>
             <span className="pill good">
                 <Icon name="undo" size={13} />
