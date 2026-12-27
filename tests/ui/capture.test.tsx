@@ -116,3 +116,14 @@ test("says when the settings of the environment are not back, and tries again", 
     expect(within(document.body).queryByRole("alert")).toBeNull();
     expect(world.plugintracelogsetting).toBe(0);
 }, 15_000);
+
+test("offers no second try while a new wait is on its way, which the try would end", async () => {
+    const { host, click } = await openWaiting();
+    refuseChanges(host);
+    await click("Nicht mehr warten");
+    expect(await screen.findByRole("button", { name: "Erneut versuchen" }, SOON)).toBeVisible();
+    host.actions.update = () => new Promise(() => {});
+    await click("Auf den nächsten Aufruf warten");
+    expect(await screen.findByRole("alert")).toHaveTextContent("vielleicht noch eingeschaltet");
+    expect(screen.queryByRole("button", { name: "Erneut versuchen" })).toBeNull();
+}, 15_000);

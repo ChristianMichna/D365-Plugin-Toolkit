@@ -33,7 +33,7 @@ export interface CaptureState {
 
 const PAUSE_MS = 2_000;
 const LONGEST_WAIT_MS = 10 * 60_000;
-/** Nothing can come after these. */
+/** Trying again does not help: nothing is recorded any more. */
 const GIVES_UP = new Set<Failure["reason"]>(["endedElsewhere", "noStep"]);
 /** One after the other. */
 const MOST_FAILURES = 3;
@@ -63,7 +63,7 @@ export function createCaptureStore(
             const done = inTurn(() => endCapture(host, address(), id));
             // Also when that is only after the time limit.
             void done.then(
-                (isClean) => isClean && set({ isClean, leftOn: null }),
+                (isClean) => set(isClean ? { isClean, leftOn: null } : { isClean }),
                 () => {},
             );
             const state = await loaded(QUERY_LIMIT_MS, done);
