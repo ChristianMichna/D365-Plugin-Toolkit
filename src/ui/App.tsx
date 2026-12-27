@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useStore } from "zustand";
 import { bindToEnvironment } from "../app/boundHost";
-import { createRunStore, earlierRuns, isSameInput, type Run } from "../app/runStore";
+import { createCaseStore } from "../app/caseStore";
+import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
+import { outcomeOf } from "../core/cases";
 import { isForEveryTable } from "../core/change";
-import { idOf, targetsOf, type Target } from "../core/run";
+import { idOf, prepare, targetsOf, type Target } from "../core/run";
+import { knownCases, type KnownCase } from "./cases";
+import { CaseBox } from "./components/CaseBox";
+import { CaseList } from "./components/CaseList";
 import { CompareView } from "./components/CompareView";
 import { Header } from "./components/Header";
 import { Icon } from "./components/Icon";
@@ -23,6 +28,7 @@ function createStores(host: WorkspaceHost) {
     return {
         workspace,
         runs: createRunStore(host, workspace.getState()),
+        cases: createCaseStore(host.localStore, workspace),
         client: host.client,
         onConnectionChange: host.onConnectionChange,
     };
@@ -63,8 +69,11 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const [stores] = useState(() => createStores(bindToEnvironment(host)));
     const workspace = useStore(stores.workspace);
     const runs = useStore(stores.runs);
+    const cases = useStore(stores.cases);
     const [selected, setSelected] = useState<Target | null>(null);
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+    /** How often a test case was opened, which fills the form anew. */
+    const [opened, setOpened] = useState(0);
     const [isSetup, setSetup] = useState(false);
     const m = useMessages();
 
@@ -87,6 +96,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const build = workspace.build.status === "ready" ? workspace.build.value : null;
     const callers = workspace.callers.status === "ready" ? workspace.callers.value : undefined;
     const targets = useMemo(() => (build ? targetsOf(build, callers) : []), [build, callers]);
+    const assembly = build?.assembly;
+    useEffect(() => void stores.cases.getState().load(), [stores, environment, assembly]);
     const areCallersKnown = workspace.callers.status === "ready" || workspace.callers.status === "failed";
     const isReady = helper.status === "ready" && helper.value.kind === "ready" && build !== null && !isSetup;
     const ofProject = runs.runs.filter((run) => run.build.assembly === build?.assembly);
@@ -104,6 +115,41 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
 
     /** With the step or the Custom API as it is now. */
     const again = (run: Run) => void runs.start({ ...run, target: targets.find((each) => keyOf(each) === keyOf(run.target)) ?? run.target });
+    const known = cases.cases.status === "ready" && build ? knownCases(cases.cases.value, targets, runs.attempts, build.builtAt) : [];
+    /** What the form or the run in view would send. */
+    const order = shown ?? (target && draft && { target, ...draft });
+    const key = order && orderKey(order);
+    const knownCase = known.find((each) => each.key === key) ?? null;
+    const attempt = runs.attempts[key ?? ""];
+    const outcome = shown ? outcomeOf(shown.recording) : attempt?.builtAt === build?.builtAt ? (attempt?.outcome ?? null) : null;
+    const canBeSaved =
+        order !== null &&
+        !(order.target.step && isForEveryTable(order.target.step)) &&
+        !Object.keys(prepare(order.target, order.inputs, order.record?.id ?? null).problems).length;
+    const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);
+    const caseBox = order && canBeSaved && cases.cases.status === "ready" && (
+        <CaseBox
+            key={key}
+            store={cases}
+            order={{ target: idOf(order.target), className: order.target.className, inputs: order.inputs, record: order.record }}
+            outcome={outcome}
+            known={knownCase}
+            names={known.map(({ testCase }) => testCase.name)}
+            onShowRun={outcome && lastRun ? () => runs.show(lastRun.id) : null}
+        />
+    );
+    const openCase = ({ testCase, order }: KnownCase) => {
+        if (!order) return;
+        setDrafts({ ...drafts, [keyOf(order.target)]: { inputs: order.typed, record: testCase.record, keep: false } });
+        setOpened(opened + 1);
+        select(order.target);
+    };
+    const runAll = () => {
+        const orders = known.flatMap(({ order, testCase }) =>
+            order && !Object.keys(order.problems).length ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [],
+        );
+        void runs.startAll(orders);
+    };
     const select = (each: Target) => {
         setSelected(each);
         runs.show(null);
@@ -130,7 +176,11 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                         shown={[shown, compared].flatMap((run) => run ?? [])}
                         onSelect={select}
                         onShow={(run) => runs.show(run.id)}
-                    />
+                    >
+                        {areCallersKnown && (
+                            <CaseList store={cases} cases={known} selected={knownCase} isRunning={runs.current !== null} onOpen={openCase} onRunAll={runAll} />
+                        )}
+                    </SideList>
                     {shown && compared ? (
                         <CompareView
                             before={compared}
@@ -147,6 +197,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             failure={runs.failure}
                             earlier={earlier.find((run) => isSameInput(run, shown)) ?? earlier[0] ?? null}
                             onCompare={(run) => runs.show(shown.id, run.id)}
+                            caseBox={caseBox}
                             onChange={() => {
                                 setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
                                 select(shown.target);
@@ -159,7 +210,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             <>
                                 <main className="run">
                                     <RunForm
-                                        key={keyOf(target)}
+                                        key={`${keyOf(target)} ${opened}`}
                                         target={target}
                                         environment={environment?.name ?? ""}
                                         draft={draft}
@@ -167,6 +218,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                                         client={stores.client}
                                         runs={runs}
                                     />
+                                    {caseBox}
                                 </main>
                                 {target.step && !isForEveryTable(target.step) && <StepPanel step={target.step} draft={draft} />}
                             </>

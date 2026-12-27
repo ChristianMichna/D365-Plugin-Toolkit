@@ -196,6 +196,8 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
     };
 }
 
+export const NEW_RECORD = "<new record>";
+
 const GUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 
 /** The ids of the records a call has created. */
@@ -214,6 +216,10 @@ const naming =
                 start.length < 8 ? "" : ([...names].find(([id]) => id.startsWith(start.toLowerCase()))?.[1] ?? start),
             );
 
+/** Texts of a run in which every record it has created has the same name instead of its id. */
+export const plainOf = ({ calls, newId }: Recording): Plain =>
+    naming(new Map([...calls.flatMap(createdBy), newId ?? ""].map((id) => [id.toLowerCase(), NEW_RECORD])));
+
 /** Which calls of the two runs belong together: those of the same line with the same request, and between them those of the same line. */
 function matchCalls(
     before: Recording,
@@ -223,8 +229,9 @@ function matchCalls(
 ): Pick<Comparison, "calls" | "plain"> {
     // A run without lines, or with a gap, does not know where all its calls come from.
     const arePlacesKnown = [before, after].every(({ calls }) => calls.every(({ step }) => step !== null));
-    const keysOf = ({ calls, steps, newId }: Recording, placeOf: PlaceOf, isKnown: IsKnown) => {
-        const plain = naming(new Map([...calls.flatMap(createdBy), newId ?? ""].map((id) => [id, "new record"])));
+    const keysOf = (recording: Recording, placeOf: PlaceOf, isKnown: IsKnown) => {
+        const { calls, steps } = recording;
+        const plain = plainOf(recording);
         return calls.map(({ step, message, table, request }): [string, string] => {
             const at = arePlacesKnown && step !== null ? steps[step] : undefined;
             const alike = [message, table, at && ((isKnown(at) && placeOf(at)) || "changed")].join(" ");

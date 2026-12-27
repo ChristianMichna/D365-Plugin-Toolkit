@@ -1,4 +1,5 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
+import { isExpected, outcomeOf, type Outcome } from "../cases";
 import { compareRuns, type ComparedRun, type Comparison } from "../compare";
 import { isSameText, type ChangedLine } from "../matching";
 import { shortName } from "../paths";
@@ -111,6 +112,28 @@ export function summaryOf(run: AgentRun) {
         caught: caught.slice(0, MOST_TRACES).map(({ step, type, message }) => ({ ...placeOf(run, step), type, message: cut(message, SHORT) })),
         steps: steps.length,
     });
+}
+
+/** How a test case ended. What was expected is only of interest when something else came of it. */
+export function caseReport(run: AgentRun, expected: Outcome | null) {
+    const { crash } = run.recording;
+    const outcome = outcomeOf(run.recording);
+    const isAsExpected = isExpected(expected, outcome);
+    const tell = ({ error, values, calls }: Outcome) =>
+        compact({
+            error: cutOrNull(error, LONG),
+            values: Object.fromEntries(values.map(({ name, text }) => [name, cutOrNull(text, SHORT)])),
+            calls,
+        });
+    return {
+        run: run.id,
+        result: isAsExpected ? "asExpected" : "otherResult",
+        ...(!isAsExpected && {
+            expected: expected ? tell(expected) : "no error",
+            got: tell(outcome),
+            ...(crash && { errorAt: placeOf(run, crash.origin.step) }),
+        }),
+    };
 }
 
 /** The names in the code that the environment does not have. */

@@ -36,7 +36,7 @@ export const createPptbLocalStore = (settings: Pick<ToolBoxAPI.SettingsAPI, "get
 
 export async function pptbEnvironment(connections: Pick<ToolBoxAPI.ConnectionsAPI, "getActiveConnection">): Promise<Environment | null> {
     const connection = await connections.getActiveConnection();
-    return connection && { id: `${connection.id} ${connection.url}`, name: connection.name, stage: connection.environment };
+    return connection && { id: `${connection.id} ${connection.url}`, address: connection.url, name: connection.name, stage: connection.environment };
 }
 
 export const onPptbConnectionChange =

@@ -105,10 +105,10 @@ describe("when PPTB gives the window another connection", () => {
     test("everything starts anew there", async () => {
         const { host, start } = await openProject();
         await start("Framework 2027");
-        act(() => host.connect({ id: "fabrikam", name: "Fabrikam", stage: "Production" }));
+        act(() => host.connect({ id: "fabrikam", address: "https://fabrikam.example", name: "Fabrikam", stage: "Production" }));
         expect(await screen.findByText(/„Fabrikam“ ist in PPTB als Production eingetragen/)).toBeVisible();
         expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
-        act(() => host.connect({ id: "adatum", name: "Adatum", stage: "Dev" }));
+        act(() => host.connect({ id: "adatum", address: "https://adatum.example", name: "Adatum", stage: "Dev" }));
         expect(await screen.findByRole("button", { name: "Ordner wählen" })).toBeVisible();
         expect(screen.getByText("Adatum")).toBeVisible();
     });

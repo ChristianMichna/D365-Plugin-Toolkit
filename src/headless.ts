@@ -4,7 +4,7 @@
  * stay readable until it closes.
  */
 import { createDisk } from "./adapters/node/disk";
-import { createPptbDataverseActions, createPptbDataverseClient, pptbEnvironment } from "./adapters/pptb/pptbHost";
+import { createPptbDataverseActions, createPptbDataverseClient, createPptbLocalStore, pptbEnvironment } from "./adapters/pptb/pptbHost";
 import { QUERY_LIMIT_MS, RUN_LIMIT_MS, within } from "./app/within";
 import { createAgentTool, type AgentAnswer, type AgentHost } from "./core/agent/agentTool";
 
@@ -25,6 +25,7 @@ function connect(connectionId: string | undefined): AgentHost {
         client: { getJson: (url) => within(QUERY_LIMIT_MS, client.getJson(url)) },
         actions: { ...actions, execute: (name, parameters) => within(RUN_LIMIT_MS, actions.execute(name, parameters)) },
         openFolder: createDisk,
+        localStore: createPptbLocalStore(toolboxAPI.settings),
         async loadEnvironment() {
             const environment = await within(QUERY_LIMIT_MS, pptbEnvironment(toolboxAPI.connections));
             // PPTB has one place for the objects of all calls, so that of two at once one can get those of the other.
