@@ -149,6 +149,11 @@ test("tells an upsert that creates a record from one that finds it, and new reco
     writes(["Update", "account", note("Offer\nAmount: 5\nCustomer: A\nThanks"), ""]);
     expect((await expectNow([written])).cases).toMatchObject([{ result: "otherResult" }]);
 
+    // A text can begin with an empty line.
+    const [begun, renamed] = ['  description: "\nHello world\nB: 1"', '  name: "A"'];
+    writes(["Update", "account", `account ${SERVICE}\n${renamed}\n${begun}`, ""]);
+    expect((await expectNow([{ ...written, text: `account ${SERVICE}\n${begun}\n${renamed}` }])).cases).toMatchObject([{ result: "asExpected" }]);
+
     // The mark for the rest of a long list belongs to none of its texts.
     const names = (columns: string) => `account ${SERVICE}\n${columns}`;
     const list = `  names: [21]\n${'    "x"\n'.repeat(20)}    …`;
@@ -194,7 +199,7 @@ test("compares a record in an output whatever the order of its columns, and a te
     const [one, two] = ['\n  account\n    city: "B"\n    name: "A"', '\n  account\n    city: "D"\n    name: "C"'];
     expect(await resultFor("EntityCollection", `[2]${one}${two}`, `[2]\n  account\n    name: "A"\n    city: "B"${two}`)).toBe("asExpected");
     expect(await resultFor("EntityCollection", `[2]${one}${two}`, `[2]${two}${one}`)).toBe("otherResult");
-    expect(await resultFor("string", '"He said "hi"\nB: 1\nA: 2"', '"He said "hi"\nA: 2\nB: 1"')).toBe("otherResult");
+    expect(await resultFor("string", '"He said "hi"\nA: 2\nB: 1\nC: 3"', '"He said "hi"\nB: 1\nA: 2\nC: 3"')).toBe("otherResult");
 });
 
 test("finds a target that was registered or named anew", async () => {

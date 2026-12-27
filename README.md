@@ -19,7 +19,7 @@ happened and compare two runs. Inputs can be saved as test cases and run again a
    For a step you pick a record and the columns that change. That is always a trial. The result shows what a step before saving has made of the `Target`.
 4. **Save test cases.** "Save as test case" keeps the inputs, and the result if you want it to be the same every time: the outputs, the changes of the `Target` and
    what the code writes in the environment. The ids of new records, dates such as 2027-01-31 and the order of
-   the calls do not count, nor what a recording leaves out, such as `RelatedEntities`, alternate keys and the values inside an `ExecuteMultiple`.
+   columns and calls do not count, nor what a recording leaves out, such as `RelatedEntities`, alternate keys and the values inside an `ExecuteMultiple`.
    Ids the code makes itself and passes on in such a request do count, so save a case like that without its result. "Run all" tries them with the newest build, always as trials, and says which ones do not come out as expected.
 
 The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes. Test cases stay in
