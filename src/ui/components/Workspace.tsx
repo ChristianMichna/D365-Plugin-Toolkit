@@ -6,7 +6,7 @@ import type { DebugState } from "../../app/debugStore";
 import type { DeskState } from "../../app/deskStore";
 import { enteredFor, NEW_DRAFT, undescribed } from "../../app/draft";
 import { orderKey, type Run, type RunState } from "../../app/runStore";
-import { beforeCorrection, type Work } from "../../app/work";
+import { beforeCorrection, withChangedValues, type Work } from "../../app/work";
 import type { KnownBuild } from "../../core/build";
 import type { RealCall } from "../../core/capture";
 import { caseTarget } from "../../core/cases";
@@ -83,6 +83,7 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
             known.flatMap(({ order, testCase }) => (order?.isFit ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [])),
         );
     const failure = runs.failure && orderKey(runs.failure.order) === key ? runs.failure : null;
+    const changedRun = withChangedValues(work);
     const compare = (run: Run) => shown && runs.show(shown.id, run.id);
     return (
         <div className="workspace">
@@ -139,6 +140,7 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
                     isNewBuild={earlier[0] !== undefined && earlier[0].build.builtAt !== shown?.build.builtAt}
                     before={beforeCorrection(work)}
                     onCompare={compare}
+                    onShowChanged={changedRun && (() => showRun(changedRun))}
                     isBeforeEnded={
                         debug.ended !== null &&
                         idOf(debug.ended.target) === idOf(tried) &&

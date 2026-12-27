@@ -1,11 +1,13 @@
 /** The helper as the file in which Dataverse takes solutions. */
 import { strToU8, zipSync } from "fflate";
+import { LISTENER } from "./listening";
 import { toBase64 } from "./wire";
 
 const NAME = "PluginToolkit.Helper";
-const PLUGIN = "PluginToolkit.RunApi";
 const ASSEMBLY_ID = "8e1d6c52-3b8f-4c0e-9f57-2a6f0b9d7c11";
+/** The plug-in behind the Custom API. */
 const TYPE_ID = "8e1d6c52-3b8f-4c0e-9f57-2a6f0b9d7c12";
+const PLUGINS = { "PluginToolkit.RunApi": TYPE_ID, [LISTENER]: "8e1d6c52-3b8f-4c0e-9f57-2a6f0b9d7c13" };
 /** Of helper/Helper/PluginToolkit.snk. */
 const KEY_TOKEN = "7bdd879f262489e1";
 const TITLE = "Plugin Toolkit (runs local plug-in builds for a test, Dev environments only)";
@@ -36,6 +38,15 @@ const manifest = (version: string) => `<ImportExportXml version="9.2" SolutionPa
 
 const DLL = `PluginAssemblies/PluginToolkitHelper-${ASSEMBLY_ID.toUpperCase()}/PluginToolkitHelper.dll`;
 
+const pluginType =
+    (version: string) =>
+    ([name, id]: [
+        string,
+        string,
+    ]) => `<PluginType AssemblyQualifiedName="${name}, ${NAME}, Version=${version}, Culture=neutral, PublicKeyToken=${KEY_TOKEN}" PluginTypeId="${id}" Name="${name}">
+<FriendlyName>${name}</FriendlyName>
+</PluginType>`;
+
 const customizations = (version: string) => `<ImportExportXml xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
 <Entities /><Roles /><Workflows /><FieldSecurityProfiles /><Templates /><EntityMaps /><EntityRelationships /><OrganizationSettings /><optionsets /><CustomControls />
 <SolutionPluginAssemblies>
@@ -45,9 +56,7 @@ const customizations = (version: string) => `<ImportExportXml xmlns:xsi="http://
 <IntroducedVersion>1.0.0.0</IntroducedVersion>
 <FileName>/${DLL}</FileName>
 <PluginTypes>
-<PluginType AssemblyQualifiedName="${PLUGIN}, ${NAME}, Version=${version}, Culture=neutral, PublicKeyToken=${KEY_TOKEN}" PluginTypeId="${TYPE_ID}" Name="${PLUGIN}">
-<FriendlyName>${PLUGIN}</FriendlyName>
-</PluginType>
+${Object.entries(PLUGINS).map(pluginType(version)).join("\n")}
 </PluginTypes>
 </PluginAssembly>
 </SolutionPluginAssemblies>

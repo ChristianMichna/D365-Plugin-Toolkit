@@ -35,17 +35,16 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
 
     const notes = new Map<string, unknown>();
 
-    /** The plug-in of the helper refuses everything that is no call of its Custom API. */
-    const refusingStep: ContractHost["refusingStep"] = async (message, stage, table) => {
+    const registerStep = async (className: string, message: "Create" | "Update", stage: keyof typeof STAGES, table?: "task", isAsync = false) => {
         const first = async (url: string) => ((await live.client.getJson(url)) as { value: Array<Record<string, string>> }).value[0]!;
-        const { plugintypeid } = await first("plugintypes?$select=plugintypeid&$filter=assemblyname eq 'PluginToolkit.Helper'");
+        const { plugintypeid } = await first(`plugintypes?$select=plugintypeid&$filter=typename eq '${className}'`);
         const { sdkmessageid } = await first(`sdkmessages?$select=sdkmessageid&$filter=name eq '${message}'`);
         const ofTable = `_sdkmessageid_value eq ${sdkmessageid} and primaryobjecttypecode eq '${table ?? "account"}'`;
         const { sdkmessagefilterid } = await first(`sdkmessagefilters?$select=sdkmessagefilterid&$filter=${ofTable}`);
         const id = await live.create("sdkmessageprocessingsteps", {
             name: "Plugin Toolkit: contract",
             stage: STAGES[stage],
-            mode: 0,
+            mode: isAsync ? 1 : 0,
             rank: 1,
             supporteddeployment: 0,
             ...(message === "Update" && { filteringattributes: "telephone1" }),
@@ -75,6 +74,11 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
         };
     };
 
+    /** The Custom API refuses everything that is no call of it, and the plug-in that listens does nothing without a configuration. */
+    const refusingStep: ContractHost["refusingStep"] = (message, stage, table) => registerStep("PluginToolkit.RunApi", message, stage, table);
+    const quietStep: ContractHost["quietStep"] = (isAsync) =>
+        registerStep("PluginToolkit.Listen", "Update", isAsync ? "PostOperation" : "PreOperation", undefined, isAsync);
+
     toolContract(
         async () => {
             live = await createLiveEnvironment(process.env.DATAVERSE_URL!);
@@ -89,6 +93,7 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
                 account: { id: await live.create("accounts", { name, telephone1: "030 99" }), name },
                 localStore: { get: (key) => Promise.resolve(notes.get(key) ?? null), set: (key, value) => Promise.resolve(void notes.set(key, value)) },
                 refusingStep,
+                quietStep,
             };
             return host;
         },

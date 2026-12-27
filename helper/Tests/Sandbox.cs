@@ -108,6 +108,17 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         rows.AddRange(before);
     }
 
+    /// <summary>Dataverse calls the step that listens along.</summary>
+    public void Listen(string configuration, IPluginExecutionContext call)
+    {
+        Call = call;
+        new Listen(configuration).Execute(this);
+        Call = null;
+    }
+
+    /// <summary>The one Dataverse makes. Null for the Custom API.</summary>
+    IPluginExecutionContext? Call { get; set; }
+
     static FaultException<OrganizationServiceFault> Refusal(string text) => new(new() { ErrorCode = -2147220891, Message = text }, new FaultReason(text));
 
     public Recorded Record(Request request)
@@ -128,7 +139,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
 
     public static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
-    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : type == typeof(IServiceEndpointNotificationService) ? System.Reflection.DispatchProxy.Create(type, typeof(Notifications)) : type.Name == "ILogger" ? System.Reflection.DispatchProxy.Create(type, typeof(Log)) : null;
+    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? Call ?? context : type.IsInstanceOfType(this) ? this : type == typeof(IServiceEndpointNotificationService) ? System.Reflection.DispatchProxy.Create(type, typeof(Notifications)) : type.Name == "ILogger" ? System.Reflection.DispatchProxy.Create(type, typeof(Log)) : null;
     IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId)
     {
         Users.Add(userId);
@@ -162,7 +173,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return own == null ? row : (Entity)typeof(Entity).GetMethod("ToEntity")!.MakeGenericMethod(own).Invoke(row, null)!;
     }
 
-    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ Values: [Guid id] }] } || row.Id == id)).Select(Typed)]);
+    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ AttributeName: var column, Values: [Guid id] }] } || (row.GetAttributeValue<object>(column) is EntityReference other ? other.Id : row.Id) == id)).Select(Typed)]);
     void IOrganizationService.Update(Entity entity)
     {
         if (isTakenBack) throw Refusal("ISV code reduced the open transaction count.");
@@ -184,6 +195,11 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
             return new RetrieveEntityResponse { ["EntityMetadata"] = table };
         }
         if (request.RequestName == "WhoAmI") return new OrganizationResponse { ["UserId"] = Users.Last() ?? TheSystem };
+        if (request is CreateRequest { Target: { LogicalName: "annotation" } note } && request.Parameters.ContainsKey("BypassBusinessLogicExecution"))
+        {
+            Assert.Equal("CustomSync,CustomAsync", request["BypassBusinessLogicExecution"]);
+            return new CreateResponse { ["id"] = ((IOrganizationService)this).Create(note) };
+        }
         if (!request.Parameters.ContainsKey("BypassBusinessLogicExecution")) return Plain(request);
         // The helper itself saves for the user who makes the change.
         Assert.Equal(Caller, Users.Last());

@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { createFakeHost } from "../../src/adapters/fake/fakeHost";
-import { demoWorld, type FakeWorld } from "../../src/adapters/fake/demoWorld";
+import { demoWorld, type FakeWorld, writtenCall } from "../../src/adapters/fake/demoWorld";
 import { createRunStore } from "../../src/app/runStore";
 import { createWorkspaceStore } from "../../src/app/workspaceStore";
 import { HELPER_VERSION, type Input } from "../../src/core/helper";
@@ -132,7 +132,7 @@ test("real calls run one after the other, and only one the user waits for shows 
     const { target } = await start(WORKING);
     const call = (id: string) => ({
         ...{ id, at: 0, message: "", table: null, save: "", depth: 1, error: null },
-        recorded: btoa(JSON.stringify({ message: "con_ApproveOpportunity", inputs: [{ value: WORKING }] })),
+        recorded: writtenCall("con_ApproveOpportunity", [{ value: WORKING }]),
     });
     let wanted = Infinity;
     const follow = (id: string, isAwaited = false) =>

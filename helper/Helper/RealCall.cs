@@ -10,8 +10,9 @@ using Microsoft.Xrm.Sdk;
 namespace PluginToolkit
 {
     /// <summary>
-    /// A call Dataverse has recorded for the profiler of plug-ins. It writes the context as numbered fields (Protocol Buffers), and the objects
-    /// of the SDK in them as binary XML. Microsoft does not describe the numbers, so everything a run depends on is checked.
+    /// A call as Dataverse records it for the profiler of plug-ins, or <see cref="Listen"/> for the window. Dataverse writes the context as numbered
+    /// fields (Protocol Buffers), and the objects of the SDK in them as binary XML. Microsoft does not describe the numbers, so everything a run
+    /// depends on is checked.
     /// </summary>
     sealed class RealCall : IPluginExecutionContext7
     {
@@ -57,6 +58,85 @@ namespace PluginToolkit
             PostEntityImagesCollection = Value<EntityImageCollection[]>(35) ?? new[] { PostEntityImages };
             OwningExtension = Value<EntityReference>(6);
             ParentContext = parts.TryGetValue(27, out var parent) ? new RealCall(parent) : null;
+        }
+
+        /// <summary>The way Dataverse does it, which leaves out what is empty.</summary>
+        /// <param name="owner">The step the call is for.</param>
+        public static byte[] Write(IPluginExecutionContext call, EntityReference owner)
+        {
+            var bytes = new MemoryStream();
+            var more = call as IPluginExecutionContext7;
+            void Number(int field, long number)
+            {
+                if (number == 0) return;
+                Raw(field << 3);
+                Raw(number);
+            }
+            void Raw(long number)
+            {
+                for (; number > 127; number >>= 7) bytes.WriteByte((byte)(number | 128));
+                bytes.WriteByte((byte)number);
+            }
+            void Part(int field, byte[] part)
+            {
+                Raw(field << 3 | 2);
+                Raw(part.Length);
+                bytes.Write(part, 0, part.Length);
+            }
+            void Text(int field, string text)
+            {
+                if (!string.IsNullOrEmpty(text)) Part(field, Encoding.UTF8.GetBytes(text));
+            }
+            void Id(int field, Guid? id)
+            {
+                if (id.HasValue && id != Guid.Empty) Text(field, id.ToString());
+            }
+            void Value<T>(int field, T value) where T : class
+            {
+                if (value == null) return;
+                var packed = new MemoryStream();
+                using (var xml = XmlDictionaryWriter.CreateBinaryWriter(packed)) new DataContractSerializer(typeof(T)).WriteObject(xml, value);
+                Part(field, packed.ToArray());
+            }
+            Number(1, call.Mode);
+            Number(2, call.IsInTransaction ? 1 : 0);
+            Id(5, call.CorrelationId);
+            Value(6, owner);
+            Value(7, call.PostEntityImages);
+            Value(8, call.PreEntityImages);
+            Id(9, call.PrimaryEntityId);
+            Id(10, call.OrganizationId);
+            Text(11, call.OrganizationName);
+            Id(12, call.OperationId);
+            Id(13, call.BusinessUnitId);
+            Id(14, call.InitiatingUserId);
+            Value(15, call.SharedVariables);
+            Value(16, call.OutputParameters);
+            Value(17, call.InputParameters);
+            Text(18, call.SecondaryEntityName);
+            Id(19, call.RequestId);
+            Text(20, call.PrimaryEntityName);
+            Text(21, call.MessageName);
+            Number(22, call.Depth);
+            Number(23, call.IsolationMode);
+            Id(24, call.UserId);
+            Text(25, call.OperationCreatedOn.ToString(CultureInfo.InvariantCulture));
+            Number(26, call.Stage);
+            if (call.ParentContext != null) Part(27, Write(call.ParentContext, call.ParentContext.OwningExtension));
+            if (more == null) return bytes.ToArray();
+            Id(28, more.UserAzureActiveDirectoryObjectId);
+            Id(29, more.InitiatingUserAzureActiveDirectoryObjectId);
+            Id(30, more.InitiatingUserApplicationId);
+            Id(31, more.PortalsContactId);
+            Number(32, more.IsPortalsClientCall ? 1 : 0);
+            Id(33, more.AuthenticatedUserId);
+            Value(34, more.PreEntityImagesCollection);
+            Value(35, more.PostEntityImagesCollection);
+            Text(36, more.InitiatingUserAgent);
+            Text(37, more.EnvironmentId);
+            Id(38, more.TenantId);
+            Number(39, more.IsApplicationUser ? 1 : 0);
+            return bytes.ToArray();
         }
 
         static long Number(BinaryReader fields)

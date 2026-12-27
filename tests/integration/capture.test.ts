@@ -2,6 +2,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { click, demoWorld, type FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { createFakeHost } from "../../src/adapters/fake/fakeHost";
 import { createCaptureStore } from "../../src/app/captureStore";
+import { HELPER_VERSION } from "../../src/core/helper";
 import { createWorkspaceStore, type WorkspaceHost } from "../../src/app/workspaceStore";
 
 const STEP = "6f1c2a40-0000-4000-8000-0000000057e0";
@@ -14,6 +15,7 @@ async function openWindow(host: WorkspaceHost, onCall: Parameters<typeof createC
 
 async function openCapture(change: (world: FakeWorld) => void = () => {}) {
     const world = demoWorld();
+    world.helper = HELPER_VERSION;
     change(world);
     const host = createFakeHost(world);
     /** What the calls that came in have ended with. */
@@ -21,8 +23,13 @@ async function openCapture(change: (world: FakeWorld) => void = () => {}) {
     const store = await openWindow(host, (step, { error }) => step === STEP && came.push(error));
     await store.getState().open(STEP);
     const settings = () => ({ log: world.plugintracelogsetting, isMarked: world.steps[0]!.enablepluginprofiler });
+    /** What the helper has in the environment to listen. */
+    const listening = () => ({
+        steps: world.steps.filter(({ plugintypeid }) => plugintypeid.typename === "PluginToolkit.Listen").length,
+        notes: world.notes.length,
+    });
     const isWaiting = () => vi.waitFor(() => expect(store.getState().phase).toBe("waiting"));
-    return { world, host, store, settings, isWaiting, came };
+    return { world, host, store, settings, listening, isWaiting, came };
 }
 
 afterEach(() => void vi.useRealTimers());
@@ -57,6 +64,53 @@ test("hands over each call that comes in until the user stops it, but none from 
     await done;
     expect(settings()).toEqual({ log: 0, isMarked: false });
     expect(store.getState().calls).toMatchObject({ value: [{ error: null }, { error: "The phone number is not complete." }, { error: "From before." }] });
+});
+
+test("a call that goes well is there long before Dataverse has logged it, and comes only once", async () => {
+    vi.useFakeTimers();
+    const { world, store, listening, isWaiting, came } = await openCapture((world) => (world.logsAfterMs = 20_000));
+    const done = store.getState().wait();
+    await isWaiting();
+    click(world, STEP);
+    // A refused one is taken back with everything it has written.
+    click(world, STEP, "The phone number is not complete.");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(came).toEqual([null]);
+    expect(store.getState().calls).toMatchObject({ value: [{ message: "Update", table: "account", depth: 1, error: null }] });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(came).toEqual([null, "The phone number is not complete."]);
+    expect(store.getState().calls).toMatchObject({ value: [{}, {}] });
+    expect(listening()).toEqual({ steps: 1, notes: 1 });
+    store.getState().stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(listening()).toEqual({ steps: 0, notes: 0 });
+});
+
+test("the log says later that an asynchronous call has failed", async () => {
+    vi.useFakeTimers();
+    const { world, store, isWaiting, came } = await openCapture((world) => (world.logsAfterMs = 20_000));
+    void store.getState().wait();
+    await isWaiting();
+    click(world, STEP, "No task for it.", { isAsync: true });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(store.getState().calls).toMatchObject({ value: [{ error: null }] });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(store.getState().calls).toMatchObject({ value: [{ error: "No task for it." }] });
+    expect(came).toEqual([null]);
+});
+
+test("a call comes again when another plug-in has changed its values after the helper has heard it", async () => {
+    vi.useFakeTimers();
+    const { world, store, isWaiting, came } = await openCapture((world) => (world.logsAfterMs = 20_000));
+    void store.getState().wait();
+    await isWaiting();
+    click(world, STEP, null, { changedTo: "+49301234" });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(came).toEqual([null]);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(came).toEqual([null, null]);
+    expect(store.getState().calls).toMatchObject({ value: [{ recorded: world.log[0]!.profile }] });
 });
 
 test("waits again after an answer that did not come", async () => {
@@ -134,12 +188,29 @@ test("gives up after ten minutes and puts the settings back", async () => {
 });
 
 test("the next window puts back what a closed one has left on", async () => {
-    const { host, store, settings, isWaiting } = await openCapture((world) => (world.plugintracelogsetting = 1));
+    const { world, host, store, settings, listening, isWaiting } = await openCapture((world) => (world.plugintracelogsetting = 1));
     void store.getState().wait();
     await isWaiting();
+    click(world, STEP);
+    expect(listening()).toEqual({ steps: 1, notes: 1 });
     const next = await openWindow(host);
     await next.getState().restore();
     expect(settings()).toEqual({ log: 1, isMarked: false });
+    expect(listening()).toEqual({ steps: 0, notes: 0 });
+});
+
+test("leaves the wait of somebody else alone after an update of the tool", async () => {
+    const { host, store, listening, isWaiting } = await openCapture();
+    void store.getState().wait();
+    await isWaiting();
+    // Versions before did not listen, so what they have noted names no listener.
+    const colleague = { ...host, localStore: createFakeHost().localStore };
+    const ofBefore = { id: null, at: 0, isSettled: true, step: STEP, isMarked: true, organization: "", setting: 2 };
+    await colleague.localStore.set("capture|https://contoso.example", ofBefore);
+    const window = await openWindow(colleague);
+    await window.getState().restore();
+    expect(await colleague.localStore.get("capture|https://contoso.example")).toBeNull();
+    expect(listening()).toMatchObject({ steps: 1 });
 });
 
 test.each(["sdkmessageprocessingstep", "organization"])("puts everything back when Dataverse changes the %s only after the tool has given up", async (slow) => {
@@ -259,13 +330,13 @@ test("ends the wait when the step is not recorded any more, or is gone", async (
     let done = store.getState().wait();
     await isWaiting();
     world.steps[0]!.enablepluginprofiler = false;
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(6000);
     await done;
     expect(store.getState().failure).toMatchObject({ reason: "endedElsewhere" });
     done = store.getState().wait();
     await isWaiting();
     world.steps.shift();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(6000);
     await done;
     expect(store.getState().failure).toMatchObject({ reason: "noStep" });
 });
@@ -353,10 +424,12 @@ test("a query without an answer now and then does not end the wait", async () =>
 });
 
 test("a setting somebody else has changed in the meantime stays", async () => {
+    vi.useFakeTimers();
     const { world, store, settings, isWaiting } = await openCapture();
     const done = store.getState().wait();
     await isWaiting();
     world.plugintracelogsetting = 1;
+    await vi.advanceTimersByTimeAsync(6000);
     await done;
     expect(store.getState().failure).toMatchObject({ reason: "endedElsewhere" });
     expect(settings()).toEqual({ log: 1, isMarked: false });

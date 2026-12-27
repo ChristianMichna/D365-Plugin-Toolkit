@@ -72,6 +72,25 @@ test("runs the new code with every real call by itself, and the newest does not 
     await waitFor(() => expect(world.plugintracelogsetting).toBe(0), SOON);
 }, 20_000);
 
+test("runs a call once more when another plug-in has changed its values, and says so", async () => {
+    const { world, run, click, user } = await openWaiting((world) => (world.logsAfterMs = 2000));
+    clickInApp(world, STEP, null, { changedTo: "030 99" });
+    await waitFor(() => expect(value("telephone1")).toBe('"0301234"'), SOON);
+    expect(await result().findByText(/Ein anderes Plugin hat die Werte/, undefined, SOON)).toBeVisible();
+    // What the user looks at stays until they want to see the other one.
+    expect(value("telephone1")).toBe('"0301234"');
+    expect(calls()).toHaveLength(1);
+    await click("Lauf mit den geänderten Werten zeigen");
+    expect(value("telephone1")).toBe('"03099"');
+    expect(result().queryByText(/Ein anderes Plugin hat die Werte/)).toBeNull();
+    // From now on the call has the right values, whichever run is in view.
+    await click("Frühere Läufe");
+    await user.click(runs()[1]!);
+    expect(value("telephone1")).toBe('"0301234"');
+    await run();
+    expect(value("telephone1")).toBe('"03099"');
+}, 20_000);
+
 test("what the user looks at stays in view while a real call is on its way", async () => {
     const { world, host, click, choose } = await openWaiting();
     const { isStarted, goOn } = holdRuns(host);

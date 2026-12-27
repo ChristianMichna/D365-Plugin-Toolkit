@@ -77,7 +77,9 @@ public class RealCallTests
         Fields((14, Sandbox.Caller), (17, Packed(new ParameterCollection())), (21, "Update"), (26, 20)),
     };
 
-    static Request Run(byte[] call, string message = "Update", int stage = 20)
+    internal static byte[] Update => Written("Update", 20, Account(Sandbox.Account, "030 1"), new Entity("account", Sandbox.Account) { ["telephone1"] = "030 0" }, parent: Written("Update", 30, Account(Sandbox.Account, "030 1")));
+
+    internal static Request Run(byte[] call, string message = "Update", int stage = 20)
     {
         var request = StepTests.Run(message, stage, new Input());
         request.Inputs = [];
