@@ -1,6 +1,6 @@
 /** The tool inside the Power Platform ToolBox. The host signs in and attaches the token; the tool never sees it. */
 import { messageOf, ProblemError, type Problem } from "../../core/errors";
-import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles, StartLocalProgram } from "../../core/ports";
+import type { CopyText, DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles, StartLocalProgram } from "../../core/ports";
 
 /** True when the tool runs inside PPTB. */
 export const hasPptbHost = () => "dataverseAPI" in window && "toolboxAPI" in window;
@@ -35,6 +35,12 @@ export const createPptbLocalStore = (settings: Pick<ToolBoxAPI.SettingsAPI, "get
     get: (key) => settings.get(key) as Promise<unknown>,
     set: (key, value) => settings.set(key, value),
 });
+
+/** Works where the page itself may not touch the clipboard. */
+export const createPptbCopyText =
+    (utils: Pick<ToolBoxAPI.UtilsAPI, "copyToClipboard">): CopyText =>
+    (text) =>
+        utils.copyToClipboard(text);
 
 export async function pptbEnvironment(connections: Pick<ToolBoxAPI.ConnectionsAPI, "getActiveConnection">): Promise<Environment | null> {
     const connection = await connections.getActiveConnection();

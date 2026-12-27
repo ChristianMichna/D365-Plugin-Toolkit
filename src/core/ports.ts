@@ -35,6 +35,9 @@ export interface LocalStore {
     set(key: string, value: unknown): Promise<void>;
 }
 
+/** Puts a text into the clipboard of the user. */
+export type CopyText = (text: string) => Promise<void>;
+
 export interface Environment {
     /** Another one for every connection and address. */
     id: string;

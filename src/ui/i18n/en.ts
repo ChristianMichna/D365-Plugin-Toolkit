@@ -451,6 +451,68 @@ export const en = {
     moment: (iso: string, behavior?: DateBehavior) => shownMoment("en", iso, behavior),
     exactTime: (at: number) => exactTime("en", at),
     time: (at: number) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }),
+    aiGuide: {
+        open: "Use with AI",
+        title: "What an AI can do with the Plugin Toolkit",
+        abilities: "What you can ask",
+        abilitiesHint: "Click an example to copy it, and change it to what you need.",
+        copy: "Copy",
+        copied: "Copied. Paste it into the chat with your AI.",
+        copyFailed: "Copying did not work. Select the text and press Ctrl+C.",
+        close: "Close",
+        effects: { reads: "Only reads", undone: "Rolled back" },
+        /** By the name of the action in pptb.config.json. */
+        actions: {
+            list: {
+                title: "See what can run",
+                text: "Names the plug-ins, Custom APIs and steps of your build, and what they need as input.",
+                ask: ["Which plug-ins in this project run when an account changes?"],
+            },
+            check: {
+                title: "Find wrong names",
+                text: "Looks up the tables and columns your code uses in the environment, without running it.",
+                ask: ["Does my plug-in project use tables or columns that this environment does not have?"],
+            },
+            run: {
+                title: "Run code and find the error",
+                text: "Runs your local code in the environment. Your AI gets the line that failed and the variables before it.",
+                ask: ["Run the plug-in that checks phone numbers for an account with the number 030 1234. If it fails, correct it, build it and run it again."],
+            },
+            recording: {
+                title: "Go through a run",
+                text: "Reads what each line has set, and what the code has asked Dataverse and got back.",
+                ask: ["In which line does the discount become 0, and why?"],
+            },
+            compare: {
+                title: "Compare two runs",
+                text: "Finds the step from which two runs differ, such as before and after a correction.",
+                ask: ["What does the code do differently since your correction?"],
+            },
+            test: {
+                title: "Run your test cases",
+                text: "Runs the test cases you have saved in this window and names those that come out differently now.",
+                ask: ["Run my test cases. Does everything still come out as expected?"],
+            },
+        },
+        connect: "Connect your AI once",
+        steps: (connection: string | null) => [
+            'Click the MCP icon at the bottom left of the ToolBox and tick "Keep MCP Server Running".',
+            'Under "AI Clients", click "Connect" for Claude Desktop or Visual Studio Code.',
+            'Restart Claude Desktop. In Visual Studio Code, run "MCP: List Servers" and start "pptb".',
+            connection === null
+                ? "Ask your question. The AI wants to know which connection of the ToolBox to use."
+                : `Ask your question. When the AI wants to know the connection, choose "${connection}".`,
+        ],
+        claudeCode: 'For Claude Code, run this command instead of steps 2 and 3. For TOKEN, put in the "Auth Header Value" from the MCP page of the ToolBox.',
+        goodToKnow: "Good to know",
+        toolName: "If your AI takes the wrong tool, name this one:",
+        notes: [
+            "An AI needs the folder of your project. In Visual Studio Code or Claude Code it usually knows it already.",
+            "Install the helper in this window first. An AI cannot do that, and it cannot keep the data of a run.",
+            "Calls of your code to other services are not rolled back.",
+            "Your AI reads real data of the environment, and that goes to its provider. Use one your company allows.",
+        ],
+    },
 };
 
 export type Messages = typeof en;

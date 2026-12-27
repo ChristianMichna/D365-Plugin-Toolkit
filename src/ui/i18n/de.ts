@@ -437,4 +437,68 @@ export const de: Messages = {
     moment: (iso, behavior) => shownMoment("de", iso, behavior),
     exactTime: (at) => exactTime("de", at),
     time: (at) => new Date(at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" }),
+    aiGuide: {
+        open: "Mit KI nutzen",
+        title: "Was eine KI mit dem Plugin Toolkit kann",
+        abilities: "Das kannst du fragen",
+        abilitiesHint: "Klick auf ein Beispiel, um es zu kopieren, und passe es an.",
+        copy: "Kopieren",
+        copied: "Kopiert. Füge es in den Chat mit deiner KI ein.",
+        copyFailed: "Das Kopieren hat nicht geklappt. Markiere den Text und drücke Strg+C.",
+        close: "Schließen",
+        effects: { reads: "Liest nur", undone: "Wird zurückgerollt" },
+        actions: {
+            list: {
+                title: "Sehen, was sich ausführen lässt",
+                text: "Nennt die Plugins, Custom APIs und Steps deines Builds und welche Eingaben sie brauchen.",
+                ask: ["Welche Plugins in diesem Projekt laufen, wenn sich eine Firma ändert?"],
+            },
+            check: {
+                title: "Falsche Namen finden",
+                text: "Schlägt die Tabellen und Spalten aus deinem Code in der Umgebung nach, ohne ihn auszuführen.",
+                ask: ["Benutzt mein Plugin-Projekt Tabellen oder Spalten, die es in dieser Umgebung nicht gibt?"],
+            },
+            run: {
+                title: "Code ausführen und den Fehler finden",
+                text: "Führt deinen lokalen Code in der Umgebung aus. Deine KI bekommt die Zeile mit dem Fehler und die Variablen davor.",
+                ask: [
+                    "Führ das Plugin, das Telefonnummern prüft, für eine Firma mit der Nummer 030 1234 aus. Schlägt es fehl, korrigiere es, bau es und führ es noch einmal aus.",
+                ],
+            },
+            recording: {
+                title: "Einen Lauf durchgehen",
+                text: "Liest, was jede Zeile gesetzt hat und was der Code Dataverse gefragt und zurückbekommen hat.",
+                ask: ["In welcher Zeile wird der Rabatt 0, und warum?"],
+            },
+            compare: {
+                title: "Zwei Läufe vergleichen",
+                text: "Findet den Schritt, ab dem sich zwei Läufe unterscheiden, etwa vor und nach einer Korrektur.",
+                ask: ["Was macht der Code seit deiner Korrektur anders?"],
+            },
+            test: {
+                title: "Deine Testfälle ausführen",
+                text: "Führt die Testfälle aus, die du in diesem Fenster gespeichert hast, und nennt die, bei denen jetzt etwas anderes herauskommt.",
+                ask: ["Führ meine Testfälle aus. Kommt noch überall das Erwartete heraus?"],
+            },
+        },
+        connect: "KI einmal verbinden",
+        steps: (connection) => [
+            "Klick unten links in der ToolBox auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
+            "Klick unter „AI Clients“ bei Claude Desktop oder Visual Studio Code auf „Connect“.",
+            "Starte Claude Desktop neu. In Visual Studio Code führst du „MCP: List Servers“ aus und startest „pptb“.",
+            connection === null
+                ? "Stell deine Frage. Die KI will wissen, welche Verbindung der ToolBox sie nehmen soll."
+                : `Stell deine Frage. Will die KI die Verbindung wissen, wähle „${connection}“.`,
+        ],
+        claudeCode:
+            "Für Claude Code führst du statt Schritt 2 und 3 diesen Befehl aus. Für TOKEN setzt du den „Auth Header Value“ von der MCP-Seite der ToolBox ein.",
+        goodToKnow: "Gut zu wissen",
+        toolName: "Nimmt deine KI das falsche Tool, nenne ihr dieses:",
+        notes: [
+            "Eine KI braucht den Ordner deines Projekts. In Visual Studio Code oder Claude Code kennt sie ihn meist schon.",
+            "Installiere zuerst den Helfer in diesem Fenster. Das kann eine KI nicht, und sie kann die Daten eines Laufs nicht behalten.",
+            "Aufrufe deines Codes an andere Dienste werden nicht zurückgerollt.",
+            "Deine KI liest echte Daten der Umgebung, und die gehen an ihren Anbieter. Nimm eine, die deine Firma erlaubt.",
+        ],
+    },
 };

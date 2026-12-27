@@ -205,6 +205,7 @@ export function createFakeHost(world: FakeWorld = demoWorld()) {
         ...createFakeLocal(world, (request) => answer(world, request)),
         files: createFiles(world),
         localStore: createFakeLocalStore(),
+        copyText: (text: string) => navigator.clipboard.writeText(text),
         loadEnvironment: () => Promise.resolve(world.environment),
         onConnectionChange(listener: () => void) {
             listeners.add(listener);

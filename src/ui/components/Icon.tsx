@@ -18,6 +18,8 @@ const PATHS = {
     over: "M2.500 9a5.500 5.500 0 0 1 11 0M13.500 9l-3-1M13.500 9l1-3M8 13v.1",
     into: "M8 2v8M5 7l3 3 3-3M8 13.500v.1",
     out: "M8 10V2M5 5l3-3 3 3M8 13.500v.1",
+    bot: "M3 6h10v7.500H3zM8 6V3M8 2.500v.1M6 9v1M10 9v1M1.500 8.500v2.500M14.500 8.500v2.500",
+    copy: "M5.500 5.500h8v8h-8zM3 10.500h-.5v-8h8V3",
     chat: "M2.500 3h11v8H7l-3 2.500V11H2.500z",
 };
 export type IconName = keyof typeof PATHS;
