@@ -15,7 +15,7 @@ happened and compare two runs. A trial run can also stop at breakpoints and go o
    and nothing of it stays.
 2. **Choose the folder** of your project. The tool finds the newest build, and the Custom APIs and steps that call it. It reads files only there, and writes none.
 3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
-   "Compare with earlier run" then puts both runs next to each other: what has changed in the code, what came of it, and the line after which they went different ways.
+   After a run that kept its data the same button starts a trial run. "Compare with earlier run" then puts both runs next to each other: what has changed in the code, what came of it, and the line after which they went different ways.
    For a step you pick a record and the columns that change, or wait for a real click in the app and run your code with exactly what Dataverse gave the plug-in there.
    That is always a trial. The result shows what a step before saving has made of the `Target`.
 4. **Save test cases.** "Save as test case" keeps the inputs, and the result if you want it to be the same every time: the outputs, the changes of the `Target` and
