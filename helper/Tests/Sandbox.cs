@@ -114,11 +114,12 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         Created.Add(entity);
         return Guid.NewGuid();
     }
-    /// <summary>A copy of what is asked for, so that a forgotten column shows and a later change does not.</summary>
+    /// <summary>A copy of what is asked for, so that a forgotten column shows and a later change does not. The id comes always, as in Dataverse.</summary>
     Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet)
     {
         var copy = new Entity(entityName, id);
         copy.Attributes.AddRange(Find(entityName, id).Attributes.Where(column => columnSet.AllColumns || columnSet.Columns.Contains(column.Key)));
+        copy[entityName + "id"] = id;
         return Typed(copy);
     }
 
@@ -150,13 +151,19 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         if (target.Contains("nothing")) throw new InvalidOperationException("'account' entity doesn't contain attribute with Name = 'nothing'");
         if (request is UpdateRequest)
         {
-            foreach (var (column, value) in target.Attributes) Find(target.LogicalName, target.Id)[column] = value;
+            var row = Find(target.LogicalName, target.Id);
+            foreach (var (column, value) in target.Attributes) row[column] = value;
+            row["modifiedby"] = Known(Caller);
             return new UpdateResponse();
         }
-        var id = Guid.NewGuid();
-        rows.Add(new(target.LogicalName, id) { Attributes = [.. target.Attributes] });
-        return new CreateResponse { ["id"] = id };
+        Assert.NotEqual(Guid.Empty, target.Id);
+        rows.Add(new(target.LogicalName, target.Id) { Attributes = [.. target.Attributes, new("ownerid", Known(Caller)), new("creditonhold", false)] });
+        return new CreateResponse { ["id"] = target.Id };
     }
+
+    /// <summary>Dataverse knows the name of a user when it reads a record.</summary>
+    static EntityReference Known(Guid user) => new("systemuser", user) { Name = "Anna Berger" };
+
     void IOrganizationService.Associate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
     void IOrganizationService.Disassociate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
 

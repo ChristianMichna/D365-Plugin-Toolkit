@@ -90,13 +90,35 @@ public class StepTests
         var sandbox = new Sandbox();
         var target = Change(("name", "Fabrikam"), ("telephone1", "1 2"));
         target.Value = null!;
-        Assert.Equal(["telephone1"], sandbox.Record(Run("Create", 20, target)).Raw.Target.Select(column => column.Name));
+        var before = sandbox.Record(Run("Create", 20, target));
+        Assert.Equal(["telephone1"], before.Raw.Target.Select(column => column.Name));
         Assert.Empty(sandbox.Saved);
+        // Dataverse has already chosen the id.
+        Assert.Matches("accountid: (?!0{8})", before.Values("WatchAccount.Run", "target").Last());
+        Assert.DoesNotContain("accountid", sandbox.Record(Run("Create", 10, target)).Values("WatchAccount.Run", "target").Last());
 
         var run = sandbox.Record(Run("Create", 40, target, After));
         Assert.Null(run.Error);
         Assert.Equal(((EntityReference)sandbox.Created.Single()["regardingobjectid"]).Id.ToString(), run.Output("id"));
         Assert.Contains($"accountid: {run.Output("id")}", run.Values("WatchAccount.Run", "target").Last());
+    }
+
+    [Theory]
+    [InlineData("Update", "modifiedby")]
+    [InlineData("Create", "ownerid")]
+    public void After_saving_the_target_has_what_Dataverse_has_filled_in_and_names_no_user(string message, string column)
+    {
+        var target = Change(("telephone1", "1"));
+        if (message == "Create") target.Value = null!;
+        var sandbox = new Sandbox();
+        sandbox.Row("account")["ownerid"] = new EntityReference("systemuser", Sandbox.Caller);
+        var given = sandbox.Record(Run(message, 40, target, After)).Values("WatchAccount.Run", "target").First();
+        Assert.Contains($"{column}: systemuser {Sandbox.Caller}", given);
+        Assert.DoesNotContain("Anna Berger", given);
+        // A change does not hand over an owner that stays.
+        Assert.Equal(message == "Create", given.Contains("ownerid"));
+        // What the table fills in by itself is only known to Dataverse.
+        Assert.DoesNotContain("creditonhold", given);
     }
 
     [Fact]
@@ -181,17 +203,17 @@ public class StepTests
     }
 
     [Theory]
-    [InlineData(10, 0, false)]
-    [InlineData(20, 0, true)]
-    [InlineData(40, 0, true)]
-    [InlineData(40, 1, false)]
-    public void A_step_knows_where_it_runs(int stage, int mode, bool isInTransaction)
+    [InlineData(10, 0, false, " ")]
+    [InlineData(20, 0, true, "Update 30")]
+    [InlineData(40, 0, true, "Update 30")]
+    [InlineData(40, 1, false, "Update 30")]
+    public void A_step_knows_where_it_runs(int stage, int mode, bool isInTransaction, string operation)
     {
         var request = Run("Update", stage, Change(("telephone1", "1")), After);
         request.Step.Mode = mode;
         request.Step.Id = Sandbox.StepId.ToString();
         var trace = (string)new Sandbox().Record(request).Events("t").Last()[2];
-        Assert.Equal($"{Sandbox.Account} mode {mode} in transaction {isInTransaction}, step {Sandbox.StepId}", trace);
+        Assert.Equal($"{Sandbox.Account} mode {mode} in transaction {isInTransaction}, step {Sandbox.StepId}, within {operation}", trace);
     }
 
     [Fact]

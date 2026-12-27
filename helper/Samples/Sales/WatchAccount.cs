@@ -19,7 +19,7 @@ namespace Contoso.Sales
         protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
         {
             trace.Trace("{0} of {1} in stage {2}, secure configuration: {3}", context.MessageName, context.PrimaryEntityName, context.Stage, secret);
-            trace.Trace("{0} mode {1} in transaction {2}, step {3}", context.PrimaryEntityId, context.Mode, context.IsInTransaction, context.OwningExtension.Id);
+            trace.Trace("{0} mode {1} in transaction {2}, step {3}, within {4} {5}", context.PrimaryEntityId, context.Mode, context.IsInTransaction, context.OwningExtension.Id, context.ParentContext?.MessageName, context.ParentContext?.Stage);
             if (context.MessageName == "SetState")
             {
                 context.OutputParameters["name"] = ((IPluginExecutionContext4)context).PreEntityImagesCollection[0]["before"]["name"];

@@ -34,7 +34,8 @@ The helper (`helper/`) is a small Custom API. It gets a build with the call and
   2,000 steps.
 
 For a step on Create, Update or Delete, the helper plays the part of Dataverse: it takes the images from the record, and hands over `Target`, stage, user and
-configurations. Before a step in PostOperation it really makes the change, inside the transaction that is rolled back, so that the code finds it. Other
+configurations. Before a step in PostOperation it really makes the change, inside the transaction that is rolled back, so that the code finds it, and adds the
+owner, status, users and times that Dataverse sets to `Target`. Before that, these are missing, and default values of other columns always are. Other
 plug-ins stay out of that, and your user needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). The secure configuration is
 never in the request or the recording as a whole: there it says "(secure configuration)". A part of it that the plug-in takes out can still show, and one of
 less than four characters always does. A new record can use up a number of an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` cannot be run,

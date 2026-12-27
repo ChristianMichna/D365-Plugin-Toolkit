@@ -14,7 +14,11 @@ namespace PluginToolkit
     /// </summary>
     sealed class StepRun
     {
+        const int InTransaction = 20;
         const int AfterSaving = 40;
+        /// <summary>What Dataverse fills in by itself in every table that has the column.</summary>
+        static readonly string[] FilledAlways = { "modifiedby", "modifiedon" };
+        static readonly string[] FilledAtFirst = { "createdby", "createdon", "ownerid", "owningbusinessunit", "owninguser", "statecode", "statuscode" };
 
         readonly IOrganizationServiceFactory factory;
         readonly Guid caller;
@@ -52,26 +56,35 @@ namespace PluginToolkit
             var system = factory.CreateOrganizationService(null);
             var table = Table == null ? null : ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;
             var record = target as Entity;
-            if (Record != Guid.Empty)
-            {
-                if (record != null && table != null) record[table.PrimaryIdAttribute] = Record;
-                Take(system, Before, image => image.Type != 1);
-            }
+            if (Record != Guid.Empty) Take(system, table, Before, image => image.Type != 1);
+            var isNew = Step.Message == "Create" && record != null;
+            // Dataverse chooses the id before the first step, and puts it into the columns when the transaction begins.
+            if (isNew && Record == Guid.Empty) Record = record.Id = Guid.NewGuid();
+            if (record != null && table != null && Record != Guid.Empty && !(isNew && Step.Stage < InTransaction)) record[table.PrimaryIdAttribute] = Record;
             if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
             {
                 if (table.DataProviderId != null || (table.TableType ?? "Standard") != "Standard")
                     throw new InvalidPluginExecutionException("The run would have to change the record itself, and Dataverse cannot take that back in an elastic or virtual table like " + Table + ".");
                 request["BypassBusinessLogicExecution"] = "CustomSync";
-                OrganizationResponse saved;
-                try { saved = factory.CreateOrganizationService(caller).Execute(request); }
+                try { factory.CreateOrganizationService(caller).Execute(request); }
                 catch (Exception refused) { throw new InvalidPluginExecutionException("Dataverse refuses the change itself, before the plug-in runs: " + refused.Message, refused); }
-                if (saved is CreateResponse created)
+                if (isNew) outputs["id"] = Record;
+                if (record != null)
                 {
-                    record[table.PrimaryIdAttribute] = outputs["id"] = Record = record.Id = created.id;
+                    FillIn(record, system.Retrieve(Table, Record, new ColumnSet(true)), isNew ? FilledAlways.Concat(FilledAtFirst) : FilledAlways);
+                    Take(system, table, After, image => image.Type != 0);
                 }
-                if (!(request is DeleteRequest)) Take(system, After, image => image.Type != 0);
             }
             given = Columns(record);
+        }
+
+        static void FillIn(Entity record, Entity saved, IEnumerable<string> columns)
+        {
+            foreach (var column in columns.Where(column => saved.Contains(column) && !record.Contains(column)))
+            {
+                // A target never names the records it points to.
+                record[column] = saved[column] is EntityReference other ? new EntityReference(other.LogicalName, other.Id) : saved[column];
+            }
         }
 
         /// <summary>Null for a message whose effect only Dataverse knows. The plug-in then runs without it.</summary>
@@ -93,10 +106,14 @@ namespace PluginToolkit
             return copy;
         }
 
-        void Take(IOrganizationService system, EntityImageCollection images, Func<Image, bool> isWanted)
+        void Take(IOrganizationService system, EntityMetadata table, EntityImageCollection images, Func<Image, bool> isWanted)
         {
             foreach (var image in (Step.Images ?? new List<Image>()).Where(isWanted))
-                images[image.Alias] = system.Retrieve(Table, Record, image.Columns == null ? new ColumnSet(true) : new ColumnSet(image.Columns.ToArray()));
+            {
+                var taken = images[image.Alias] = system.Retrieve(Table, Record, image.Columns == null ? new ColumnSet(true) : new ColumnSet(image.Columns.ToArray()));
+                // A query always answers with the id, an image only has the columns it was registered with.
+                if (image.Columns?.Contains(table.PrimaryIdAttribute) == false) taken.Attributes.Remove(table.PrimaryIdAttribute);
+            }
         }
 
         static Dictionary<string, string> Columns(Entity record) =>

@@ -8,6 +8,7 @@ namespace PluginToolkit
     {
         readonly IPluginExecutionContext real;
         readonly Guid primaryEntityId;
+        int stage;
 
         /// <summary>Null for a Custom API.</summary>
         public StepRun Step { get; }
@@ -15,18 +16,29 @@ namespace PluginToolkit
         public RunContext(IPluginExecutionContext real, Request request, IOrganizationServiceFactory factory)
         {
             this.real = real;
+            stage = request.Step?.Stage ?? real.Stage;
+            ParentContext = real.ParentContext;
             var inputs = InputParameters = Inputs.Read(request.Inputs);
             if (request.Step != null)
             {
                 Step = new StepRun(request.Step, inputs, real.UserId, factory);
                 MessageName = request.Step.Message;
                 PrimaryEntityName = Step.Table ?? "none";
+                ParentContext = stage < 20 ? null : Operation();
                 return;
             }
             MessageName = request.Message;
             var target = inputs.TryGetValue("Target", out var value) ? value as EntityReference ?? (value as Entity)?.ToEntityReference() : null;
             PrimaryEntityName = target?.LogicalName ?? real.PrimaryEntityName;
             primaryEntityId = target?.Id ?? real.PrimaryEntityId;
+        }
+
+        /// <summary>From the transaction on, Dataverse calls a step from within the operation that has set it off.</summary>
+        RunContext Operation()
+        {
+            var operation = (RunContext)MemberwiseClone();
+            operation.stage = 30;
+            return operation;
         }
 
         public string MessageName { get; }
@@ -36,8 +48,8 @@ namespace PluginToolkit
         public string PrimaryEntityName { get; }
         public Guid PrimaryEntityId => Step?.Record ?? primaryEntityId;
 
-        public int Stage => Step?.Step.Stage ?? real.Stage;
-        public IPluginExecutionContext ParentContext => real.ParentContext;
+        public int Stage => stage;
+        public IPluginExecutionContext ParentContext { get; }
         public int Mode => Step?.Step.Mode ?? real.Mode;
         public int IsolationMode => real.IsolationMode;
         public int Depth => real.Depth;
