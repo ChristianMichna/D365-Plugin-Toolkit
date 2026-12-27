@@ -28,12 +28,12 @@ export function verdictOf(before: Run, after: Run, { failure, plain }: Compariso
     const [was, is] = [before.recording.crash, after.recording.crash];
     if (was && !is) return "fixed";
     if (!was && is) return "broken";
-    if (failure) return failure === "same" ? "sameFailure" : failure === "other" ? "otherFailure" : "someFailure";
+    if (failure) return failure;
     const isSame = (one: ChangedColumn[], other: ChangedColumn[]) =>
         one.length === other.length &&
-        one.every(({ name, type, text }, index) => {
-            const is = other[index];
-            return name === is?.name && type === is.type && isSameText(text && plain.before(text), is.text && plain.after(is.text));
+        one.every(({ name, type, text }) => {
+            const is = other.find((each) => each.name === name);
+            return is && type === is.type && isSameText(text && plain.before(text), is.text && plain.after(is.text));
         });
     const [{ outputs, target }, fresh] = [before.recording, after.recording];
     return isSame(outputs, fresh.outputs) && isSame(target, fresh.target) && !changed.length ? "sameResult" : "otherResult";

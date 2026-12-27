@@ -53,8 +53,8 @@ export interface Comparison {
     isOtherBuild: boolean;
     /** Without them there is no way to compare. A run has none without a PDB, or when it ends before the code of the plug-in. */
     haveSteps: boolean;
-    /** Whether both failed with the same error at the same place. Unknown when only the error is the same. Null unless both failed. */
-    failure: "same" | "other" | "unknown" | null;
+    /** What two runs that both failed have different: the error, or only the line it came from, as far as that is known. Null unless both failed. */
+    failure: "sameError" | "otherPlace" | "otherError" | null;
     /** How many steps on changed lines were passed over up to there. Nothing on the other side stands for them. */
     passed: { before: number; after: number };
     /** The variables that got another value on the common way, each with the first one. */
@@ -352,15 +352,13 @@ export function compareRuns(before: ComparedRun, after: ComparedRun, nameRecord 
         const isSameMessage = (one: string, other: string) => isSameText(plain.before(one), plain.after(other));
         const isSameError =
             was.origin.type === is.origin.type && isSameMessage(was.origin.message, is.origin.message) && isSameMessage(was.message, is.message);
-        if (!isSameError) return "other";
+        if (!isSameError) return "otherError";
         const placeOf = ({ steps }: Recording, { origin }: typeof was, placeIn: PlaceOf) => {
             const at = origin.step === null ? undefined : steps[origin.step];
             return at && !matched.unknownFiles.includes(at.file) ? placeIn(at) : undefined;
         };
         const [one, other] = [placeOf(old, was, matched.placeBefore), placeOf(fresh, is, matched.placeAfter)];
-        // Which of the changed lines stand for each other nobody knows.
-        if (one === undefined || other === undefined || (one === null && other === null)) return "unknown";
-        return one === other ? "same" : "other";
+        return one === undefined || other === undefined || one === other ? "sameError" : "otherPlace";
     };
     return {
         isOtherBuild: matched.isOtherBuild,

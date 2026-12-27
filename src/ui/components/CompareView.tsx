@@ -1,5 +1,5 @@
 /** Two runs next to each other: what came of them, what has changed in the code, and from where on they went different ways. */
-import { useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { Failure } from "../../app/loadable";
 import { isSameInput, isSameStep, type Run } from "../../app/runStore";
 import { changesTarget } from "../../core/change";
@@ -13,12 +13,16 @@ import { useMessages, type Messages } from "../i18n";
 import { Diff } from "./Diff";
 import { FailureNote } from "./LoadState";
 
+const CUT = /…$/m;
+
 const MOST_VALUES = 5;
 const MOST_CALLS = 5;
 /** Of the variables at the place where the runs part. The ones changed last come first. */
 const MOST_VARIABLES = 4;
 
 const toCompare = ({ recording, sources, build }: Run): ComparedRun => ({ recording, sources, builtAt: build.builtAt, root: build.root });
+
+const namesAfter = (list: Array<{ name: string }>, count: number) => list.slice(count).map(({ name }) => name);
 
 const crashStep = ({ recording: { crash, steps } }: Run) => (crash && crash.origin.step !== null ? steps[crash.origin.step] : undefined);
 
@@ -30,7 +34,7 @@ const codeOf = ({ sources }: Run, file: string): string[] | null => {
 
 const callName = ({ message, table }: Call) => [message, table].filter(Boolean).join(" ");
 
-function Outcome({ run }: { run: Run }) {
+function Outcome({ run, plain }: { run: Run; plain: (text: string) => string }) {
     const m = useMessages();
     const { crash } = run.recording;
     const step = crashStep(run);
@@ -44,10 +48,12 @@ function Outcome({ run }: { run: Run }) {
     return (
         <>
             <strong className="mark bad">{step ? m.result.crashAt(step.line, fileName(step.file)) : m.result.crash}</strong>
-            <div>{crash.origin.message}</div>
+            <div>
+                {plain(crash.origin.message)} <span className="technical">{crash.origin.type}</span>
+            </div>
             {crash.message !== crash.origin.message && (
                 <div className="hint">
-                    {m.result.reported} {crash.message}
+                    {m.result.reported} {plain(crash.message)}
                 </div>
             )}
         </>
@@ -104,7 +110,7 @@ function Exit({ run, of, plain, label }: { run: Run; of: NonNullable<Comparison[
                             {name} = {plain(firstLine(text))}
                         </span>
                     ))}
-                    {variables.length > MOST_VARIABLES && <span className="hint">{m.compare.more(variables.length - MOST_VARIABLES)}</span>}
+                    {variables.length > MOST_VARIABLES && <span className="hint">{m.compare.more(namesAfter(variables, MOST_VARIABLES))}</span>}
                     {setBy(recording, of.step).map(({ name, text }) => (
                         <strong key={name} className="mono mark good">
                             {name} = {plain(firstLine(text))}
@@ -114,7 +120,7 @@ function Exit({ run, of, plain, label }: { run: Run; of: NonNullable<Comparison[
             )}
             {thrown && (
                 <strong className="mark bad">
-                    {thrown.type}: {thrown.message}
+                    {thrown.type}: {plain(thrown.message)}
                 </strong>
             )}
             {/* A method that is called can be done before its caller fails. */}
@@ -131,7 +137,7 @@ function ChangedCall({ change: { before, after }, places }: { change: CallChange
     const isInBoth = before !== null && after !== null;
     const parts = [
         { label: m.code.request, was: before?.request, is: after?.request },
-        ...(isInBoth ? [{ label: m.code.answer, was: before.answer, is: after.answer }] : []),
+        { label: m.code.answer, was: before?.answer, is: after?.answer },
         { label: m.code.refused, was: before?.error, is: after?.error },
     ];
     const place = after ? places.after : places.before;
@@ -157,6 +163,11 @@ function ChangedCall({ change: { before, after }, places }: { change: CallChange
     );
 }
 
+/** The recording ends a long text or list with "…". */
+const hasCutTexts = ({ outputs, target, calls }: Run["recording"]): boolean =>
+    [...outputs, ...target].some(({ text }) => text && CUT.test(text)) ||
+    calls.some(({ request, answer }) => CUT.test(request) || (answer && CUT.test(answer)));
+
 /** What the comparison leaves open. */
 function Limits({ before, after, comparison }: { before: Run; after: Run; comparison: Comparison }) {
     const m = useMessages().compare;
@@ -173,7 +184,9 @@ function Limits({ before, after, comparison }: { before: Run; after: Run; compar
         unknownFiles.length > 0 && m.unknownFiles(namesOf(unknownFiles)),
         !isOtherBuild && parting && unseen.length > 0 && m.noCode(namesOf(unseen)),
         haveSteps && isOtherBuild && !changes.length && !unknownFiles.length && m.hiddenChange,
-        until !== null && m.until(until, passed.before + passed.after > 0),
+        until === 0 && m.noWay,
+        until && m.until(until, passed.before + passed.after > 0),
+        both.some(({ recording }) => hasCutTexts(recording)) && m.cut,
         both.some(({ recording }) => recording.valuesUntil !== null) && m.noValues,
         !isSameStep(before, after) && m.otherStep,
     ].filter((text) => typeof text === "string");
@@ -197,6 +210,9 @@ interface Props {
 
 export function CompareView({ before, after, earlier, failure, onBefore, onBack }: Props) {
     const m = useMessages();
+    const title = useRef<HTMLHeadingElement>(null);
+    // The button that has opened this is gone.
+    useEffect(() => title.current?.focus(), []);
     const comparison = useMemo(() => compareRuns(toCompare(before), toCompare(after), m.compare.newRecord), [before, after, m]);
     const changed = useMemo(() => changedCalls(comparison, before, after), [comparison, before, after]);
     const { changes, parting, passed, values, until, plain, haveSteps, isOtherBuild } = comparison;
@@ -215,7 +231,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
     type Row = [string, (run: Run, other: Run) => ReactNode];
     const targetRow: Row = [m.compare.target, (run, other) => <Values of={shown(run, run.recording.target)} others={shown(other, other.recording.target)} />];
     const rows: Row[] = [
-        [m.compare.result, (run) => <Outcome run={run} />],
+        [m.compare.result, (run) => <Outcome run={run} plain={plainOf(run)} />],
         [m.result.outputs, (run, other) => <Values of={shown(run, run.recording.outputs)} others={shown(other, other.recording.outputs)} />],
         ...(after.target.step && changesTarget(after.target.step) ? [targetRow] : []),
         [m.compare.calls, ({ recording }) => <Calls of={recording.calls} />],
@@ -226,7 +242,9 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             <section className="panel stack">
                 <div className="line spread">
                     <div>
-                        <h1>{m.compare[verdictOf(before, after, comparison, changed)]}</h1>
+                        <h1 ref={title} tabIndex={-1}>
+                            {m.compare[verdictOf(before, after, comparison, changed)]}
+                        </h1>
                         <p className="hint">
                             {nameOf(after.target)}. {isSameInput(before, after) ? m.compare.sameInputs : m.compare.otherInputs}{" "}
                             {isOtherBuild ? m.compare.builds(m.exactTime(before.build.builtAt), m.exactTime(after.build.builtAt)) : m.compare.sameBuild}
@@ -281,6 +299,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             {changes.length > 0 && (
                 <section className="panel stack">
                     <h2>{m.compare.code}</h2>
+                    <p className="hint">{m.compare.onlyVisited}</p>
                     {changes.map(({ file, lines }) => (
                         <div key={file} className="stack tight">
                             <span className="technical">{fileName(file)}</span>
@@ -331,7 +350,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
                             ))}
                         </tbody>
                     </table>
-                    {values.length > MOST_VALUES && <p className="hint">{m.compare.more(values.length - MOST_VALUES)}</p>}
+                    {values.length > MOST_VALUES && <p className="hint">{m.compare.more(namesAfter(values, MOST_VALUES))}</p>}
                 </section>
             )}
             {changed.length > 0 && (
@@ -344,7 +363,16 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
                             places={{ before: placeOf(before, pair.before?.step), after: placeOf(after, pair.after?.step) }}
                         />
                     ))}
-                    {changed.length > MOST_CALLS && <p className="hint">{m.compare.more(changed.length - MOST_CALLS)}</p>}
+                    {changed.length > MOST_CALLS && (
+                        <p className="hint">
+                            {m.compare.more(
+                                changed.slice(MOST_CALLS).flatMap(({ before: was, after: is }) => {
+                                    const call = is ?? was;
+                                    return call ? [callName(call)] : [];
+                                }),
+                            )}
+                        </p>
+                    )}
                 </section>
             )}
         </main>

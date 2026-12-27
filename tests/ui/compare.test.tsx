@@ -154,42 +154,77 @@ test("does not call the code the same when nothing is known about it", async () 
     expect(screen.queryByText(/ist gleich/)).toBeNull();
 });
 
-describe("two runs that fail", () => {
+describe("two runs that fail tell", () => {
     const code = ["if (isLarge)", "    Log();", "service.Update(row);"];
 
-    test("in another way when the next error comes at the same line", async () => {
+    test("another error at the same line", async () => {
         await compareInWindow(
             (world) => build(world, code, ...failing([line(1), line(3)], "'contoso_nme' is no attribute")),
             (world) => build(world, code, ...failing([line(1), line(3)], "Principal user is missing prvWriteAccount")),
         );
-        expect(verdict()).toBe("Der Lauf stürzt jetzt anders ab");
+        expect(verdict()).toBe("Der Lauf stürzt jetzt mit einem anderen Fehler ab");
     });
 
-    test("in the same way when only the way there was another one", async () => {
+    test("the same error when only the way there was another one", async () => {
         await compareInWindow(
             (world) => build(world, code, ...failing([line(1), line(3)], "No.")),
             (world) => build(world, code, ...failing([line(1), line(2), line(3)], "No.")),
         );
-        expect(verdict()).toBe("Der Lauf stürzt immer noch genauso ab");
+        expect(verdict()).toBe("Der Lauf stürzt immer noch mit dem gleichen Fehler ab");
         expect(screen.getByRole("heading", { name: "Ab hier laufen beide auseinander" })).toBeVisible();
     });
 
-    test("in another way when the same error comes from another line", async () => {
+    test("the same error at another line", async () => {
         await compareInWindow(
             (world) => build(world, code, ...failing([line(1)], "No.")),
             (world) => build(world, code, ...failing([line(1), line(3)], "No.")),
         );
-        expect(verdict()).toBe("Der Lauf stürzt jetzt anders ab");
+        expect(verdict()).toBe("Der Lauf stürzt jetzt mit dem gleichen Fehler in einer anderen Zeile ab");
     });
 });
 
-test("two runs that fail with the same error on changed lines only fail still, because nobody knows whether it is the same place", async () => {
+test("the same error on changed lines claims nothing about the place", async () => {
     await compareInWindow(
         (world) => build(world, ["Load();", "Check(value.Value);", "End();"], ...failing([line(1), line(2)], "No.")),
         (world) =>
             build(world, ["Load();", "Check(value?.Value ?? 0);", "var name = account.Name.Trim();", "End();"], ...failing([line(1), line(2), line(3)], "No.")),
     );
-    expect(verdict()).toBe("Der Lauf stürzt immer noch ab");
+    expect(verdict()).toBe("Der Lauf stürzt immer noch mit dem gleichen Fehler ab");
+});
+
+test("says that something else may have changed when two builds went through the same code", async () => {
+    const code = ["End();"];
+    await compareInWindow(
+        (world) => build(world, code, [line(1)]),
+        (world) => {
+            build(world, ["Other();"], [line(1)]);
+            build(world, code, [line(1)]);
+        },
+    );
+    expect(screen.getByText(/ist gleich\. Etwas anderes kann sich geändert haben/)).toBeVisible();
+});
+
+test("says why there are no lines, and that later values were not read", async () => {
+    await compareInWindow(
+        (world) => {
+            build(world, ["End();"], []);
+            for (const path of [...world.files.keys()]) if (path.endsWith(".pdb")) world.files.delete(path);
+        },
+        (world) => build(world, ["End();"], [line(1), ["novalues"]]),
+    );
+    expect(screen.getByText(/keine Zeilen aufgezeichnet, weil sein Build keine PDB hat/)).toBeVisible();
+    expect(screen.getByText(/Spätere Werte sind nicht verglichen/)).toBeVisible();
+});
+
+test("outputs in another order are no difference", async () => {
+    const [one, other] = ["A", "B"].map((name) => ({ name, type: "Int32", text: "1" }));
+    await compareInWindow(
+        (world) => build(world, ["End();"], [line(1)], { outputs: [one!, other!] }),
+        (world) => build(world, ["End();"], [line(1)], { outputs: [other!, one!] }),
+    );
+    expect(verdict()).toBe("Beide Läufe kommen zum gleichen Ergebnis");
+    // Whoever reads with the keyboard goes on here.
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
 });
 
 test("a run that ends before the plug-in has started is not called one without a PDB", async () => {
@@ -240,6 +275,7 @@ test("a text that only one recording has cut is no difference", async () => {
         (world) => build(world, ["Create();"], [line(1), ["c", 1, "Create", "task", "a".repeat(900), null, null, 0, 1]]),
     );
     expect(verdict()).toBe("Beide Läufe kommen zum gleichen Ergebnis");
+    expect(screen.getByText(/hat lange Texte oder Listen gekürzt/)).toBeVisible();
 });
 
 test("names the line that has thrown, also when a method it called ran last", async () => {
