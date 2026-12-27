@@ -12,8 +12,8 @@ toolContract(() => {
         assembly: "Contoso.Sales",
         assemblyOfSteps: "Contoso.Sales",
         account: { id: String(accountid), name: String(name) },
-        refusingStep(message, stage) {
-            const registered = step("f0", message, "account", STAGES[stage]);
+        refusingStep(message, stage, table) {
+            const registered = step(table ? "f1" : "f0", message, table ?? "account", STAGES[stage]);
             const id = registered.sdkmessageprocessingstepid;
             world.steps.push(registered);
             const refused = () => {

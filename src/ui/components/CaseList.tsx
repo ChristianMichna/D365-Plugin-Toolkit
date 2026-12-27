@@ -1,5 +1,7 @@
 /** The saved test cases, and what became of each with the build as it is now. */
+import type { ReactNode } from "react";
 import type { CaseState } from "../../app/caseStore";
+import { nameOf } from "../../core/run";
 import { tellDifferences, type KnownCase } from "../cases";
 import { useMessages, type Messages } from "../i18n";
 import { Icon } from "./Icon";
@@ -17,6 +19,10 @@ interface Props {
     changed: string[];
     onOpen: (known: KnownCase) => void;
     onRunAll: () => void;
+    /** Of the class in view. The others are named, too. */
+    className: string;
+    /** For the inputs in view. */
+    children: ReactNode;
 }
 
 function tell({ state }: KnownCase, m: Messages): string {
@@ -26,45 +32,48 @@ function tell({ state }: KnownCase, m: Messages): string {
     return m.cases[state.kind];
 }
 
-function Case({ known }: { known: KnownCase }) {
+function Case({ known, of }: { known: KnownCase; of: string | null }) {
     const m = useMessages();
     const { kind } = known.state;
     const mark = kind === "expected" ? "good" : kind === "open" ? "" : "bad";
     return (
         <>
-            <span className={`mark ${mark}`}>
-                <Icon name={mark === "good" ? "check" : mark ? "close" : "save"} />
-            </span>
+            <span className={`light ${mark || "idle"}`} />
             <span className="row-text">
-                <span>{known.testCase.name}</span>
+                <span>
+                    {known.testCase.name}
+                    {of && <span className="hint"> {of}</span>}
+                </span>
                 <span className="secondary whole">{tell(known, m)}</span>
             </span>
         </>
     );
 }
 
-export function CaseList({ store, cases, selected, isRunning, canRun, changed, onOpen, onRunAll }: Props) {
+export function CaseList({ store, cases, selected, isRunning, canRun, changed, onOpen, onRunAll, className, children }: Props) {
     const m = useMessages();
     const isDone = cases.every(({ state }) => state.kind !== "open");
     const good = cases.filter(({ state }) => state.kind === "expected");
     const haveRun = cases.some(({ state }) => state.kind === "expected" || state.kind === "other");
     const newer = haveRun ? [...new Set([...changed, ...cases.flatMap((known) => known.newer)])] : [];
+    const other = ({ testCase: { of } }: KnownCase) => (of.className === className ? null : nameOf(of));
     return (
-        <div className="stack tight" role="group" aria-label={m.cases.title}>
-            <h2 className="label">{m.cases.title}</h2>
+        <section className="cases" aria-label={m.cases.title}>
+            <h3>{m.cases.title}</h3>
+            <p className="hint">{m.cases.none}</p>
+            {children}
             <LoadState of={store.cases} onRetry={() => void store.load()} />
             {store.failure && <FailureNote of={store.failure} title={m.cases.notSaved} />}
-            {store.cases.status === "ready" && !cases.length && <p className="hint">{m.cases.none}</p>}
             {newer.length > 0 && <p className="notice">{m.cases.isNewer(newer.join(", "))}</p>}
             {cases.map((known) =>
                 known.order ? (
                     <button key={known.testCase.id} type="button" className="row" aria-pressed={known === selected} onClick={() => onOpen(known)}>
-                        <Case known={known} />
+                        <Case known={known} of={other(known)} />
                     </button>
                 ) : (
                     <div key={known.testCase.id} className="case-gone">
                         <div className="line">
-                            <Case known={known} />
+                            <Case known={known} of={other(known)} />
                         </div>
                         {known.state.kind === "gone" && <RemoveCase name={known.testCase.name} onRemove={() => void store.remove(known.testCase.id)} />}
                     </div>
@@ -81,6 +90,6 @@ export function CaseList({ store, cases, selected, isRunning, canRun, changed, o
                     </span>
                 </div>
             )}
-        </div>
+        </section>
     );
 }

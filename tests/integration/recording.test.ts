@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { readRecording, valuesByLine, variablesAt, type RawRecording } from "../../src/core/recording";
+import { readRecording, variablesAfter, variablesAt, type RawRecording } from "../../src/core/recording";
 
 /** What helper/Helper/EventLog.cs leaves of a long loop: its start, what happened in the gap, and its end. */
 const LONG: RawRecording = {
@@ -36,16 +36,17 @@ test("names no line for what happened in the part that is left out", () => {
 
 test("does not say that a line has set what was set in the part that is left out", () => {
     const recording = readRecording(LONG);
-    expect([...valuesByLine(recording, 2)]).toEqual([[10, [{ name: "sum", type: "int", text: "0", isNew: true }]]]);
     expect(variablesAt(recording, 2)).toEqual([{ name: "sum", type: "int", text: "4600", isNew: false }]);
     expect(variablesAt(recording, 3)).toEqual([{ name: "sum", type: "int", text: "4700", isNew: true }]);
+    expect(variablesAfter(recording, 1)).toEqual([{ name: "sum", type: "int", text: "0", isNew: false }]);
+    expect(variablesAfter(recording, 2)).toEqual([{ name: "sum", type: "int", text: "4700", isNew: true }]);
 });
 
 test("shows no old values where they were not read any more", () => {
     const recording = readRecording({ ...LONG, events: [...LONG.events.slice(0, 4), ["novalues"], ["l", 1, 12, 20_000]] });
     expect(variablesAt(recording, 1)).toHaveLength(1);
     expect(variablesAt(recording, 2)).toEqual([]);
-    expect(valuesByLine(recording, 2).size).toBe(0);
+    expect(variablesAfter(recording, 2)).toEqual([]);
 });
 
 test("names an error of Dataverse the way the code does", () => {

@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import type { DataverseClient } from "../../core/ports";
 import { STAGES, type Stage } from "../../core/steps";
 import { loadTables, type Table } from "../../core/tables";
-import type { Draft } from "../draft";
+import type { Draft } from "../../app/draft";
 import { useMessages } from "../i18n";
 import { useQuery, type Query } from "../query";
 import { ProblemNote } from "./InputFields";
@@ -58,8 +58,8 @@ export function TriggerFields({ client, draft, isTableMissing, onDraft }: Props)
     const table = trigger?.table ?? null;
     const label = tables.answer.status === "ready" && tables.answer.value.find(({ name }) => name === table)?.label;
     return (
-        <section className="part">
-            <h2>{m.trigger.title}</h2>
+        <section className="stack">
+            <p className="hint">{m.trigger.about}</p>
             <div className="trigger">
                 <label className="stack tight">
                     {m.trigger.message}

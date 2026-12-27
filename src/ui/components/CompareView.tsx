@@ -233,7 +233,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
     const shown = (run: Run, of: ChangedColumn[]) => of.map((each) => ({ ...each, text: each.text && plainOf(run)(each.text) }));
     const placeOf = ({ recording: { steps } }: Run, step: number | null | undefined) => {
         const at = steps[step ?? -1];
-        return at ? m.timeline.line(at.line, fileName(at.file)) : null;
+        return at ? m.compare.line(at.line, fileName(at.file)) : null;
     };
     const sinceOf = (step: number) => {
         const at = after.recording.steps[step];
@@ -256,9 +256,9 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             <section className="panel stack">
                 <div className="line spread">
                     <div>
-                        <h1 ref={title} tabIndex={-1}>
+                        <h2 ref={title} tabIndex={-1}>
                             {m.compare[verdictOf(before, after, comparison, changed)]}
-                        </h1>
+                        </h2>
                         <p className="hint">
                             {nameOf(after.target)}. {isSameInput(before, after) ? m.compare.sameInputs : m.compare.otherInputs}{" "}
                             {isOtherBuild ? m.compare.builds(m.exactTime(before.build.builtAt), m.exactTime(after.build.builtAt)) : m.compare.sameBuild}
@@ -312,7 +312,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             </section>
             {changes.length > 0 && (
                 <section className="panel stack">
-                    <h2>{m.compare.code}</h2>
+                    <h3>{m.compare.code}</h3>
                     <p className="hint">{m.compare.onlyVisited}</p>
                     {changes.map(({ file, lines }) => (
                         <div key={file} className="stack tight">
@@ -324,7 +324,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             )}
             {haveSteps && until === null && (
                 <section className="panel stack">
-                    <h2>{isByNumbers ? (parting ? m.compare.partingByNumbers : m.compare.sameNumbers) : parting ? m.compare.parting : m.compare.sameWay}</h2>
+                    <h3>{isByNumbers ? (parting ? m.compare.partingByNumbers : m.compare.sameNumbers) : parting ? m.compare.parting : m.compare.sameWay}</h3>
                     {!parting && passed.before + passed.after > 0 && <p className="hint">{m.compare.passed}</p>}
                     {parting && (
                         <div className="sides">
@@ -336,7 +336,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             )}
             {values.length > 0 && (
                 <section className="panel stack">
-                    <h2>{parting ? m.compare.valuesBefore : m.compare.values}</h2>
+                    <h3>{parting ? m.compare.valuesBefore : m.compare.values}</h3>
                     <table className="compared">
                         <thead>
                             <tr>
@@ -369,7 +369,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             )}
             {changed.length > 0 && (
                 <section className="panel stack">
-                    <h2>{m.compare.otherCalls}</h2>
+                    <h3>{m.compare.otherCalls}</h3>
                     {changed.slice(0, MOST_CALLS).map((pair, index) => (
                         <ChangedCall
                             key={index}

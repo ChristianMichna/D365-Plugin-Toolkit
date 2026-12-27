@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { correct, ROOT, type FakeWorld } from "../../src/adapters/fake/demoWorld";
 import type { RawRecording } from "../../src/core/recording";
-import { openProject } from "../support/openWindow";
+import { openProject, result } from "../support/openWindow";
 
 const cells = (row: string) => {
     const [before, after] = within(screen.getByRole("row", { name: new RegExp(`^${row}`) })).getAllByRole("cell");
@@ -11,12 +11,14 @@ const cells = (row: string) => {
 const lines = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem");
 
 test("shows what a correction has changed, from the code to the result", async () => {
-    const { start, click, world } = await openProject();
+    const { start, run, click, world } = await openProject();
     await start("Framework 2027");
-    expect(screen.queryByRole("button", { name: /vergleichen/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Vergleichen" })).toBeNull();
+    expect(result().queryByText(/Erster Lauf mit dem Build/)).toBeNull();
     correct(world);
-    await click("Erneut starten");
-    await click("Mit früherem Lauf vergleichen");
+    await run();
+    expect(result().getByText(/Erster Lauf mit dem Build von \d\d:\d\d/)).toBeVisible();
+    await click(/^Mit dem Build von \d\d:\d\d vergleichen/);
     expect(screen.getByRole("heading", { name: "Der Lauf stürzt nicht mehr ab" })).toBeVisible();
     expect(screen.getByText(/Gleiche Eingaben, Builds von/)).toBeVisible();
     expect(cells("Ergebnis")).toEqual([expect.stringMatching(/^Absturz in Zeile 16/), "Ohne Fehler durchgelaufen"]);
@@ -42,17 +44,15 @@ test("shows what a correction has changed, from the code to the result", async (
     expect(after.getByText(/^Danach Zeile 18: for/)).toBeVisible();
 
     await click("Zurück zum Lauf");
-    expect(screen.getByRole("status")).toBeVisible();
+    expect(result().getByRole("heading")).toBeVisible();
 });
 
-test("compares with the last run that had the same inputs, and with any other of the same class", async () => {
-    const { start, click, user } = await openProject();
+test("compares with any earlier run of the same class", async () => {
+    const { start, compare, user } = await openProject();
     await start("Service contract");
-    await click("Eingaben ändern");
     await start("Framework 2027");
-    await click("Eingaben ändern");
     await start("Service contract");
-    await click("Mit früherem Lauf vergleichen");
+    await compare(1);
     expect(screen.getByRole("heading", { name: "Beide Läufe kommen zum gleichen Ergebnis" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Beide sind den gleichen Weg durch den Code gegangen" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Was sich im Code geändert hat" })).toBeNull();
@@ -66,17 +66,14 @@ test("compares with the last run that had the same inputs, and with any other of
             .getAllByRole("cell")
             .map((cell) => cell.textContent),
     ).toEqual(["null", "80000"]);
-    // Both runs stand out in the list.
-    const runs = within(screen.getByRole("group", { name: "Läufe" })).getAllByRole("button");
-    expect(runs.map((run) => run.getAttribute("aria-pressed"))).toEqual(["true", "true", "false"]);
 });
 
 test("shows what a call has asked differently", async () => {
-    const { start, click, world } = await openProject();
+    const { start, run, compare, world } = await openProject();
     await start("Service contract");
     for (const run of world.runs) run.recording = run.recording.replaceAll("Approval 2: ", "Release 2: ");
-    await click("Erneut starten");
-    await click("Mit früherem Lauf vergleichen");
+    await run();
+    await compare();
     expect(screen.getByRole("heading", { name: "Die Läufe kommen zu verschiedenen Ergebnissen" })).toBeVisible();
     expect(lines("Create task: Anfrage").map((line) => line.textContent)).toEqual([
         "1 task",
@@ -127,12 +124,12 @@ async function compareInWindow(first: (world: FakeWorld) => void, second: (world
     const opened = await openProject(first);
     await opened.start("Framework 2027");
     second(opened.world);
-    await opened.click("Erneut starten");
-    await opened.click("Mit früherem Lauf vergleichen");
+    await opened.run();
+    await opened.compare();
     return opened;
 }
 
-const verdict = () => screen.getByRole("heading", { level: 1 }).textContent;
+const verdict = () => screen.getByRole("heading", { level: 2 }).textContent;
 const side = (name: string) => within(screen.getByRole("region", { name }));
 
 test("a run that does not start is not taken for the one in view", async () => {
@@ -141,8 +138,8 @@ test("a run that does not start is not taken for the one in view", async () => {
         () => {},
     );
     for (const path of [...world.files.keys()]) if (path.endsWith("Contoso.Sales.dll")) world.files.delete(path);
-    await click("Erneut starten");
-    expect(await screen.findByRole("alert")).toHaveTextContent("noch keinen Build");
+    await click("Starten");
+    expect(await screen.findByText(/noch keinen Build/)).toBeVisible();
 });
 
 test("does not call the code the same when nothing is known about it", async () => {
@@ -224,7 +221,7 @@ test("outputs in another order are no difference", async () => {
     );
     expect(verdict()).toBe("Beide Läufe kommen zum gleichen Ergebnis");
     // Whoever reads with the keyboard goes on here.
-    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(screen.getByRole("heading", { level: 2 })).toHaveFocus();
 });
 
 test("a run that ends before the plug-in has started is not called one without a PDB", async () => {
@@ -367,16 +364,14 @@ test("says of a long run how far it is compared, and that changed lines are not"
 });
 
 test("compares what a step has made of its Target, and says when the step itself has changed", async () => {
-    const { click, pickRecord, pickColumn, user, world } = await openProject();
-    await click(/^WatchAccount\s*Update/);
+    const { choose, pickRecord, change, run, compare, user, world } = await openProject();
+    await choose(/^WatchAccount\s*Update/);
     await pickRecord("Datensatz", "Contoso ?6f");
-    await pickColumn(1, "telephone1");
-    await user.type(await screen.findByRole("textbox", { name: "telephone1" }), "040 1");
-    await click("Probelauf starten");
-    await click("Eingaben ändern");
+    await change("telephone1", "040 1");
+    await run();
     await user.type(await screen.findByRole("textbox", { name: "telephone1" }), " 2");
-    await click("Probelauf starten");
-    await click("Mit früherem Lauf vergleichen");
+    await run();
+    await compare();
     expect(cells("Änderungen am Target")).toEqual([expect.stringContaining('telephone1 = "0401"'), expect.stringContaining('telephone1 = "04012"')]);
     expect(verdict()).toBe("Die Läufe kommen zu verschiedenen Ergebnissen");
     expect(screen.queryByText(/verschieden registriert/)).toBeNull();
@@ -384,8 +379,8 @@ test("compares what a step has made of its Target, and says when the step itself
     world.steps[0]!.configuration = "strict";
     window.dispatchEvent(new Event("focus"));
     await waitFor(async () => {
-        await click("Erneut starten");
-        await click("Mit früherem Lauf vergleichen");
+        await run();
+        await compare();
         expect(screen.getByText(/verschieden registriert/)).toBeVisible();
     });
 });

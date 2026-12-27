@@ -13,6 +13,18 @@ export interface Breakpoint {
     line: number;
 }
 
+const plain = (path: string) => path.replaceAll("\\", "/").toLowerCase();
+
+/** The PDB keeps the path the way it was typed at the build, such as `c:\source` for what the disk calls `C:\Source`. */
+export const isSameFile = (one: string, other: string): boolean => plain(one) === plain(other);
+
+/** The breakpoints with their files the way the build calls them, because the program compares them letter by letter. */
+export const asBuilt = (breakpoints: Breakpoint[], { stoppable }: Recording): Breakpoint[] =>
+    breakpoints.map((breakpoint) => {
+        const file = [...stoppable.keys()].find((path) => isSameFile(path, breakpoint.file));
+        return file === undefined || file === breakpoint.file ? breakpoint : { ...breakpoint, file };
+    });
+
 /** How a run goes on: to the next breakpoint, or to the next line anywhere, in the same method, or in the one that has called it. */
 export type Resume = "continue" | "into" | "over" | "out";
 

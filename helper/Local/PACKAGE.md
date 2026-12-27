@@ -3,7 +3,7 @@
 A part of the [D365 Plugin Toolkit](https://github.com/ChristianMichna/D365-Plugin-Toolkit), a tool for the Power Platform ToolBox (PPTB). It runs plug-in code
 of Dynamics 365 / Dataverse on your own computer, so that the run can stop at breakpoints and go on line by line.
 
-The ToolBox downloads and starts it when you choose "Start with breakpoints" in the tool. It asks you before: you allow it once, or for this version of the tool.
+The ToolBox downloads and starts it when you start a run in the tool that stops at a line you have marked. It asks you before: you allow it once, or for this version of the tool.
 You do not need to install it, and it is of no use on its own.
 
 ## What it does

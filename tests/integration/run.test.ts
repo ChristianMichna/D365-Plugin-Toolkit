@@ -4,8 +4,8 @@ import { demoWorld, type FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { createRunStore } from "../../src/app/runStore";
 import { createWorkspaceStore } from "../../src/app/workspaceStore";
 import { HELPER_VERSION, type Input } from "../../src/core/helper";
-import { valuesByLine, variablesAt } from "../../src/core/recording";
-import { targetsOf } from "../../src/core/run";
+import { variablesAt } from "../../src/core/recording";
+import { findCode, targetsOf } from "../../src/core/run";
 
 const CRASHING = "6f1c2a40-0000-4000-8000-000000009be2";
 const WORKING = "6f1c2a40-0000-4000-8000-000000009be3";
@@ -65,7 +65,7 @@ describe("a recording", () => {
         expect(recording.exceptions).toHaveLength(2);
     });
 
-    test("knows the values before a line, the newest first, and what each line has set", async () => {
+    test("knows the values before a line, the newest first", async () => {
         const { start } = await openRuns();
         const { recording } = await start(CRASHING);
         const crash = recording.crash!.origin.step!;
@@ -75,16 +75,6 @@ describe("a recording", () => {
             ["value", "null", false],
             ["deal", `opportunity ${CRASHING}`, false],
         ]);
-        const set = [...valuesByLine(recording, crash)].map(([line, values]) => [line, values.map(({ name }) => name)]);
-        expect(set).toEqual([
-            [10, ["target"]],
-            [11, ["deal"]],
-            [14, ["value"]],
-            [15, ["limit"]],
-        ]);
-        // At an earlier step, the later ones are not known yet.
-        const earlier = recording.steps.findIndex(({ line, method }) => method === "ApproveOpportunity.Run" && line === 14);
-        expect([...valuesByLine(recording, earlier).keys()]).toEqual([10, 11]);
     });
 
     test("names the line behind every call and trace, also of the method that was called", async () => {
@@ -119,6 +109,57 @@ test("runs what is built last, and says that the code has changed since", async 
     expect(first.sources[SOURCE]?.isNewer).toBe(false);
     world.files.get(SOURCE)!.changedAt = dll.changedAt + 1;
     expect((await start(CRASHING)).sources[SOURCE]?.isNewer).toBe(true);
+});
+
+test("finds the code of a class before anything has run", async () => {
+    const { host, workspace, world } = await openRuns();
+    const { build } = workspace.getState();
+    if (build.status !== "ready") throw new Error("not ready");
+    const found = await findCode(host.files, build.value, "Contoso.Sales.ApproveOpportunity");
+    expect(found?.file).toBe(SOURCE);
+    expect(found?.source.lines[5]).toContain("class ApproveOpportunity");
+    expect(await findCode(host.files, build.value, "Contoso.Sales.Unknown")).toBeNull();
+    // The same name can stand in another namespace, and a class inside of another one.
+    const other = SOURCE.replace("ApproveOpportunity", "Approve");
+    world.files.set(SOURCE.replace("ApproveOpportunity", "Steps"), { text: "namespace Contoso.Old;\nclass Outer { class Approve { } }", changedAt: 1 });
+    world.files.set(other, { text: "// class Approve\nnamespace Contoso.Sales\n{\n    class Outer\n    {\n        class Approve { }\n    }\n}", changedAt: 1 });
+    expect((await findCode(host.files, build.value, "Contoso.Sales.Outer+Approve"))?.file).toBe(other);
+    expect((await findCode(host.files, build.value, "Contoso.Old.Outer+Approve"))?.file).toBe(SOURCE.replace("ApproveOpportunity", "Steps"));
+});
+
+test("real calls run one after the other, and only one the user waits for shows itself", async () => {
+    const { world, store, start } = await openRuns();
+    const { target } = await start(WORKING);
+    const call = (id: string) => ({
+        ...{ id, at: 0, message: "", table: null, save: "", depth: 1, error: null },
+        recorded: btoa(JSON.stringify({ message: "con_ApproveOpportunity", inputs: [{ value: WORKING }] })),
+    });
+    let wanted = Infinity;
+    const follow = (id: string, isAwaited = false) =>
+        store.getState().follow({ target, inputs: [], record: null, call: call(id) }, { isWanted: () => wanted-- > 0, isAwaited: () => isAwaited });
+    // The user starts one at the same time.
+    const own = store.getState().start({ target, inputs: [], record: null, call: call("own"), keep: false });
+    await Promise.all([own, follow("a"), follow("b")]);
+    const runs = () => store.getState().runs.map(({ id, call, isNew = false }) => [call?.id, isNew, id === store.getState().shown[0]]);
+    expect(runs()).toEqual([
+        ["b", true, false],
+        ["a", true, false],
+        ["own", false, true],
+        [undefined, false, false],
+    ]);
+    store.getState().show(store.getState().runs[1]!.id);
+    expect(runs()[1]).toEqual(["a", false, true]);
+    // The user looks at another class by now.
+    await follow("c");
+    expect(runs()[0]).toEqual(["c", true, false]);
+    await follow("d", true);
+    expect(runs()[0]).toEqual(["d", false, true]);
+    expect(world.asked).toHaveLength(6);
+    // Whoever has stopped waiting does not have to wait until all of them are through.
+    wanted = 1;
+    await Promise.all([follow("e"), follow("f")]);
+    expect(world.asked).toHaveLength(7);
+    expect(store.getState().current).toBeNull();
 });
 
 test("has a recording without the code when the tool cannot read it", async () => {

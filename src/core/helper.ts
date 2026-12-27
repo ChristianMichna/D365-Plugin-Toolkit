@@ -6,7 +6,8 @@ import type { DataverseActions, DataverseClient } from "./ports";
 import { collectionUrl, getRows, textLiteral } from "./webApi";
 import { pack, unpack } from "./wire";
 
-const API = "plugkit_Run";
+/** The Custom API of the helper. */
+export const API = "plugkit_Run";
 const IS_HELPER = `uniquename eq ${textLiteral("plugkit_helper")}`;
 export const HELPER_VERSION = version;
 

@@ -22,15 +22,18 @@ function readManifest() {
     return /** @type {Manifest} */ (parsed);
 }
 
+/** @param {string[]} args */
+const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+
 /**
- * The version of package.json with the time of the commit (UTC, yymmddhhmmss) as its last number: every newer commit is an update, and nobody has to raise it.
+ * The version of package.json with the number of commits as its last number: every newer commit is an update, and nobody has to raise it.
  * @param {string} version
  */
 function versionOfCommit(version) {
     if (!/\d$/.test(version)) throw new Error(`The version ${version} in package.json has to end in a number.`);
-    const seconds = Number(execFileSync("git", ["log", "-1", "--format=%ct"], { encoding: "utf8" }));
-    const time = new Date(seconds * 1000).toISOString().replace(/\D/g, "").slice(2, 14);
-    return version.replace(/\d+$/, time);
+    // A build server may fetch only the newest commit. The count would start again at 1, and the ToolBox would offer no update.
+    if (git("rev-parse", "--is-shallow-repository") === "true") git("fetch", "--quiet", "--unshallow", "origin");
+    return version.replace(/\d+$/, git("rev-list", "--count", "HEAD"));
 }
 
 const key = process.env.MARKETPLACE_KEY ?? "";

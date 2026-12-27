@@ -24,8 +24,8 @@ export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" |
     /** An assembly with a step that has an image. */
     assemblyOfSteps: string;
     account: { id: string; name: string };
-    /** Registers a step with an image for the phone number of accounts, whose plug-in refuses every change. `click` tries one, and leaves nothing behind. */
-    refusingStep: (message: "Create" | "Update", stage: Stage) => Promise<{ id: string; click: () => Promise<unknown> }>;
+    /** Registers a step whose plug-in refuses every change, for accounts with an image for the phone number. `click` tries to change one, and leaves nothing behind. */
+    refusingStep: (message: "Create" | "Update", stage: Stage, table?: "task") => Promise<{ id: string; click: () => Promise<unknown> }>;
 }
 
 const visitOf = ({ account }: ContractHost, build: KnownBuild) => {
@@ -117,7 +117,13 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
         }
         expect(await states()).toEqual(before);
         expect(await loadRealCallIds(client, id)).toContain(calls[0]?.id);
-        expect(calls[0]).toMatchObject({ message, table: "account", error: expect.not.stringContaining("Exception") as string });
+        expect(calls[0]).toMatchObject({
+            message,
+            table: "account",
+            depth: 1,
+            save: expect.stringMatching(/^[\da-f-]{36}$/) as string,
+            error: expect.not.stringContaining("Exception") as string,
+        });
         const target = { className: "Contoso.Sales.WatchAccount", api: null, step };
         return await runTarget(host.files, actions, { build: await openBuild(host), target, inputs: [], keep: false, call: calls[0] });
     } finally {
@@ -187,12 +193,18 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
 
     test("a record says what its columns hold", async () => {
         const { id, name } = host.account;
-        const { of: valueOf, filled } = await loadValues(host.client, "account", id);
+        const { of: valueOf, input, filled } = await loadValues(host.client, "account", id);
         const columns = new Map((await loadColumns(host.client, "account", false)).map((column) => [column.name, column]));
         expect(["name", "primarycontactid"].map((column) => valueOf(columns.get(column)!))).toEqual([name, null]);
         expect(valueOf(columns.get("statuscode")!)).toMatch(/^1 \(.+\)$/);
         // The name, and not the id.
         expect(idIn(valueOf(columns.get("ownerid")!) ?? "")).toBeNull();
+        // An owner can also be a team, and only the record knows.
+        expect(input(columns.get("ownerid")!)).toMatchObject({
+            table: "systemuser",
+            value: expect.stringMatching(/^[\da-f-]{36}$/) as unknown,
+            recordName: valueOf(columns.get("ownerid")!),
+        });
         const shown = new Map(filled.map((each) => [each.name, each.text]));
         expect(shown.get("name")).toBe(name);
         expect(shown.get("ownerid")).toBe(valueOf(columns.get("ownerid")!));
@@ -298,6 +310,27 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
     });
 
     more();
+
+    // After all the others, because Dataverse runs a step for a while after it is gone, and this one refuses every new task.
+    test("a call that a trial sets off is logged, but is no real one", { timeout: 150_000 }, async () => {
+        const { client, actions } = host;
+        const { id } = await host.refusingStep("Create", "PreOperation", "task");
+        try {
+            await startCapture(host, "https://contract.example", id, "contract");
+            const build = await openBuild(host);
+            let logged: string[] = [];
+            for (let tries = 0; tries < 40 && !logged.length; tries++) {
+                await planVisit(host, build);
+                logged = await loadRealCallIds(client, id);
+                if (!logged.length) await new Promise((resolve) => setTimeout(resolve, 2000));
+            }
+            expect(logged).not.toEqual([]);
+            expect(await loadRealCalls(client, id)).toEqual([]);
+        } finally {
+            await endCapture(host, "https://contract.example");
+            await actions.remove("sdkmessageprocessingstep", id);
+        }
+    });
 
     test("the helper leaves nothing behind", async () => {
         await removeHelper(host.client, host.actions);

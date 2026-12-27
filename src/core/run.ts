@@ -1,7 +1,8 @@
 /** Runs a class of the build in the environment, and reads the code it has run. */
-import { readBuild, type KnownBuild } from "./build";
+import { join, readBuild, sourcesOf, type KnownBuild } from "./build";
 import { isChangeStep, isForEveryTable, prepareChange } from "./change";
 import type { RealCall } from "./capture";
+import { codeOnly } from "./code";
 import { loadCustomApis, type CustomApi } from "./customApis";
 import { packRequest, sendToHelper, type HelperStep, type Input } from "./helper";
 import { prepareInputs, type Prepared, type TypedInput } from "./inputs";
@@ -92,12 +93,37 @@ export interface Source {
 export const newerFiles = (sources: Record<string, Source>): string[] =>
     Object.entries(sources).flatMap(([path, { isNewer }]) => (isNewer ? [path.replace(/.*[\\/]/, "")] : []));
 
+const readSource = async (files: FileReader, path: string, builtAt: number): Promise<Source> => {
+    const [text, changedAt] = await Promise.all([files.readText(path), files.changedAt(path)]);
+    return { lines: text.split(/\r?\n/), isNewer: changedAt > builtAt };
+};
+
+/** The file a class of a build stands in, before anything has run. Null when it is nowhere in the project. */
+export async function findCode(files: FileReader, { root, builtAt }: KnownBuild, className: string): Promise<{ file: string; source: Source } | null> {
+    // One inside of another is named `Outer+Inner`.
+    const name = className.split(/[.+]/).at(-1) ?? className;
+    const namespace = className.slice(0, Math.max(className.lastIndexOf("."), 0));
+    const isNamedLike = ({ name: file }: { name: string }) => file.toLowerCase().startsWith(name.toLowerCase());
+    // Most stand in a file of their name, so that one comes first.
+    const paths = (await sourcesOf(files, root)).sort((a, b) => Number(isNamedLike(b)) - Number(isNamedLike(a)));
+    let found: { file: string; source: Source } | null = null;
+    for (const { folder, name: file } of paths) {
+        const path = join(folder, file);
+        const source = await readSource(files, path, builtAt).catch(() => null);
+        if (!source) continue;
+        const code = codeOnly(source.lines).join("\n");
+        if (!new RegExp(`\\bclass\\s+${name}\\b`).test(code)) continue;
+        if (!namespace || new RegExp(`\\bnamespace\\s+${namespace.replaceAll(".", "\\.")}\\s*[;{]`).test(code)) return { file: path, source };
+        found ??= { file: path, source };
+    }
+    return found;
+}
+
 /** The files a run went through. One the tool cannot read is missing: it lies outside the folder, or on the computer that has built it. */
 export async function readSources(files: FileReader, { steps }: Recording, builtAt: number): Promise<Record<string, Source>> {
     const paths = [...new Set(steps.map(({ file }) => file))];
     const read = async (path: string): Promise<Array<[string, Source]>> => {
-        const [text, changedAt] = await Promise.all([files.readText(path), files.changedAt(path)]);
-        return [[path, { lines: text.split(/\r?\n/), isNewer: changedAt > builtAt }]];
+        return [[path, await readSource(files, path, builtAt)]];
     };
     return Object.fromEntries((await Promise.all(paths.map((path) => read(path).catch(() => [])))).flat());
 }

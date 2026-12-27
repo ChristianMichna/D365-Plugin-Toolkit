@@ -36,12 +36,12 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
     const notes = new Map<string, unknown>();
 
     /** The plug-in of the helper refuses everything that is no call of its Custom API. */
-    const refusingStep: ContractHost["refusingStep"] = async (message, stage) => {
+    const refusingStep: ContractHost["refusingStep"] = async (message, stage, table) => {
         const first = async (url: string) => ((await live.client.getJson(url)) as { value: Array<Record<string, string>> }).value[0]!;
         const { plugintypeid } = await first("plugintypes?$select=plugintypeid&$filter=assemblyname eq 'PluginToolkit.Helper'");
         const { sdkmessageid } = await first(`sdkmessages?$select=sdkmessageid&$filter=name eq '${message}'`);
-        const ofAccount = `_sdkmessageid_value eq ${sdkmessageid} and primaryobjecttypecode eq 'account'`;
-        const { sdkmessagefilterid } = await first(`sdkmessagefilters?$select=sdkmessagefilterid&$filter=${ofAccount}`);
+        const ofTable = `_sdkmessageid_value eq ${sdkmessageid} and primaryobjecttypecode eq '${table ?? "account"}'`;
+        const { sdkmessagefilterid } = await first(`sdkmessagefilters?$select=sdkmessagefilterid&$filter=${ofTable}`);
         const id = await live.create("sdkmessageprocessingsteps", {
             name: "Plugin Toolkit: contract",
             stage: STAGES[stage],
@@ -54,14 +54,15 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
             "sdkmessagefilterid@odata.bind": `/sdkmessagefilters(${sdkmessagefilterid})`,
         });
         const isAfter = stage === "PostOperation";
-        await live.create("sdkmessageprocessingstepimages", {
-            name: isAfter ? "after" : "before",
-            entityalias: isAfter ? "after" : "before",
-            imagetype: isAfter ? 1 : 0,
-            messagepropertyname: message === "Create" ? "Id" : "Target",
-            attributes: "name,telephone1",
-            "sdkmessageprocessingstepid@odata.bind": `/sdkmessageprocessingsteps(${id})`,
-        });
+        if (!table)
+            await live.create("sdkmessageprocessingstepimages", {
+                name: isAfter ? "after" : "before",
+                entityalias: isAfter ? "after" : "before",
+                imagetype: isAfter ? 1 : 0,
+                messagepropertyname: message === "Create" ? "Id" : "Target",
+                attributes: "name,telephone1",
+                "sdkmessageprocessingstepid@odata.bind": `/sdkmessageprocessingsteps(${id})`,
+            });
         const telephone1 = "030 12 34";
         const { name } = host.account;
         return {

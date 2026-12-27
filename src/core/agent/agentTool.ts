@@ -240,10 +240,11 @@ export function createAgentTool() {
         const opened = await open(host, input);
         const { environment, project, build, changed } = opened;
         const saved = await loadCases(host.localStore, environment, build.assembly);
-        if (!saved.length) throw new Error("There are no test cases for this project and environment. Only the user can save some, in the window of the tool.");
+        if (!saved.length)
+            throw new Error("There are no saved inputs for this project and environment. Only the user can save some, in the window of the tool.");
         const wanted = textIn(input, "target");
         const chosen = saved.filter(({ name, of }) => !wanted || [name, of.id, of.className].includes(wanted));
-        if (!chosen.length) throw new Error(`Name one of these test cases in target, or none for all: ${saved.map(({ name }) => name).join(", ")}.`);
+        if (!chosen.length) throw new Error(`Name one of these saved inputs in target, or none for all: ${saved.map(({ name }) => name).join(", ")}.`);
         const targets = await loadTargets(host, build);
         most = Math.max(MOST_RUNS, 2 * saved.length);
         const until = Date.now() + CASES_MS;

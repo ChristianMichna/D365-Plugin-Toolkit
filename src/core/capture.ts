@@ -3,6 +3,7 @@
  * and the trace log of the environment is on. Both are only on while the user waits for a call.
  */
 import { ProblemError } from "./errors";
+import { API } from "./helper";
 import type { DataverseActions, DataverseClient, LocalStore } from "./ports";
 import { collectionUrl, getRows } from "./webApi";
 
@@ -12,6 +13,10 @@ export interface RealCall {
     at: number;
     message: string;
     table: string | null;
+    /** What everything that one click has set off has in common. */
+    save: string;
+    /** 1 for what the click itself has set off, more for what other plug-ins have. */
+    depth: number;
     /** What the registered plug-in has ended with. Null when it went well. */
     error: string | null;
     /** The context of the plug-in as Dataverse writes it down. Only the helper can read it. */
@@ -43,7 +48,7 @@ const ALL = 2;
 /** Dataverse ends a call after two minutes, and the tool makes two. */
 const LONGEST_CHANGE_MS = 5 * 60_000;
 /** More than one click sets off. */
-const MOST_CALLS = 20;
+const MOST_CALLS = 50;
 
 const keyOf = (address: string) => `capture|${address.toLowerCase().replace(/\/+$/, "")}`;
 
@@ -131,6 +136,8 @@ interface LogRow {
     performanceexecutionstarttime: string;
     messagename: string;
     primaryentity: string | null;
+    correlationid: string;
+    depth: number;
     exceptiondetails: string | null;
     profile: string;
 }
@@ -142,26 +149,32 @@ const errorOf = (details: string | null): string | null =>
 /** Others are logged without being recorded. */
 const recordedOf = (step: string) => ({ filter: `pluginstepid eq ${step} and profile ne null`, order: "createdon desc", top: MOST_CALLS });
 
-/** Of the same calls as `loadRealCalls`. A recording can be large, so nobody asks for all of them again and again. */
+/** Of the same calls as `loadRealCalls`, and of those of trials. A recording can be large, so nobody asks for all of them again and again. */
 export const loadRealCallIds = async (client: DataverseClient, step: string): Promise<string[]> =>
     (await getRows<Pick<LogRow, "plugintracelogid">>(client, collectionUrl("plugintracelogs", { select: ["plugintracelogid"], ...recordedOf(step) }))).map(
         (row) => row.plugintracelogid,
     );
 
-/** The newest calls of the step in the log, which Dataverse clears after a day. A row can take half a minute to get there. */
+/** A trial can set the step off as well, and Dataverse logs that although it takes the trial back. The recording names the calls it stands within. */
+const isOfTrial = ({ profile }: LogRow) => atob(profile).includes(API);
+
+/** The newest calls of the step in the log, which Dataverse clears after a day, without those of trials. A row can take half a minute to get there. */
 export async function loadRealCalls(client: DataverseClient, step: string): Promise<RealCall[]> {
     const url = collectionUrl("plugintracelogs", {
-        select: ["plugintracelogid", "performanceexecutionstarttime", "messagename", "primaryentity", "exceptiondetails", "profile"],
+        select: ["plugintracelogid", "performanceexecutionstarttime", "messagename", "primaryentity", "correlationid", "depth", "exceptiondetails", "profile"],
         ...recordedOf(step),
     });
     return (await getRows<LogRow>(client, url))
-        .map(({ plugintracelogid, performanceexecutionstarttime, messagename, primaryentity, exceptiondetails, profile }) => ({
-            id: plugintracelogid,
-            at: Date.parse(performanceexecutionstarttime),
-            message: messagename,
-            table: primaryentity && primaryentity !== "none" ? primaryentity : null,
-            error: errorOf(exceptiondetails),
-            recorded: profile,
+        .filter((row) => !isOfTrial(row))
+        .map((row) => ({
+            id: row.plugintracelogid,
+            at: Date.parse(row.performanceexecutionstarttime),
+            message: row.messagename,
+            table: row.primaryentity && row.primaryentity !== "none" ? row.primaryentity : null,
+            save: row.correlationid,
+            depth: row.depth,
+            error: errorOf(row.exceptiondetails),
+            recorded: row.profile,
         }))
         .sort((a, b) => b.at - a.at);
 }

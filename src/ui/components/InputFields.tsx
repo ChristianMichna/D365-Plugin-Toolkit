@@ -3,7 +3,7 @@ import { useId } from "react";
 import { INPUT_TYPES, type InputType } from "../../core/helper";
 import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
-import { newInput } from "../draft";
+import { newInput } from "../../app/draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { RecordField } from "./RecordField";
@@ -140,7 +140,21 @@ export function InputField(props: FieldProps) {
                 />
             );
         case "String":
-            return <textarea {...shared} rows={1} placeholder={empty} value={value} onChange={({ target }) => set(target.value)} />;
+            return (
+                <textarea
+                    {...shared}
+                    rows={1}
+                    placeholder={empty}
+                    value={value}
+                    onChange={({ target }) => set(target.value)}
+                    // As in every other field. With Shift it makes a new line.
+                    onKeyDown={(event) => {
+                        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        event.currentTarget.form?.requestSubmit();
+                    }}
+                />
+            );
         default:
             return <input {...shared} placeholder={empty} value={value} onChange={({ target }) => set(target.value)} />;
     }

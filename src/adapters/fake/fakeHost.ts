@@ -2,6 +2,7 @@
 import { strFromU8, strToU8, unzipSync } from "fflate";
 import type { HelperRequest } from "../../core/helper";
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
+import type { RawRecording } from "../../core/recording";
 import { pack, unpack } from "../../core/wire";
 import { createFakeLocal } from "./fakeLocal";
 import { click, correct, demoWorld, ROOT, type FakeWorld } from "./demoWorld";
@@ -125,14 +126,21 @@ function answer(world: FakeWorld, request: HelperRequest): string {
     }
     if (request.do === "names") return world.names;
     world.asked.push(request);
-    const { message, inputs } = request.call ? (JSON.parse(request.call) as Pick<typeof request, "message" | "inputs">) : request;
+    const { message, inputs } = request.call ? (JSON.parse(atob(request.call)) as Pick<typeof request, "message" | "inputs">) : request;
     const run = world.runs.find(
         ({ className, record, fits }) =>
             className === request.className && (!record || inputs.some(({ value }) => value === record)) && (fits?.(message, inputs) ?? true),
     );
     if (!run) throw new Error("The demo has no recording for this input.");
     if (world.isCorrected && run.recording.includes('"error": {')) setTimeout(() => correct(world), CORRECTED_AFTER_MS);
-    return run.adapt?.(run.recording, { message, inputs, stage: request.step?.stage ?? 30 }) ?? run.recording;
+    const recording = run.adapt?.(run.recording, { message, inputs, stage: request.step?.stage ?? 30 }) ?? run.recording;
+    const { events } = JSON.parse(recording) as RawRecording;
+    // What the code writes sets the steps off that listen to it, and Dataverse logs them although it takes the run back.
+    for (const [kind, , message, table] of events)
+        for (const { sdkmessageprocessingstepid: id, sdkmessageid, sdkmessagefilterid } of world.steps)
+            if (kind === "c" && sdkmessageid.name === message && sdkmessagefilterid?.primaryobjecttypecode === table)
+                click(world, id, null, { depth: 2, isOfTrial: true });
+    return recording;
 }
 
 function createActions(world: FakeWorld): DataverseActions {
@@ -161,8 +169,11 @@ function createActions(world: FakeWorld): DataverseActions {
             else if (table === "sdkmessageprocessingstep" && step) Object.assign(step, columns);
             else throw new Error(`${table} With Id = ${id} Does Not Exist`);
             const recorded = world.steps.find(({ enablepluginprofiler }) => enablepluginprofiler)?.sdkmessageprocessingstepid;
-            if (recorded && world.plugintracelogsetting === 2 && world.clicksAfterMs !== null)
-                setTimeout(() => click(world, recorded, "The phone number is not complete."), world.clicksAfterMs);
+            if (!recorded || world.plugintracelogsetting !== 2 || world.clicksAfterMs === null) return;
+            setTimeout(() => click(world, recorded, "The phone number is not complete."), world.clicksAfterMs);
+            // The next one is saved, and one of its plug-ins changes another account.
+            const save = crypto.randomUUID();
+            for (const depth of [1, 2]) setTimeout(() => click(world, recorded, null, { save, depth }), world.clicksAfterMs * 2 + depth * 100);
         },
         async remove(table, id) {
             await wait(world.delayMs * 4);

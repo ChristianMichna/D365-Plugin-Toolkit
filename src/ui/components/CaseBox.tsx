@@ -149,20 +149,17 @@ export function CaseBox({ known, order, ...props }: Props) {
     const [isNaming, setNaming] = useState(false);
     if (!known && !order) return null;
     return (
-        <section className="panel case-box" aria-label={m.one}>
+        <div className="case-box" role="group" aria-label={m.one}>
             {isNaming && order ? (
                 <NewCase {...props} order={order} onDone={() => setNaming(false)} />
             ) : known ? (
                 <SavedCase {...props} order={order} testCase={known.testCase} onNew={() => setNaming(true)} />
             ) : (
-                <div className="line">
-                    <button type="button" className="button" onClick={() => setNaming(true)}>
-                        <Icon name="save" />
-                        {m.save}
-                    </button>
-                    <span className="hint">{m.saveHint}</span>
-                </div>
+                <button type="button" className="button" onClick={() => setNaming(true)}>
+                    <Icon name="plus" />
+                    {m.save}
+                </button>
             )}
-        </section>
+        </div>
     );
 }

@@ -1,6 +1,6 @@
 /** What the window tells of a test case. */
 import type { Failure } from "../app/loadable";
-import { keyOf, type Attempt } from "../app/runStore";
+import { orderKey, type Attempt } from "../app/runStore";
 import { orderOf, type CaseOrder, type TestCase } from "../core/cases";
 import { differencesOf, inWords, otherLines, type Difference, type Outcome } from "../core/outcome";
 import { startOfDifference } from "../core/matching";
@@ -20,7 +20,7 @@ export interface KnownCase {
     testCase: TestCase;
     /** Null when what it runs is gone. */
     order: CaseOrder | null;
-    /** See `keyOf` of the runs. */
+    /** See `orderKey` of the runs. */
     key: string | null;
     state: Verdict;
     /** Files its run went through that were written after the build. */
@@ -45,7 +45,7 @@ export const knownCases = (cases: TestCase[], targets: Target[], areAllKnown: bo
         // Without its Custom API a class would take the inputs unchecked.
         const order = areAllKnown ? orderOf(testCase, targets) : null;
         if (!order) return { testCase, order, key: null, state: { kind: areAllKnown ? "gone" : "open" }, newer: [] };
-        const key = keyOf({ target: order.target, inputs: order.typed, record: testCase.record });
+        const key = orderKey({ target: order.target, inputs: order.typed, record: testCase.record });
         const state = stateOf(testCase, order, attempts[key], builtAt);
         return { testCase, order, key, state, newer: ["expected", "other"].includes(state.kind) ? (attempts[key]?.newer ?? []) : [] };
     });

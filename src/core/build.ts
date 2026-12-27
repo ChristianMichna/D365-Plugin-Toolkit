@@ -144,10 +144,8 @@ interface Description {
     missing: string[];
 }
 
-const MOST_CHANGED = 5;
-
-/** The first source files of a project that were changed after it was built. Those of another project inside its folder are not among them. */
-export async function changedSince(files: FileReader, { folder }: Project, builtAt: number): Promise<string[]> {
+/** The source files of a project. Those of another project inside its folder are not among them. */
+export async function sourcesOf(files: FileReader, folder: string): Promise<Found[]> {
     const found = await filesBelow(
         files,
         folder,
@@ -157,7 +155,14 @@ export async function changedSince(files: FileReader, { folder }: Project, built
     );
     const isProject = ({ name }: Found) => name.toLowerCase().endsWith("proj");
     const others = found.filter((each) => isProject(each) && each.folder !== folder).map((each) => each.folder);
-    const sources = found.filter((each) => !isProject(each) && !others.some((other) => join(each.folder, "").startsWith(join(other, ""))));
+    return found.filter((each) => !isProject(each) && !others.some((other) => join(each.folder, "").startsWith(join(other, ""))));
+}
+
+const MOST_CHANGED = 5;
+
+/** The first source files of a project that were changed after it was built. */
+export async function changedSince(files: FileReader, { folder }: Project, builtAt: number): Promise<string[]> {
+    const sources = await sourcesOf(files, folder);
     const isNewer = await Promise.all(sources.map(async (source) => (await files.changedAt(join(source.folder, source.name))) > builtAt));
     return sources
         .filter((_, index) => isNewer[index])

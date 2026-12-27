@@ -7,26 +7,28 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 ## State
 
-The tool runs the class behind a Custom API, a registered plug-in step, or a class that is not registered yet, as if it were. It shows the code step by step
-with the values before every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself, read what
-happened and compare two runs. A trial run can also stop at breakpoints and go on line by line. Inputs can be saved as test cases and run again after every
-build, and the real calls of a step can be recorded and run again with new code.
+The tool runs the class behind a Custom API, a registered plug-in step, or a class that is not registered yet, as if it were. Inputs, code and result stay in
+view together: beside every line stands what it has done, and below the code what has changed, the variables and all calls of the environment. An AI such as
+Claude Code can start trial runs itself, read what happened and compare two runs. A run can also stop at breakpoints and go on line by line. Inputs can be
+saved and checked again after every build, and the real clicks of a user run with the new code by themselves.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
 2. **Choose the folder** of your project. The tool finds the newest build, and the Custom APIs and steps that call it. It reads files only there, and writes none.
-3. **Run it.** For a step you pick a record and the columns that change. The values of the record stand beside the form, and "Open in D365" shows it in the
-   app. A class that is not registered yet first asks for the message, table and stage it is meant for. For a registered step you can also wait for a real
-   click in the app, and run your code with exactly what Dataverse gave the plug-in there.
-   A trial run rolls everything back. Data stays only when you choose so and confirm it, and never for a step. The result shows what a step before saving has
-   made of the `Target`. Build again and press "Run again": the new code runs. "Compare with earlier run" then puts both runs next to each other: what has
-   changed in the code, what came of it, and the line after which they went different ways.
-4. **Save test cases.** "Save as test case" keeps the inputs, and the result if you want it to be the same every time: the outputs, the changes of the `Target` and
+3. **Enter what it gets**, on the left. For a step you pick a record, see its values, and click those that change. "Open in D365" shows the record in the app.
+   A class that is not registered yet first asks for the message, table and stage it is meant for.
+   Or choose "Real click in D365": the tool waits, and every call you set off in the app comes up by itself and runs with your code, with exactly what
+   Dataverse gave the plug-in there.
+4. **Start.** A trial run rolls everything back. Data stays only when you choose so and confirm it, and never for a step. The arrow keys go through the code
+   line by line. A click to the left of a line sets a breakpoint, and the next start stops there. Build again and press "Start": the new code runs. "Compare"
+   in "Earlier runs" puts two runs next to each other: what has changed in the code, what came of it, and the line after which they went different ways.
+5. **Save inputs** to check them after every build, with the result if you want it to be the same every time: the outputs, the changes of the `Target` and
    what the code writes in the environment. The ids of new records, dates such as 2027-01-31 and the order of
    columns and calls do not count, nor what a recording leaves out, such as `RelatedEntities`, alternate keys and the values inside an `ExecuteMultiple`.
-   Ids the code makes itself and passes on in such a request do count, so save a case like that without its result. "Run all" tries them with the newest build, always as trials, and says which ones do not come out as expected.
+   Ids the code makes itself and passes on in such a request do count, so save inputs like that without their result. "Check all" tries them with the newest
+   build, always as trials, and says which ones do not come out as expected.
 
-The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes. Test cases stay in
+The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes. Saved inputs stay in
 the settings of PPTB on your computer, one list for each environment and project, with the values you have entered and the results you expect.
 
 ### The helper
@@ -56,9 +58,10 @@ the plug-in runs without the operation itself, with the parameters it is given.
 
 ### Run with breakpoints
 
-"Start with breakpoints" runs the same code on your computer instead of in the sandbox. It stops before every line you mark with a click next
-to its number, or in the first line when you have marked none, and where you step to. The keys are those of Visual Studio: F5 goes on, F10 to the next line, F11
+Mark lines with a click on their number. The next start then runs the same code on your computer instead of in the sandbox, and stops before each of them, and
+where you step to. The keys are those of Visual Studio: F5 goes on, F10 to the next line, F11
 into a call, Shift+F11 out of it, and Shift+F5 ends the run.
+If the build spells the folder of the code in another way than the disk, the first start goes past them and says so. The next one stops.
 While it waits you see the open calls and all variables, and can look back at every line before. At the end there is a recording like after any other run.
 
 The program behind it (`helper/Local`) needs the .NET runtime 8 or newer and a version of PPTB that can start such programs (1.2.9 or newer). PPTB asks you
@@ -81,7 +84,8 @@ An AI cannot start such a run: PPTB starts programs only for a window.
 
 While you wait for a real click, Dataverse records the calls of the step the way it does for Microsoft's own profiler: the tool marks the step
 (`enablepluginprofiler`) and turns on the plug-in trace log of the whole environment, for which your user needs the privilege to change its settings. Both are
-put back as soon as a call is there, when you stop, or after ten minutes.
+put back when you stop, look at something else, or no call has come for ten minutes. Until then the tool goes on waiting, and runs each new call with your code.
+Calls that a trial of the tool sets off itself are left out.
 
 - If the window was closed before that, the next window of the tool for this environment does it. That also ends the wait of a window that is still open, which
   then says so.
@@ -93,7 +97,7 @@ deletes them after a day. Steps of managed solutions are left alone.
 
 A run with a real call has the inputs, images and user of that call, and finds the environment as it is now. For a Create, Update or Delete in PostOperation the
 helper makes the change of the call again, with your user, except when a new record is already there or a deleted one is already gone. Other messages, such as
-`UpdateMultiple`, run without the operation itself. Only the window can record and run real calls, not an AI, and they cannot be saved as test cases.
+`UpdateMultiple`, run without the operation itself. Only the window can record and run real calls, not an AI, and they cannot be saved as inputs.
 
 ### Limits
 
@@ -119,15 +123,15 @@ PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The A
 - `{ "action": "run", "folder": "…", "target": "<name of a step>", "record": "<id>", "changes": [{ "name": "telephone1", "value": "030 1234" }] }` runs a step for a
   change of a record. The answer also holds what the step has made of the `Target`. For a class without a registered step, `"trigger"` describes one:
   `{ "message": "Update", "table": "account", "stage": "PreOperation", "images": [{ "alias": "before", "type": "PreImage" }] }`,
-- `{ "action": "test", "folder": "…" }` runs all test cases the user has saved in the window, and says which ones do not come out as expected, with what is different,
+- `{ "action": "test", "folder": "…" }` runs all inputs the user has saved in the window, and says which ones do not come out as expected, with what is different,
 - `{ "action": "recording", "run": 1, "step": 42 }` reads the steps up to one, with what each line has set, and with `"call"` one call with its whole request and
   answer.
 - `{ "action": "compare" }` compares the last run with the one before it that had the same target and inputs, such as before and after a correction: the
   lines that have changed, the first variables with another value, the step after which the runs went different ways, outputs, and what the calls asked and got. `"before"` and `"run"`
   name other runs.
 
-An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, save or change test cases, or use an environment that is not set to "Dev". It reads
-files only below the folder it names. The last 20 runs stay in memory until PPTB closes, or as many as all test cases need for two rounds. The tool writes only the name of the action and
+An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, save or change saved inputs, or use an environment that is not set to "Dev". It reads
+files only below the folder it names. The last 20 runs stay in memory until PPTB closes, or as many as all saved inputs need for two rounds. The tool writes only the name of the action and
 how it ended to the log. PPTB itself also logs the beginning of every call an AI makes, with the folder, the target and the first inputs (`agent-invocation.log`,
 on your computer).
 
