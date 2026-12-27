@@ -206,18 +206,19 @@ public class StepTests
     }
 
     [Fact]
-    public void In_the_transaction_a_delete_runs_as_the_system()
+    public void In_the_transaction_only_a_delete_runs_as_the_system()
     {
         var reference = new Input { Name = "Target", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() };
-        Guid? UserOf(int stage, string? stepUser = null)
+        Guid? UserOf(int stage, string? stepUser = null, string message = "Delete")
         {
             var sandbox = new Sandbox();
-            var request = Run("Delete", stage, reference, Before);
+            var request = Run(message, stage, message == "Delete" ? reference : Change(("telephone1", "1")), Before, After);
             request.Step.UserId = stepUser!;
             sandbox.Record(request);
             return sandbox.Users.Last();
         }
         Assert.Equal((Sandbox.Caller, Sandbox.TheSystem, Sandbox.TheSystem), (UserOf(10), UserOf(20), UserOf(40)));
+        Assert.Equal((Sandbox.Caller, Sandbox.Caller), (UserOf(20, message: "Update"), UserOf(40, message: "Update")));
         Assert.Equal(Sandbox.Opportunity, UserOf(40, Sandbox.Opportunity.ToString()));
     }
 
