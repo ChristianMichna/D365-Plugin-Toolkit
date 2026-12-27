@@ -144,9 +144,9 @@ function createActions(world: FakeWorld): DataverseActions {
             const request = unpack(parameters.Request as string) as HelperRequest & { helper: string };
             if (request.helper !== world.helper) throw refusal(`PTK1-VERSION:${world.helper}`);
             // What a run on the computer of the user asks first.
-            const result = (request.do as string) === "context" ? "{}" : answer(world, request);
+            const result = (request.do as string) === "context" ? `{"Response":""}` : answer(world, request);
             const packed = pack(JSON.parse(result)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-            const stays = request.do === "run" ? request.keep && !result.includes(`"error": {`) : (request.do as string) !== "context";
+            const stays = request.do !== "run" || (request.keep && !result.includes(`"error": {`));
             if (stays) return { Answer: packed };
             throw refusal(`PTK1:${packed}`);
         },

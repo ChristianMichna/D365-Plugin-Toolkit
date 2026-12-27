@@ -26,6 +26,8 @@ export const de: Messages = {
             "PPTB hat das Programm nicht gestartet, weil es nicht erlaubt wurde. Starte noch einmal und stimme zu. Ohne das Programm geht weiterhin der Probelauf.",
         noDownload: "PPTB konnte das Programm nicht von nuget.org laden. Prüfe die Internetverbindung oder den Proxy.",
         noSdk: "Neben deinem Build liegt das SDK von Microsoft nicht, das der Code auf deinem Rechner braucht. Baue das Projekt so, dass es im Ausgabeordner landet:",
+        programEnded:
+            "Das Programm auf deinem Rechner hat sich mitten im Lauf beendet. Das passiert zum Beispiel, wenn sich eine Methode ohne Ende selbst aufruft.",
     },
     header: {
         built: (time) => `gebaut ${time}`,
@@ -121,7 +123,6 @@ export const de: Messages = {
         at: (file, line) => `${file}, Zeile ${line}`,
         remove: (file, line) => `Haltepunkt in ${file}, Zeile ${line} entfernen`,
         oneAtATime: "Auf deinem Rechner läuft schon Code. Beende ihn zuerst.",
-        failed: "Der Lauf auf deinem Rechner hat nicht geklappt.",
         starting: "Startet auf deinem Rechner …",
         startingHint: "Beim ersten Mal fragt PPTB, ob das Programm des Tools starten darf, und lädt es von nuget.org.",
         stoppedAt: (line, file) => `Angehalten in Zeile ${line} von ${file}`,
@@ -131,7 +132,7 @@ export const de: Messages = {
             `${where ? `Zeile ${where.line} von ${where.file}` : "Der Code"} hat eine ${type.replace(/^[\w.]*\./, "")} geworfen: ${message}`,
         inList: (line) => `Angehalten in Zeile ${line}`,
         running: "Läuft auf deinem Rechner …",
-        runningHint: "Er hält am nächsten Haltepunkt an.",
+        runningHint: "Dein Code läuft, bis er wieder anhält oder fertig ist.",
         nothingStays: "Nichts bleibt",
         actions: { continue: "Weiter", over: "Nächste Zeile", into: "Hinein", out: "Heraus" },
         hints: {

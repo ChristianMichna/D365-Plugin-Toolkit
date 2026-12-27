@@ -2,7 +2,7 @@ import type { Failure, Loadable } from "../../app/loadable";
 import { useMessages } from "../i18n";
 
 /** What the tool says about itself needs no second sentence. */
-const SAID = new Set<Failure["reason"]>(["timeLimit", "switching", "moved"]);
+const SAID = new Set<Failure["reason"]>(["timeLimit", "switching", "moved", "programEnded"]);
 
 export function FailureNote({ of: { reason, message }, title, onRetry }: { of: Failure; title?: string; onRetry?: () => void }) {
     const m = useMessages();

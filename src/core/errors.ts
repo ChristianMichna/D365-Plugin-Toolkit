@@ -14,7 +14,8 @@ export type Problem =
     | "noRuntime"
     | "notApproved"
     | "noDownload"
-    | "noSdk";
+    | "noSdk"
+    | "programEnded";
 
 export class ProblemError extends Error {
     constructor(

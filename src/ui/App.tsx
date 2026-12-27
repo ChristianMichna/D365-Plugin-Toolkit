@@ -278,7 +278,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                             key={shown.id}
                             run={shown}
                             debug={debug}
-                            failure={runs.failure ?? debug.failure}
+                            failure={runs.failure}
                             earlier={earlier.find((run) => isSameInput(run, shown)) ?? earlier[0] ?? null}
                             onCompare={(run) => runs.show(shown.id, run.id)}
                             caseBox={caseBox}

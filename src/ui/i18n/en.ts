@@ -26,6 +26,7 @@ const problems: Record<Problem, string> = {
     notApproved: "PPTB has not started the program because it was not allowed to. Start again and agree. Without the program, you can still use trial runs.",
     noDownload: "PPTB could not get the program from nuget.org. Check your internet connection or the proxy.",
     noSdk: "The SDK of Microsoft is not next to your build, and the code needs it on your computer. Build the project so that it ends up in the output folder:",
+    programEnded: "The program on your computer has ended in the middle of the run. That happens, for example, when a method calls itself without end.",
 };
 
 const actions: Record<Resume, string> = { continue: "Continue", over: "Next line", into: "Step in", out: "Step out" };
@@ -169,7 +170,6 @@ export const en = {
         at: (file: string, line: number) => `${file}, line ${line}`,
         remove: (file: string, line: number) => `Remove the breakpoint in ${file}, line ${line}`,
         oneAtATime: "Code is running on your computer already. End it first.",
-        failed: "The run on your computer did not work.",
         starting: "Starting on your computer …",
         startingHint: "The first time, PPTB asks whether the program of the tool may start, and gets it from nuget.org.",
         stoppedAt: (line: number, file: string) => `Stopped at line ${line} of ${file}`,
@@ -179,7 +179,7 @@ export const en = {
             `${where ? `Line ${where.line} of ${where.file}` : "The code"} has thrown a ${type.replace(/^[\w.]*\./, "")}: ${message}`,
         inList: (line: number) => `Stopped at line ${line}`,
         running: "Running on your computer …",
-        runningHint: "It stops at the next breakpoint.",
+        runningHint: "Your code runs until it stops again or is done.",
         nothingStays: "Nothing stays",
         actions,
         hints: actionHints,

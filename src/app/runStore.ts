@@ -66,6 +66,8 @@ export interface RunState {
     startAll: (orders: Array<Omit<Order, "keep">>) => Promise<void>;
     /** Takes in a run that was made elsewhere, and shows it. */
     add: (run: Omit<Run, "id">) => void;
+    /** Says why one that was made elsewhere has no recording. Null for a new try. */
+    fail: (failure: Failure | null) => void;
     show: (id: number | null, comparedWith?: number) => void;
 }
 
@@ -158,7 +160,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 if (get().current) return;
                 set({ failure: null });
                 const done = await run(order);
-                if (done.status === "ready") set({ shown: done.value.id, comparedWith: null });
+                if (done.status === "ready") set({ shown: done.value.id, comparedWith: null, failure: null });
                 if (done.status === "failed") set({ failure: { ...done, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
                 set({ current: null });
                 void workspace.checkSources();
@@ -178,6 +180,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                 const added = { ...run, id: ++last };
                 set({ runs: withRun(added), shown: added.id, comparedWith: null, failure: null });
             },
+            fail: (failure) => set({ failure: failure && { ...failure, mayHaveWritten: false } }),
             show: (id, comparedWith) => set({ shown: id, comparedWith: comparedWith ?? null, failure: null }),
         };
     });

@@ -11,12 +11,26 @@ type RunRequest = Extract<HelperRequest, { do: "run" }>;
 /** @param record Answers a run with its recording. */
 export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) => string) {
     let running = 0;
-    const startLocal: StartLocalProgram = async ({ environment, stopped, exited }) => {
-        await new Promise((resolve) => setTimeout(resolve, world.delayMs * 4));
-        running++;
-        let isOver = false;
+    let crash = () => {};
+    const startLocal: StartLocalProgram = ({ environment, stopped, exited }) => {
+        // Like PPTB, also while it still asks the user.
+        const isTaken = running > 0;
+        if (!isTaken) running++;
+        let isOver = isTaken;
+        const start = async () => {
+            if (isTaken) throw new Error("Worker API: ALREADY_STARTED");
+            await new Promise((resolve) => setTimeout(resolve, world.delayMs * 4));
+            await world.consent();
+        };
         let breakpoints: Breakpoints = [];
         let resume: (how: string) => void = () => {};
+        const exit = () => {
+            if (isOver) return;
+            isOver = true;
+            running--;
+            exited();
+        };
+        crash = exit;
         const run = async (request: RunRequest): Promise<{ recording: string }> => {
             await environment({ request: pack({ helper: world.helper, do: "context" }) });
             const recording = JSON.parse(record(request)) as RawRecording;
@@ -51,6 +65,7 @@ export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) 
             return { recording: pack(recording) };
         };
         return {
+            ready: start(),
             request(_method, parameters) {
                 const { request, breakpoints: first } = parameters as { request: string; breakpoints: Breakpoints };
                 breakpoints = first;
@@ -61,13 +76,11 @@ export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) 
                 else resume((parameters as { how: string }).how);
                 return Promise.resolve();
             },
-            stop() {
-                if (!isOver) running--;
-                isOver = true;
-                exited();
-                return Promise.resolve();
+            async stop() {
+                await new Promise((resolve) => setTimeout(resolve, world.delayMs / 5));
+                exit();
             },
         };
     };
-    return { startLocal, /** How many of them run. */ localPrograms: () => running };
+    return { startLocal, /** How many of them run. */ localPrograms: () => running, /** The code takes the last one down. */ crashLocal: () => crash() };
 }

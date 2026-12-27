@@ -53,8 +53,9 @@ the plug-in runs without the operation itself, with the parameters it is given.
 
 ### Run with breakpoints
 
-"Start with breakpoints" runs the same code on your computer instead of in the sandbox. It stops before the first line, before every line you mark with a click next
-to its number, and where you step to, with the keys of Visual Studio: F5 goes on, F10 to the next line, F11 into a call, Shift+F11 out of it, and Shift+F5 ends the run.
+"Start with breakpoints" runs the same code on your computer instead of in the sandbox. It stops before every line you mark with a click next
+to its number, or in the first line when you have marked none, and where you step to. The keys are those of Visual Studio: F5 goes on, F10 to the next line, F11
+into a call, Shift+F11 out of it, and Shift+F5 ends the run.
 While it waits you see the open calls and all variables, and can look back at every line before. At the end there is a recording like after any other run.
 
 The program behind it (`helper/Local`) needs the .NET runtime 8 or newer and a version of PPTB that can start such programs (1.2.9 or newer). PPTB asks you
@@ -135,14 +136,14 @@ SDK for the helper, so `scripts/cloudflare-build.sh` gets it from Microsoft firs
 
 It needs Node 22 and the .NET SDK 8 or newer, on any system. Start with `npm ci` and `npm run helper`, because the window brings the built helper along.
 
-| Task                                 | Command                                                                                                                 |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Window with demo data                | `npm run dev`                                                                                                           |
-| Everything CI checks of the window   | `npm run check`                                                                                                         |
-| Build for PPTB                       | `npm run build`, then load this folder as a local tool                                                                  |
-| Build the helper                     | `npm run helper`                                                                                                        |
-| Tests of the helper                  | `dotnet build -c Release helper/Samples/Sales`, once, then `dotnet test helper/Tests`                                   |
-| Contract with a real Dev environment | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`, after the two builds above and a sign-in code |
+| Task                                 | Command                                                                                                                                                     |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Window with demo data                | `npm run dev`                                                                                                                                               |
+| Everything CI checks of the window   | `npm run check`                                                                                                                                             |
+| Build for PPTB                       | `npm run build`, then load this folder as a local tool                                                                                                      |
+| Build the helper                     | `npm run helper`                                                                                                                                            |
+| Tests of the helper                  | `dotnet build -c Release helper/Samples/Sales`, once, then `dotnet test helper/Tests`                                                                       |
+| Contract with a real Dev environment | `DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live`, after the builds above, `dotnet build -c Release helper/Local` and a sign-in code |
 
 The recordings of the demo come from the helper itself. When their format changes, write them anew with `UPDATE_DEMO=1 dotnet test helper/Tests`.
 

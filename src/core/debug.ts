@@ -3,7 +3,7 @@ import { join, readFile, type KnownBuild } from "./build";
 import type { RealCall } from "./capture";
 import { ProblemError } from "./errors";
 import { sendToHelper, type Input } from "./helper";
-import type { DataverseActions, FileReader, StartLocalProgram } from "./ports";
+import type { DataverseActions, FileReader, LocalProgram, StartLocalProgram } from "./ports";
 import { readRecording, type RawRecording, type Recording } from "./recording";
 import { requestFor, type Target } from "./run";
 import { unpack } from "./wire";
@@ -30,10 +30,11 @@ interface OpenCall {
 }
 
 export interface DebugSession {
-    /** The whole recording, once the code has come to its end. */
+    /** The whole recording, once the code has come to its end. Rejects when the run is ended before. */
     done: Promise<Recording>;
     resume: (how: Resume) => void;
     stopAt: (breakpoints: Breakpoint[]) => void;
+    /** Resolves when the program is gone. Can be called again when that failed. */
     end: () => Promise<void>;
 }
 
@@ -57,31 +58,58 @@ function readStop({ recording: packed, frames }: { recording: string; frames: nu
     return { recording, open: open.filter(({ step }) => step >= 0) };
 }
 
-export async function startDebugging(
+interface Listeners {
+    /** The code runs. */
+    onStart: () => void;
+    onStop: (stop: Stop) => void;
+}
+
+export function startDebugging(
     { files, actions, startLocal }: { files: FileReader; actions: DataverseActions; startLocal: StartLocalProgram },
     order: { build: KnownBuild; target: Target; inputs: Input[]; call?: RealCall | null },
     breakpoints: Breakpoint[],
-    onStop: (stop: Stop) => void,
-): Promise<DebugSession> {
-    const [request, sdk] = await Promise.all([requestFor(files, { ...order, keep: false }), readSdk(files, order.build)]);
-    let onExit = () => {};
-    const exit = new Promise<never>((_resolve, reject) => (onExit = () => reject(new Error("The program on your computer has ended."))));
-    // Nobody waits for it before the program has started.
-    exit.catch(() => {});
-    const program = await startLocal({
-        environment: async ({ request }) => ({ answer: await sendToHelper(actions, request) }),
-        stopped: (at) => onStop(readStop(at)),
-        exited: () => onExit(),
-    });
-    const finished = program.request("start", { request, sdk, breakpoints }).then((answer) => {
-        const { recording } = answer as { recording: string };
-        return readRecording(unpack(recording) as RawRecording);
-    });
-    const tell = (method: string, parameters: object) => void program.notify(method, parameters).catch(() => {});
+    { onStart, onStop }: Listeners,
+): DebugSession {
+    let program: LocalProgram | undefined;
+    let isEnded = false;
+    let isRunning = false;
+    const tell = (method: string, parameters: object) => void program?.notify(method, parameters).catch(() => {});
+    const run = async (): Promise<Recording> => {
+        const [request, sdk] = await Promise.all([requestFor(files, { ...order, keep: false }), readSdk(files, order.build)]);
+        const checkIsWanted = () => {
+            if (isEnded) throw new Error("The run was ended before it began.");
+        };
+        checkIsWanted();
+        return new Promise((resolve, reject) => {
+            const started = startLocal({
+                environment: async ({ request }) => ({ answer: await sendToHelper(actions, request) }),
+                stopped: (at) => void Promise.resolve(at).then(readStop).then(onStop).catch(reject),
+                exited: () => reject(new ProblemError("programEnded", "The program on the computer has ended.")),
+            });
+            program = started;
+            const goThrough = async () => {
+                await started.ready;
+                // The user can have ended it while PPTB still asked. Then the code must not begin.
+                checkIsWanted();
+                const answer = started.request("start", { request, sdk, breakpoints });
+                isRunning = true;
+                onStart();
+                const { recording } = (await answer) as { recording: string };
+                return readRecording(unpack(recording) as RawRecording);
+            };
+            goThrough().then(resolve, reject);
+        });
+    };
     return {
-        done: Promise.race([finished, exit]),
+        done: run(),
         resume: (how) => tell("resume", { how }),
-        stopAt: (breakpoints) => tell("breakpoints", { breakpoints }),
-        end: () => program.stop(),
+        stopAt(changed) {
+            breakpoints = changed;
+            if (isRunning) tell("breakpoints", { breakpoints });
+        },
+        async end() {
+            isEnded = true;
+            await program?.stop();
+        },
     };
 }

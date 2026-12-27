@@ -178,7 +178,6 @@ export function RunForm({ target, environment, draft, onDraft, client, runs, deb
             <div className="foot">
                 {runs.failure && <FailureNote of={runs.failure} title={m.form.failed} />}
                 {runs.failure?.mayHaveWritten && <p className="problem">{m.form.mayHaveWritten}</p>}
-                {debug.failure && <FailureNote of={debug.failure} title={m.debug.failed} />}
                 {isChecked && isWrong && <p className="problem">{m.form.checkInputs}</p>}
                 <div className="line">
                     <button type="submit" className="button primary large" disabled={isRunning || isOpen || (keep && !isConfirmed)}>

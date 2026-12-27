@@ -277,6 +277,8 @@ export function demoWorld() {
         isCorrected: false,
         /** After what time somebody in the app sets off a step that is recorded. Null for never. */
         clicksAfterMs: null as number | null,
+        /** What PPTB asks before it starts the program on the computer of the user. */
+        consent: () => Promise.resolve(),
         /** So that a person sees that something is going on. */
         delayMs: 0,
     };

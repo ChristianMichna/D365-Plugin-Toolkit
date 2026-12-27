@@ -1,5 +1,6 @@
 import { screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
+import type { FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { createPptbLocalStart } from "../../src/adapters/pptb/pptbHost";
 import { currentLine, openProject, result, value, values } from "../support/openWindow";
 
@@ -118,22 +119,96 @@ test("another connection ends the run, and the code asks nothing of the new envi
     expect(screen.queryByText(/Angehalten/)).toBeNull();
 });
 
+/** PPTB asks the user, until the function it returns is called. */
+function holdConsent(world: FakeWorld) {
+    let agree = () => {};
+    world.consent = () => new Promise((resolve) => (agree = resolve));
+    return () => agree();
+}
+
+test("a run that is ended while PPTB still asks never begins, and the next one can start", async () => {
+    const { click, host, world } = await openWithRecord();
+    const agree = holdConsent(world);
+    await click(START);
+    await screen.findByRole("heading", { name: /^Startet/ });
+    await click(/^Beenden/);
+    const agreeToNext = holdConsent(world);
+    await click(START);
+    agree();
+    await screen.findByRole("heading", { name: /^Startet/ });
+    await expect.poll(() => host.localPrograms()).toBe(1);
+    expect(screen.queryByText(/ALREADY_STARTED/)).toBeNull();
+    await expect
+        .poll(() => {
+            agreeToNext();
+            return screen.queryByRole("heading", { name: "Angehalten in Zeile 9 von ApproveOpportunity.cs" });
+        })
+        .not.toBeNull();
+    expect(host.localPrograms()).toBe(1);
+});
+
+test("a breakpoint that is set while PPTB still asks counts", async () => {
+    const { click, start, user, world } = await openProject();
+    await start("Service contract");
+    await user.click(breakpoint(14));
+    const agree = holdConsent(world);
+    await click(START);
+    await screen.findByRole("heading", { name: /^Startet/ });
+    // The run from before.
+    await user.click(
+        within(screen.getByRole("group", { name: "Läufe" }))
+            .getAllByRole("button")
+            .at(-1)!,
+    );
+    await user.click(breakpoint(20));
+    agree();
+    await click(/Angehalten in Zeile 14/);
+    await stopped(14);
+    await user.keyboard("{F5}");
+    expect(await stopped(20)).toBeVisible();
+});
+
+/** PPTB refuses, the way its windows get to hear of it. */
+function refuse(world: FakeWorld, code: string) {
+    const connect = () => Promise.reject(new Error(`Worker API: ${code}`));
+    world.consent = () => createPptbLocalStart({ connect })({ environment: () => Promise.reject(new Error()), stopped() {}, exited() {} }).ready;
+}
+
 test("says what is missing on the computer", async () => {
-    const { click, host, world, user } = await openWithRecord();
-    const failWith = (code: string) => {
-        const fail = () => Promise.reject(Object.assign(new Error(`Worker API: ${code}`), { code }));
-        host.startLocal = createPptbLocalStart({ connect: fail });
-    };
-    const working = host.startLocal;
-    failWith("RUNTIME_NOT_FOUND");
+    const { click, world } = await openWithRecord();
+    const isAllowed = world.consent;
+    refuse(world, "RUNTIME_NOT_FOUND");
     await click(START);
     expect(await screen.findByText(/\.NET-Laufzeit/)).toBeVisible();
-    failWith("APPROVAL_DENIED");
+    refuse(world, "APPROVAL_DENIED");
     await click(START);
     expect(await screen.findByText(/nicht erlaubt/)).toBeVisible();
-    host.startLocal = working;
+    world.consent = isAllowed;
     world.files.delete(`${BIN}\\Microsoft.Xrm.Sdk.dll`);
-    await user.click(screen.getByRole("button", { name: START }));
+    await click(START);
     expect(await screen.findByText(/Microsoft\.Xrm\.Sdk\.dll/)).toBeVisible();
     expect(values).toThrow();
+});
+
+test("a run that did not start is forgotten with the next one", async () => {
+    const { click, world } = await openWithRecord("Service contract");
+    refuse(world, "DOWNLOAD_FAILED");
+    await click(START);
+    expect(await screen.findByText(/nuget\.org laden/)).toBeVisible();
+    await click(/^PlanVisit/);
+    expect(screen.queryByText(/nuget\.org laden/)).toBeNull();
+    await click(/^ApproveOpportunity/);
+    await click(START);
+    expect(await screen.findByText(/nuget\.org laden/)).toBeVisible();
+    await click("Probelauf starten");
+    expect(await screen.findByRole("heading", { name: "Ohne Fehler durchgelaufen" })).toBeVisible();
+    expect(screen.queryByText(/nuget\.org laden/)).toBeNull();
+});
+
+test("says so when the code takes the program down", async () => {
+    const { click, host } = await openWithRecord();
+    await click(START);
+    await stopped(9);
+    host.crashLocal();
+    expect(await screen.findByText(/mitten im Lauf beendet/)).toBeVisible();
 });
