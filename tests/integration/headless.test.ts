@@ -215,12 +215,19 @@ describe("steps", () => {
 
     test.each([
         ["PreValidation", /Target lacks default values/],
-        ["PreOperation", /Target lacks ownerid, statecode, statuscode, createdby, createdon, modifiedby, modifiedon and default values of other columns/],
+        [
+            "PreOperation",
+            /Target lacks owninguser, owningbusinessunit, statecode, statuscode, createdby, createdon, modifiedby, modifiedon, default values of other columns/,
+        ],
         ["PostOperation", /Target lacks default values/],
     ])("say what the Target of a new record lacks in %s", async (stage, message) => {
         connect();
         const trigger = { message: "Create", table: "account", stage };
-        const changes = [{ name: "accountid", value: SERVICE }];
+        // What the change sets itself is there.
+        const changes = [
+            { name: "accountid", value: SERVICE },
+            { name: "ownerid", table: "systemuser", value: SERVICE },
+        ];
         const { warnings } = (await resultOf({ ...update, target: "WatchAccount", trigger, record: null, changes })) as { warnings: string[] };
         expect(warnings).toEqual([expect.stringMatching(message)]);
     });

@@ -146,7 +146,7 @@ export const de: Messages = {
         beforeSaving: "Nach deinem Plugin endet der Lauf. Du siehst, wie es das Target verändert hat.",
         lacks: "Das Target ist nicht vollständig",
         lacksHint: {
-            system: "Anders als in Dataverse fehlen Besitzer, Status, Benutzer, Zeiten und Standardwerte anderer Spalten.",
+            system: "Anders als in Dataverse fehlen Besitzer, Status, Benutzer, Zeiten und Standardwerte, solange du sie nicht einträgst.",
             defaults: "Anders als in Dataverse fehlen Standardwerte anderer Spalten.",
         },
         beforeDelete: "Nach deinem Plugin endet der Lauf, bevor der Datensatz gelöscht würde.",

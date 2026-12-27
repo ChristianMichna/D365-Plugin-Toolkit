@@ -109,21 +109,24 @@ export async function readChange(client: DataverseClient, step: PluginStep, inpu
     return targetOf(message, table, id, readInputs(changes, columns, unknown));
 }
 
+/** In the Target of a new record from PreOperation on. */
+const SET_BY_DATAVERSE = ["ownerid", "owninguser", "owningbusinessunit", "statecode", "statuscode", "createdby", "createdon", "modifiedby", "modifiedon"];
+
 /** Why Dataverse would not call the step like this, or would do more than the run. */
 export function warningsOfStep(step: PluginStep, inputs: Input[]): string[] {
     const { message, filter, isActive, stage } = step;
     const missing = imagesOf(step, namesRecord(inputs)).flatMap(({ alias, moment, isMissing }) => (isMissing ? [`${alias} (${moment})`] : []));
-    const lacks = lacksOf(step);
     const changed = inputs[0]?.items?.map(({ name }) => name) ?? [];
+    const gap = lacksOf(step);
+    const lacks = [
+        ...(gap === "system" ? SET_BY_DATAVERSE.filter((name) => !changed.includes(name)) : []),
+        ...(gap ? ["default values of other columns"] : []),
+    ];
     return [
         ...(isActive ? [] : ["This step is switched off in the environment. The run calls it all the same."]),
         ...(!listensTo(step, changed) ? [`Dataverse would not call this step for these changes. It only listens to ${filter.join(", ")}.`] : []),
         ...(missing.length ? [`The run has no record from that moment for these images, so the plug-in does not get them: ${missing.join(", ")}.`] : []),
-        ...(lacks
-            ? [
-                  `Unlike in Dataverse, the Target lacks ${lacks === "system" ? "ownerid, statecode, statuscode, createdby, createdon, modifiedby, modifiedon and " : ""}default values of other columns. Code that reads them here is not wrong.`,
-              ]
-            : []),
+        ...(lacks.length ? [`Unlike in Dataverse, the Target lacks ${lacks.join(", ")}. Code that reads them here is not wrong.`] : []),
         ...(stage === "PostOperation" && !changesRecord(step.message)
             ? [`The run does not carry out ${message} itself, so the plug-in finds the environment as it was before.`]
             : []),

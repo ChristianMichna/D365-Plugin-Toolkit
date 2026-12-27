@@ -183,7 +183,7 @@ export const en = {
         beforeSaving: "The run ends after your plug-in. You see how it has changed the Target.",
         lacks: "The Target is not complete",
         lacksHint: {
-            system: "Unlike in Dataverse, it lacks the owner, status, users, times and default values of other columns.",
+            system: "Unlike in Dataverse, it lacks the owner, status, users, times and default values, unless you enter them.",
             defaults: "Unlike in Dataverse, it lacks default values of other columns.",
         },
         beforeDelete: "The run ends after your plug-in, before the record would be deleted.",

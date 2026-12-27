@@ -65,7 +65,7 @@ namespace PluginToolkit
             if (isNew && Record == Guid.Empty)
                 Record = record.Id = record.Attributes.TryGetValue(table.PrimaryIdAttribute, out var chosen) && chosen is Guid id && id != Guid.Empty ? id : Guid.NewGuid();
             if (record != null && table != null && Record != Guid.Empty && !(isNew && Step.Stage < InTransaction)) record[table.PrimaryIdAttribute] = Record;
-            if (Step.Message == "Update" && Step.Stage == InTransaction && record != null)
+            if (Step.Message == "Update" && Step.Stage == InTransaction && record != null && IsStandard(table))
             {
                 // Dataverse already says who saves, and when.
                 var saved = system.Retrieve(Table, Record, new ColumnSet(true));
@@ -75,7 +75,7 @@ namespace PluginToolkit
             }
             if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
             {
-                if (table.DataProviderId != null || (table.TableType ?? "Standard") != "Standard")
+                if (!IsStandard(table))
                     throw new InvalidPluginExecutionException("The run would have to change the record itself, and Dataverse cannot take that back in an elastic or virtual table like " + Table + ".");
                 request["BypassBusinessLogicExecution"] = "CustomSync";
                 try { factory.CreateOrganizationService(caller).Execute(request); }
@@ -89,6 +89,9 @@ namespace PluginToolkit
             }
             given = Columns(record);
         }
+
+        /// <summary>Others have no transaction, and a record in them can need more than its id to be found.</summary>
+        static bool IsStandard(EntityMetadata table) => table.DataProviderId == null && (table.TableType ?? "Standard") == "Standard";
 
         static void FillIn(Entity record, Entity saved, IEnumerable<string> columns)
         {

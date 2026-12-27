@@ -106,9 +106,9 @@ public class StepTests
     [Fact]
     public void In_the_transaction_a_change_already_says_who_makes_it_and_when()
     {
-        string Given(int stage, bool isTracked)
+        string Given(int stage, bool isTracked, string type = "Standard")
         {
-            var sandbox = new Sandbox();
+            var sandbox = new Sandbox { TableType = type };
             if (isTracked)
             {
                 sandbox.Row("account")["modifiedby"] = new EntityReference("systemuser", Sandbox.TheSystem);
@@ -124,6 +124,8 @@ public class StepTests
         Assert.DoesNotContain("modified", Given(10, true));
         // Not every table has the columns.
         Assert.DoesNotContain("modified", Given(20, false));
+        // An elastic record may not be found by its id alone.
+        Assert.DoesNotContain("modified", Given(20, true, "Elastic"));
     }
 
     [Fact]
