@@ -103,6 +103,8 @@ variable without a value yet can show as 0 or null, like in the debugger of Visu
 
 ## For AI agents
 
+"Use with AI" in the header tells users what they can ask and how to connect an AI (`src/ui/components/AiGuide.tsx`). A new action needs its line there and its text in `src/ui/i18n/`.
+
 PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The AI calls it without a window (`src/headless.ts`, built to `dist/headless.cjs`):
 
 - `{ "action": "list", "folder": "C:\\Source\\Contoso" }` names the classes, Custom APIs and registered steps of the newest build with what they need, and says when the code was changed

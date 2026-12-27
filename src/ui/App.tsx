@@ -12,6 +12,7 @@ import { outcomeOf } from "../core/outcome";
 import type { Environment } from "../core/ports";
 import { idOf, prepare, targetsOf, type Target } from "../core/run";
 import { caseInView, isCurrent, knownCases, type KnownCase } from "./cases";
+import { AiGuide } from "./components/AiGuide";
 import { CaseBox } from "./components/CaseBox";
 import { CaseList } from "./components/CaseList";
 import { DebugButton } from "./components/Breakpoints";
@@ -215,6 +216,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     return (
         <div className="app">
             <Header environment={environment} build={isReady ? build : null} locale={locale} onLocale={onLocale} onChangeProject={() => setSetup(true)}>
+                <AiGuide copyText={(text) => host.copyText(text)} />
                 {/* A run that changes data is only started from its form, where the user confirms it. */}
                 {isReady && shown && !shown.keep && !isDebugShown && (
                     <>

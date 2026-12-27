@@ -438,4 +438,56 @@ export const de: Messages = {
     moment: (iso, behavior) => shownMoment("de", iso, behavior),
     exactTime: (at) => exactTime("de", at),
     time: (at) => new Date(at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" }),
+    aiGuide: {
+        open: "Mit KI nutzen",
+        close: "Schließen",
+        intro: "Diese Aktionen kann deine KI aufrufen. Sie kennt das Tool als",
+        effects: { reads: "Liest nur", undone: "Wird zurückgerollt" },
+        actions: {
+            list: {
+                short: "Zeigt, was sich ausführen lässt",
+                text: "Die Plugins, Custom APIs und Steps deines Builds. Deine KI braucht dafür den Ordner des Projekts.",
+                ask: ["Welche Plugins in C:\\Source\\Contoso laufen, wenn sich eine Firma ändert?"],
+            },
+            check: {
+                short: "Findet falsche Tabellen- und Spaltennamen",
+                text: "Schlägt die Namen aus deinem Code in der Umgebung nach, ohne ihn auszuführen.",
+                ask: ["Benutzt mein Plugin-Projekt in C:\\Source\\Contoso Tabellen oder Spalten, die es in dieser Umgebung nicht gibt?"],
+            },
+            run: {
+                short: "Führt deinen Code aus und findet den Fehler",
+                text: "Nennt die Zeile mit dem Fehler und die Variablen davor. Nicht zurückgerollt werden Aufrufe an andere Dienste und was der Code in elastische und virtuelle Tabellen schreibt.",
+                ask: ["Führ das Plugin, das Telefonnummern prüft, für eine Firma mit der Nummer 030 1234 aus. Warum schlägt es fehl?"],
+            },
+            recording: {
+                short: "Zeigt einen Lauf Zeile für Zeile",
+                text: "Was jede Zeile gesetzt und was Dataverse geantwortet hat. Nur für die letzten Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
+                ask: ["In welcher Zeile wird der Rabatt 0, und warum?"],
+            },
+            compare: {
+                short: "Vergleicht zwei Läufe",
+                text: "Findet den Schritt, ab dem sie sich unterscheiden. Nur für die letzten Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
+                ask: ["Was macht der Code seit deiner Korrektur anders?"],
+            },
+            test: {
+                short: "Führt deine Testfälle aus",
+                text: "Die, die du in diesem Fenster gespeichert hast. Nennt die, bei denen jetzt etwas anderes herauskommt. Nicht zurückgerollt wird dasselbe wie bei „run“.",
+                ask: ["Führ meine Testfälle aus. Kommt noch überall das Erwartete heraus?"],
+            },
+        },
+        examples: "Frag deine KI zum Beispiel",
+        copy: "Kopieren",
+        copied: "Kopiert. Füge es in den Chat mit deiner KI ein.",
+        commandCopied: "Kopiert. Führe ihn in einem Terminal aus, mit deinem Token statt TOKEN.",
+        copyFailed: "Das Kopieren hat nicht geklappt. Der Text ist jetzt markiert, drücke also Strg+C.",
+        connect: "KI verbinden",
+        steps: [
+            "Klick unten links in der Desktop-App der ToolBox auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
+            "Klick bei Claude Desktop (braucht Node.js) oder Visual Studio Code auf „Connect“.",
+            "Starte Claude Desktop neu. In Visual Studio Code drückst du Strg+Umschalt+P, wählst „MCP: List Servers“ und startest „pptb“.",
+        ],
+        claudeCode: "Für Claude Code führst du statt Schritt 2 und 3 diesen Befehl aus, mit dem „Auth Header Value“ von der MCP-Seite als TOKEN:",
+        privacy:
+            "Das geht nur in Umgebungen, die in PPTB als „Dev“ eingetragen sind und den Helfer haben. Der Anbieter deiner KI bekommt deinen Code und echte Daten der Umgebung. PPTB nennt ihm auch die Namen und Adressen deiner Verbindungen.",
+    },
 };

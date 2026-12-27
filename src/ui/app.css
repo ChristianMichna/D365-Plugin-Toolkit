@@ -1189,3 +1189,162 @@ button.time-row[aria-pressed="true"] {
         width: 100px;
     }
 }
+
+/* What an AI can do with the tool */
+.ai-guide:modal {
+    width: min(660px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    padding: 20px 24px 12px;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+    color: var(--text);
+    white-space: normal;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.ai-guide::backdrop {
+    background: var(--scrim);
+}
+
+.ai-guide :where(h1, h2, p, ol) {
+    margin: 0;
+}
+
+.ai-guide h1 {
+    font-size: 18px;
+}
+
+.ai-guide h2 {
+    font-size: 12px;
+}
+
+.ai-guide code {
+    font-family: var(--font-mono);
+    font-size: 13px;
+}
+
+.ai-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.ai-head + p {
+    margin-bottom: 14px;
+    color: var(--text-secondary);
+}
+
+.ai-head + p code {
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.ai-guide details {
+    border-top: 1px solid var(--border-soft);
+}
+
+.ai-guide summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+}
+
+.ai-guide summary > code {
+    flex: none;
+    width: 84px;
+    color: var(--accent-text);
+}
+
+.ai-short {
+    flex: 1;
+    font-weight: 600;
+}
+
+.ai-guide summary > svg {
+    flex: none;
+    color: var(--text-secondary);
+}
+
+.ai-guide details[open] > summary > svg {
+    transform: rotate(90deg);
+}
+
+/* Under the short text of the line above. */
+.ai-guide details > :not(summary) {
+    margin: 0 0 10px 96px;
+}
+
+.ai-guide .ai-connect > :not(summary) {
+    margin-left: 0;
+}
+
+.ai-guide details > :is(h2, p) {
+    color: var(--text-secondary);
+}
+
+.ai-connect ol {
+    display: grid;
+    gap: 6px;
+    padding-left: 18px;
+}
+
+.ai-effect {
+    flex: none;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: var(--surface-raised);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.ai-effect:not([data-effect="reads"]) {
+    background: var(--accent-surface);
+    color: var(--accent-text);
+}
+
+.ai-copy button {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-raised);
+    color: var(--text);
+    font: 400 13px/1.45 var(--font);
+    text-align: left;
+    cursor: pointer;
+}
+
+.ai-copy button:hover {
+    border-color: var(--accent);
+}
+
+.ai-copy svg {
+    flex: none;
+    color: var(--text-secondary);
+}
+
+.ai-copy .ai-command {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.ai-copy p {
+    color: var(--good);
+}
+
+.ai-copy p[data-result="failed"] {
+    color: var(--warn);
+}

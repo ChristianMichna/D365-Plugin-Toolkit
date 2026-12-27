@@ -9,6 +9,7 @@ import { createRoot } from "react-dom/client";
 import { demoWorld } from "./adapters/fake/demoWorld";
 import { createFakeHost } from "./adapters/fake/fakeHost";
 import {
+    createPptbCopyText,
     createPptbDataverseActions,
     createPptbDataverseClient,
     createPptbLocalStart,
@@ -28,6 +29,7 @@ const createPptbHost = (): WorkspaceHost => ({
     files: createPptbProjectFiles(window.toolboxAPI.fileSystem),
     localStore: createPptbLocalStore(window.toolboxAPI.settings),
     startLocal: createPptbLocalStart(window.toolboxAPI.workers),
+    copyText: createPptbCopyText(window.toolboxAPI.utils),
     loadEnvironment: () => pptbEnvironment(window.toolboxAPI.connections),
     onConnectionChange: onPptbConnectionChange(window.toolboxAPI.events),
 });

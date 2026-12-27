@@ -452,6 +452,59 @@ export const en = {
     moment: (iso: string, behavior?: DateBehavior) => shownMoment("en", iso, behavior),
     exactTime: (at: number) => exactTime("en", at),
     time: (at: number) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }),
+    aiGuide: {
+        open: "Use with AI",
+        close: "Close",
+        intro: "Your AI can call these actions. It knows the tool as",
+        effects: { reads: "Only reads", undone: "Rolled back" },
+        /** By the name of the action in pptb.config.json. */
+        actions: {
+            list: {
+                short: "Shows what can run",
+                text: "The plug-ins, Custom APIs and steps of your build. Your AI needs the folder of the project for it.",
+                ask: ["Which plug-ins in C:\\Source\\Contoso run when an account changes?"],
+            },
+            check: {
+                short: "Finds wrong table and column names",
+                text: "Looks up the names from your code in the environment, without running it.",
+                ask: ["Does my plug-in project in C:\\Source\\Contoso use tables or columns that this environment does not have?"],
+            },
+            run: {
+                short: "Runs your code and finds the error",
+                text: "Names the line that failed and the variables before it. Not rolled back are calls to other services, and what the code writes to elastic and virtual tables.",
+                ask: ["Run the plug-in that checks phone numbers for an account with the number 030 1234. Why does it fail?"],
+            },
+            recording: {
+                short: "Shows a run line by line",
+                text: "What each line has set and what Dataverse has answered. Only for the last runs your AI has started, until the ToolBox closes.",
+                ask: ["In which line does the discount become 0, and why?"],
+            },
+            compare: {
+                short: "Compares two runs",
+                text: "Finds the step from which they differ. Only for the last runs your AI has started, until the ToolBox closes.",
+                ask: ["What does the code do differently since your correction?"],
+            },
+            test: {
+                short: "Runs your test cases",
+                text: 'Those you have saved in this window. Names the ones that come out differently now. The same things as with "run" are not rolled back.',
+                ask: ["Run my test cases. Does everything still come out as expected?"],
+            },
+        },
+        examples: "Ask your AI, for example",
+        copy: "Copy",
+        copied: "Copied. Paste it into the chat with your AI.",
+        commandCopied: "Copied. Run it in a terminal, with your token in place of TOKEN.",
+        copyFailed: "Copying did not work. The text is selected now, so press Ctrl+C.",
+        connect: "Connect your AI",
+        steps: [
+            'At the bottom left of the ToolBox desktop app, click the MCP icon and tick "Keep MCP Server Running".',
+            'Click "Connect" for Claude Desktop (needs Node.js) or Visual Studio Code.',
+            'Restart Claude Desktop. In Visual Studio Code, press Ctrl+Shift+P, choose "MCP: List Servers" and start "pptb".',
+        ],
+        claudeCode: 'For Claude Code, run this command instead of steps 2 and 3, with the "Auth Header Value" from the MCP page as TOKEN:',
+        privacy:
+            'It only works in environments that are set to "Dev" in PPTB and have the helper. The provider of your AI gets your code and real data of the environment. PPTB also tells it the names and addresses of your connections.',
+    },
 };
 
 export type Messages = typeof en;
