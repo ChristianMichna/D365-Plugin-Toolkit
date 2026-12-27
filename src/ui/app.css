@@ -537,6 +537,19 @@ textarea.field {
     align-self: flex-start;
 }
 
+/* A record, with the way to it beside it. */
+.picked {
+    align-items: flex-start;
+}
+
+.picked > .button {
+    height: 38px;
+}
+
+.picked > .failure {
+    flex-basis: 100%;
+}
+
 .trigger {
     display: grid;
     grid-template-columns: 1fr 1.4fr 1.6fr;

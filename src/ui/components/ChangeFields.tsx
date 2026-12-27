@@ -117,16 +117,20 @@ export function ChangeFields({
             {hasRecord && (
                 <section className="part">
                     <h2>{step.message === "Delete" ? m.step.whichDeleted : m.step.which}</h2>
-                    <RecordField
-                        client={client}
-                        label={m.step.record}
-                        table={step.table}
-                        picked={record}
-                        describedBy={ids.record}
-                        onPick={(picked) => onDraft({ ...draft, record: picked })}
-                    />
+                    <div className="line wrap picked">
+                        <div className="space">
+                            <RecordField
+                                client={client}
+                                label={m.step.record}
+                                table={step.table}
+                                picked={record}
+                                describedBy={ids.record}
+                                onPick={(picked) => onDraft({ ...draft, record: picked })}
+                            />
+                        </div>
+                        {record && <OpenRecord key={record.id} table={step.table} id={record.id} onOpen={onOpenRecord} />}
+                    </div>
                     <ProblemNote id={ids.record} of={problems.record} />
-                    {record && <OpenRecord key={record.id} table={step.table} id={record.id} onOpen={onOpenRecord} />}
                 </section>
             )}
             {hasColumns && (
