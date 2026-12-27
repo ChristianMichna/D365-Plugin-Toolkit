@@ -287,6 +287,7 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
             run: run.id,
             outcome: run.recording.crash ? "failed" : "completed",
             error: run.recording.crash && `${run.recording.crash.origin.type}: ${cut(run.recording.crash.origin.message, SHORT)}`,
+            errorAt: placeOf(run, run.recording.crash?.origin.step ?? null),
             builtAt: new Date(run.builtAt).toISOString(),
             durationMs: run.recording.durationMs,
         });

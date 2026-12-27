@@ -182,6 +182,16 @@ test("another error on a changed line is another way, and another message anothe
     expect(compareRuns(missing, of("NullReference", "c", CODE, 0))).toMatchObject({ parting: null, values: [{ name: "NullReference", was: "a", is: "c" }] });
 });
 
+test("the same error from another line is another way, also when that line is a changed one", () => {
+    const code = ["Read();", "Cut(email);", "Write(domain);"];
+    const next = code.toSpliced(2, 0, "Trim(company);");
+    const failing = (lines: number[], code: string[], builtAt: number) =>
+        recorded([["e", 1, 0], ...lines.map((each) => line(1, each)), ["x", 1, "NullReference", "No."]], { code, builtAt });
+    const [first, second] = [failing([1, 2], code, 0), failing([1, 2, 3], next, 1)];
+    expect(compareRuns(first, second).parting).toEqual({ before: { step: 1, thrown: 0 }, after: { step: 2, thrown: 0 } });
+    expect(compareRuns(second, first).parting).toEqual({ before: { step: 2, thrown: 0 }, after: { step: 1, thrown: 0 } });
+});
+
 test("the same project in another folder is the same code, also beside the project", () => {
     const events: RawRecording["events"] = [["e", 1, 0], line(1, 2), line(1, 5)];
     for (const file of ["Sales\\Loop.cs", "Shared\\Loop.cs"]) {
@@ -317,6 +327,8 @@ test("the new record of a step has another id in every run, and that is no diffe
     };
     const [one, other] = [of("c0a80001-0000-4000-8000-00000000000a"), of("c0a80002-0000-4000-8000-00000000000b")];
     expect(compareRuns(one, other).values).toEqual([]);
+    const { plain } = compareRuns(one, other);
+    expect(plain.before("account c0a80001-0000-40…")).toBe(plain.after("account c0a80002-0000-40…"));
 });
 
 test("does not guess the way of a run that has none", () => {

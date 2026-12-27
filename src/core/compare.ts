@@ -187,7 +187,10 @@ function createdBy({ message, answer }: Call): string[] {
 const naming =
     (names: Map<string, string>): Plain =>
     (text) =>
-        text.replace(GUID, (id) => names.get(id.toLowerCase()) ?? id);
+        text
+            .replace(GUID, (id) => names.get(id.toLowerCase()) ?? id)
+            // The recording may have cut the last one.
+            .replace(/\b[0-9a-f][0-9a-f-]*(?=…$)/i, (start) => [...names].find(([id]) => id.startsWith(start.toLowerCase()))?.[1] ?? start);
 
 /** Which calls of the two runs belong together: those of the same line with the same request, and between them those of the same line. */
 function matchCalls(
@@ -282,6 +285,8 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
     const passed = { before: 0, after: 0 };
     const placeIn = ({ steps }: Recording, mark: Mark | undefined): Place | undefined => (mark?.thrown === null ? steps[mark.step] : undefined);
 
+    const lineOf = ({ steps }: Recording, step: number | null, placeOf: PlaceOf) => (step !== null && steps[step] ? placeOf(steps[step]) : undefined);
+
     /** Goes on by one step or exception that both have. False when there is none. */
     const goOn = (was: Mark, is: Mark): boolean => {
         if (was.thrown === null || is.thrown === null) {
@@ -289,7 +294,9 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
             return one !== undefined && other !== undefined && matched.placeBefore(one) === matched.placeAfter(other) && pass(was.step, is.step);
         }
         const [one, other] = [old.exceptions[was.thrown], fresh.exceptions[is.thrown]];
-        if (!one || !other || one.type !== other.type) return false;
+        // One error often follows another of the same type, so it has to come from the same line, or from changed ones on both sides.
+        if (!one || !other || one.type !== other.type || lineOf(old, one.step, matched.placeBefore) !== lineOf(fresh, other.step, matched.placeAfter))
+            return false;
         const method = fresh.steps[is.step]?.method ?? "";
         add({ before: was.step, after: is.step, method, name: one.type, was: one.message, is: other.message, types: null });
         return true;
