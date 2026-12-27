@@ -24,11 +24,13 @@ namespace PluginToolkit
             {
                 var user = calls[at].UserId;
                 var request = (OrganizationRequest)SdkText.Read(calls[at].Request);
-                if (!IsReading(request))
-                    foreach (var table in Tables(request).Where(known.Add))
+                try
+                {
+                    foreach (var table in IsReading(request) ? Enumerable.Empty<string>() : Tables(request).Where(known.Add))
                         if (!StepRun.IsStandard(StepRun.Describe(factory.CreateOrganizationService(null), table)))
                             return new Answer { End = table + " is an elastic or virtual table. Dataverse cannot take back a change there, so a run on your computer does not make one." };
-                try { response = factory.CreateOrganizationService(user == null ? (Guid?)null : Guid.Parse(user)).Execute(request); }
+                    response = factory.CreateOrganizationService(user == null ? (Guid?)null : Guid.Parse(user)).Execute(request);
+                }
                 catch (FaultException<OrganizationServiceFault> refused) { return new Answer { At = at, Error = refused.Message, Fault = SdkText.Write(refused.Detail) }; }
                 catch (Exception refused) { return new Answer { At = at, Error = refused.Message }; }
             }
@@ -50,7 +52,11 @@ namespace PluginToolkit
             .Concat(References(request).Select(reference => reference.LogicalName)).Where(name => !string.IsNullOrEmpty(name));
 
         static IEnumerable<EntityReference> References(OrganizationRequest request) =>
-            request.Parameters.Values.OfType<EntityReference>().Concat(request.Parameters.Values.OfType<OrganizationRequestCollection>().SelectMany(inner => inner).SelectMany(References));
+            request.Parameters.Values.SelectMany(value =>
+                value is EntityReference one ? new[] { one }
+                : value is EntityReferenceCollection many ? many
+                : value is OrganizationRequestCollection inner ? inner.SelectMany(References)
+                : Enumerable.Empty<EntityReference>());
 
         /// <summary>What does not depend on the call: the user, the organization and so on of a context.</summary>
         public static ParameterCollection Known(IPluginExecutionContext context)

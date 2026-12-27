@@ -47,6 +47,8 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public static readonly Guid Caller = new("11111111-0000-4000-8000-000000000002");
     public static readonly Guid TheSystem = new("11111111-0000-4000-8000-000000000003");
     public string? TableType { get; set; } = "Standard";
+    /// <summary>The name of a table without transactions.</summary>
+    public string? Elastic { get; init; }
     /// <summary>Where the rows of a virtual table come from.</summary>
     public Guid? DataProvider { get; set; }
 
@@ -157,7 +159,8 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     {
         if (request is RetrieveEntityRequest { LogicalName: var name })
         {
-            var table = new EntityMetadata { LogicalName = name, TableType = TableType, DataProviderId = DataProvider };
+            if (name == "nowhere") throw new FaultException<OrganizationServiceFault>(new() { Message = "There is no nowhere" }, new FaultReason("There is no nowhere"));
+            var table = new EntityMetadata { LogicalName = name, TableType = name == Elastic ? "Elastic" : TableType, DataProviderId = DataProvider };
             typeof(EntityMetadata).GetProperty("PrimaryIdAttribute")!.SetValue(table, name + "id");
             return new RetrieveEntityResponse { ["EntityMetadata"] = table };
         }
@@ -188,9 +191,11 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         switch (request)
         {
             case UpsertRequest { Target: var record }:
-                var found = rows.Find(row => row.LogicalName == record.LogicalName && record.KeyAttributes.All(key => Equals(row.GetAttributeValue<object>(key.Key), key.Value)));
-                var id = found?.Id ?? service.Create(new Entity(record.LogicalName) { Attributes = [.. record.Attributes, .. record.KeyAttributes.Select(key => KeyValuePair.Create(key.Key, key.Value))] });
+                var found = rows.Find(row => row.LogicalName == record.LogicalName && (record.Id == Guid.Empty ? record.KeyAttributes.All(key => Equals(row.GetAttributeValue<object>(key.Key), key.Value)) : row.Id == record.Id));
+                var id = found?.Id ?? service.Create(new Entity(record.LogicalName, record.Id) { Attributes = [.. record.Attributes, .. record.KeyAttributes.Select(key => KeyValuePair.Create(key.Key, key.Value))] });
                 return new UpsertResponse { ["RecordCreated"] = found == null, ["Target"] = new EntityReference(record.LogicalName, id) };
+            case { RequestName: "UpsertMultiple" }:
+                return new UpsertMultipleResponse { ["Results"] = ((EntityCollection)request["Targets"]).Entities.Select(target => (UpsertResponse)Plain(new UpsertRequest { Target = target })).ToArray() };
             case CreateRequest { Target: var record }: return new CreateResponse { ["id"] = service.Create(record) };
             case RetrieveRequest { Target: var target, ColumnSet: var columns }: return new RetrieveResponse { ["Entity"] = service.Retrieve(target.LogicalName, target.Id, columns) };
             case RetrieveMultipleRequest { Query: var query }: return new RetrieveMultipleResponse { ["EntityCollection"] = service.RetrieveMultiple(query) };

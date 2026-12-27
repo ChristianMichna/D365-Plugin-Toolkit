@@ -48,7 +48,7 @@ namespace PluginToolkit
         [DataMember(Name = "stage")] public int Stage { get; set; }
         /// <summary>0 runs with the change, 1 later on its own.</summary>
         [DataMember(Name = "mode")] public int Mode { get; set; }
-        /// <summary>The one everybody may read. The secure one is read when the run begins, so that the tool never holds it. In the recording it is hidden as a whole.</summary>
+        /// <summary>The one everybody may read. The secure one is read when the run begins, so that it is not in the request. In the recording it is hidden as a whole.</summary>
         [DataMember(Name = "configuration")] public string Configuration { get; set; }
         /// <summary>The user the step runs as. Null for the one who has made the change.</summary>
         [DataMember(Name = "userId")] public string UserId { get; set; }

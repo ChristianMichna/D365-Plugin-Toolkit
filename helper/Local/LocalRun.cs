@@ -17,7 +17,9 @@ public sealed class LocalRun(Func<string, string> environment, Action<string, in
     /// <summary>The method the run has stopped in last, and the calls that were open then, the innermost first.</summary>
     Method? stoppedIn;
     int[] stoppedFrames = [];
-    int stoppedThread, runThread;
+    int stoppedThread, runThread, newestFrame;
+    /// <summary>Which method has called which one. After an await, a method is no longer below the one that waits for it.</summary>
+    readonly HashSet<(Method?, Method)> callers = [];
     string className = "";
 
     public string Run(string packed)
@@ -43,10 +45,8 @@ public sealed class LocalRun(Func<string, string> environment, Action<string, in
     Answer Ask(Request request)
     {
         request.Helper = Work.Version;
-        string answer;
-        try { answer = environment(Wire.Write(request)); }
+        try { return Wire.Read<Answer>(environment(Wire.Write(request))); }
         catch (Exception problem) { throw new RunEndedException(problem.Message); }
-        return Wire.Read<Answer>(answer);
     }
 
     void IDebugger.Before(Recorder recorder, IEnumerable<int> frames, Method method, int line)
@@ -54,7 +54,13 @@ public sealed class LocalRun(Func<string, string> environment, Action<string, in
         // Another thread of the code waits until this one goes on.
         lock (oneAtATime)
         {
-            if (!breakpoints.Contains((method.File, line)) && !IsStep(recorder, frames.First(), method)) return;
+            var frame = frames.First();
+            if (frame > newestFrame)
+            {
+                newestFrame = frame;
+                foreach (var caller in frames.Skip(1).Take(1)) callers.Add((recorder.MethodOf(caller), method));
+            }
+            if (!breakpoints.Contains((method.File, line)) && !IsStep(recorder, frame, method)) return;
             (stoppedIn, stoppedFrames, stoppedThread) = (method, frames.ToArray(), Environment.CurrentManagedThreadId);
             isWaiting = true;
             stopped(Wire.Write(recorder.Finish([], null)), stoppedFrames);
@@ -63,7 +69,7 @@ public sealed class LocalRun(Func<string, string> environment, Action<string, in
     }
 
     /// <summary>From another thread, it goes back to the code that waits for it.</summary>
-    bool IsBack => stoppedThread != runThread && Environment.CurrentManagedThreadId == runThread;
+    bool IsBack(Method method) => stoppedThread != runThread && (Environment.CurrentManagedThreadId == runThread || callers.Contains((method, stoppedIn!)));
 
     bool IsStep(Recorder recorder, int frame, Method method) => how switch
     {
@@ -71,8 +77,8 @@ public sealed class LocalRun(Func<string, string> environment, Action<string, in
         "start" => breakpoints.Length == 0 && method.Name.StartsWith(className + ".", StringComparison.Ordinal) && !method.Name.EndsWith(".ctor", StringComparison.Ordinal) && !method.Name.EndsWith(".cctor", StringComparison.Ordinal),
         "into" => true,
         // An async method goes on after an await as a new call.
-        "over" => stoppedFrames.Contains(frame) || method == stoppedIn && !recorder.IsOpen(stoppedFrames[0]) || IsBack,
-        "out" => stoppedFrames.Skip(1).Contains(frame) || IsBack,
+        "over" => stoppedFrames.Contains(frame) || method == stoppedIn && recorder.MethodOf(stoppedFrames[0]) == null || IsBack(method),
+        "out" => stoppedFrames.Skip(1).Contains(frame) || IsBack(method),
         _ => false,
     };
 }

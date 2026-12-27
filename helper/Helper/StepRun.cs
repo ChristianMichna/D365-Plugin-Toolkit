@@ -139,10 +139,10 @@ namespace PluginToolkit
         }
 
         /// <summary>Others have no transaction, and a record in them can need more than its id to be found.</summary>
-        public static bool IsStandard(EntityMetadata table) => table.DataProviderId == null && ((string)TableType?.GetValue(table) ?? "Standard") == "Standard";
+        public static bool IsStandard(EntityMetadata table) => DataProvider?.GetValue(table) == null && ((string)TableType?.GetValue(table) ?? "Standard") == "Standard";
 
-        /// <summary>An older SDK on the computer of the user does not have it. There <see cref="Calls"/> looks as well.</summary>
-        static readonly PropertyInfo TableType = typeof(EntityMetadata).GetProperty("TableType");
+        /// <summary>An older SDK on the computer of the user does not have them. There <see cref="Calls"/> looks as well.</summary>
+        static readonly PropertyInfo DataProvider = typeof(EntityMetadata).GetProperty("DataProviderId"), TableType = typeof(EntityMetadata).GetProperty("TableType");
 
         static void FillIn(Entity record, Entity saved, IEnumerable<string> columns)
         {

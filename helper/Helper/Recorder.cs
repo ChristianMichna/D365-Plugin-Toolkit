@@ -103,10 +103,10 @@ namespace PluginToolkit
             }
         }
 
-        /// <summary>Whether the call of the method has not ended yet.</summary>
-        internal bool IsOpen(int frame)
+        /// <summary>The method of a call, or null when the call has ended.</summary>
+        internal Method MethodOf(int frame)
         {
-            lock (log) return last.ContainsKey(frame);
+            lock (log) return last.TryGetValue(frame, out var known) ? known.Method : null;
         }
 
         /// <summary>The frame this thread is in.</summary>

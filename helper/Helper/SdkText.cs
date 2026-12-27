@@ -62,6 +62,8 @@ namespace PluginToolkit
 
         static Type TypeOf(string name) => name.EndsWith(List, StringComparison.Ordinal)
             ? TypeOf(name.Substring(0, name.Length - List.Length))?.MakeArrayType()
-            : Simple.TryGetValue(name, out var simple) ? simple : Sdk.Select(assembly => assembly.GetType(name)).FirstOrDefault(type => type != null);
+            : Simple.TryGetValue(name, out var simple) ? simple : Sdk.Select(assembly => assembly.GetType(name)).FirstOrDefault(type => type != null)
+                // The SDK of the user can be older than the environment.
+                ?? (name.EndsWith("Response", StringComparison.Ordinal) ? typeof(OrganizationResponse) : null);
     }
 }

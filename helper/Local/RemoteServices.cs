@@ -21,7 +21,7 @@ sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IPr
     public RemoteServices(Func<Request, Answer> ask)
     {
         this.ask = ask;
-        var known = (ParameterCollection)SdkText.Read(Checked(ask(new Request { Do = "context" })).Response);
+        var known = (ParameterCollection)Read(Checked(ask(new Request { Do = "context" })).Response);
         var culture = CultureInfo.GetCultureInfo((string)known[Calls.Culture]);
         CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
@@ -47,24 +47,37 @@ sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IPr
     OrganizationResponse Execute(Guid? user, OrganizationRequest request)
     {
         // The code may use its objects again, so only a copy gets new ids.
-        var sent = (OrganizationRequest)SdkText.Read(SdkText.Write(request));
+        var sent = (OrganizationRequest)Read(Write(request));
         ChooseIds(sent);
-        var call = new Call { UserId = user?.ToString(), Request = SdkText.Write(sent) };
+        var call = new Call { UserId = user?.ToString(), Request = Write(sent) };
         lock (done)
         {
             var answer = ask(new Request { Do = "calls", Calls = [.. done, call] });
             if (answer.Error != null && answer.At < done.Count) throw new RunEndedException("The environment has changed during the run. It now refuses a call that worked before: " + answer.Error);
-            var response = (OrganizationResponse)SdkText.Read(Checked(answer).Response);
-            if (Created(sent, response) is { } created) call.Request = SdkText.Write(created);
-            if (!Calls.IsReading(sent)) done.Add(call);
+            var response = (OrganizationResponse)Read(Checked(answer).Response);
+            if (!Calls.IsReading(sent))
+            {
+                KeepIds(sent, response);
+                call.Request = Write(sent);
+                done.Add(call);
+            }
             return own?.Of(response) ?? response;
         }
+    }
+
+    static string Write(object value) => OrEnd("Your computer cannot pass on the request", () => SdkText.Write(value));
+    static object Read(string text) => OrEnd("The SDK of your project cannot read the answer of Dataverse", () => SdkText.Read(text));
+
+    static T OrEnd<T>(string what, Func<T> work)
+    {
+        try { return work(); }
+        catch (Exception problem) { throw new RunEndedException($"{what}: {problem.Message}"); }
     }
 
     static Answer Checked(Answer answer)
     {
         if (answer.End != null) throw new RunEndedException(answer.End);
-        if (answer.Fault != null) throw new FaultException<OrganizationServiceFault>((OrganizationServiceFault)SdkText.Read(answer.Fault), new FaultReason(answer.Error));
+        if (answer.Fault != null) throw new FaultException<OrganizationServiceFault>((OrganizationServiceFault)Read(answer.Fault), new FaultReason(answer.Error));
         return answer.Error == null ? answer : throw new InvalidPluginExecutionException(answer.Error);
     }
 
@@ -82,16 +95,30 @@ sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IPr
             }
     }
 
-    /// <summary>Dataverse chooses the id of a record that an Upsert creates. From then on, it is created with that id.</summary>
-    static CreateRequest? Created(OrganizationRequest request, OrganizationResponse response)
+    /// <summary>Dataverse chooses the id of a record that an Upsert creates. From then on, the request asks for that id.</summary>
+    static void KeepIds(OrganizationRequest request, OrganizationResponse response)
     {
-        if (request is not UpsertRequest { Target: var record } || response is not UpsertResponse { RecordCreated: true, Target: var made }) return null;
+        switch (request, response)
+        {
+            case (UpsertRequest { Target: var record }, UpsertResponse upsert): Keep(record, upsert); break;
+            case ({ RequestName: "UpsertMultiple" }, _):
+                foreach (var (record, upsert) in ((EntityCollection)request["Targets"]).Entities.Zip((UpsertResponse[])response.Results["Results"])) Keep(record, upsert);
+                break;
+            case (ExecuteMultipleRequest batch, ExecuteMultipleResponse { Responses: var answers }):
+                foreach (var answer in answers.Where(answer => answer.Response != null)) KeepIds(batch.Requests[answer.RequestIndex], answer.Response);
+                break;
+            case (ExecuteTransactionRequest batch, ExecuteTransactionResponse { Responses: { } answers }):
+                foreach (var (inner, answer) in batch.Requests.Zip(answers)) KeepIds(inner, answer);
+                break;
+        }
+    }
+
+    static void Keep(Entity record, UpsertResponse upsert)
+    {
+        if (!upsert.RecordCreated) return;
         foreach (var key in record.KeyAttributes) record[key.Key] = key.Value;
         record.KeyAttributes.Clear();
-        record.Id = made.Id;
-        var create = new CreateRequest();
-        foreach (var parameter in request.Parameters) create[parameter.Key] = parameter.Value;
-        return create;
+        record.Id = upsert.Target.Id;
     }
 }
 

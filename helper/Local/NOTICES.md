@@ -30,7 +30,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Libraries of .NET
 
-`Microsoft.Extensions.ObjectPool.dll` and every file that begins with `System.`. https://github.com/dotnet
+`Microsoft.Extensions.ObjectPool.dll` and every file that begins with `System.`. https://github.com/dotnet. What they have taken from others is named in the folder `notices`.
 
 ```
 The MIT License (MIT)

@@ -21,9 +21,10 @@
         <AssemblyMetadata Include="Polly" Value="$(NuGetPackageRoot)polly/4.3.0/lib/net45/Polly" />
         <Compile Include="../Local/Rpc.cs" LinkBase="Local" />
         <ProjectReference Include="../Local/PluginToolkit.Local.csproj" ReferenceOutputAssembly="false" />
-        <!-- An SDK that knows only some of the interfaces of a context. -->
-        <PackageDownload Include="Microsoft.CrmSdk.CoreAssemblies" Version="[9.0.2.34]" />
+        <!-- SDKs that know only some of the interfaces of a context, columns of the metadata and requests. -->
+        <PackageDownload Include="Microsoft.CrmSdk.CoreAssemblies" Version="[8.2.0.2];[9.0.2.34]" />
         <AssemblyMetadata Include="OldSdk" Value="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/9.0.2.34/lib/net462" />
+        <AssemblyMetadata Include="OldestSdk" Value="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/8.2.0.2/lib/net452" />
         <ProjectReference Include="../Samples/Sales/Contoso.Sales.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
         <ProjectReference Include="../Samples/Corrected/Contoso.Sales.Corrected.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
     </ItemGroup>

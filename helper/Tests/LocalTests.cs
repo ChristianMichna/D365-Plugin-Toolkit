@@ -4,6 +4,8 @@ using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading.Channels;
+using Microsoft.Xrm.Sdk;
+using Microsoft.Xrm.Sdk.Messages;
 using Xunit;
 
 namespace PluginToolkit.Tests;
@@ -34,9 +36,11 @@ public class LocalTests
         var here = await local.Finish(request, Nowhere);
         Assert.Equal(Written(there), Written(here));
         Assert.DoesNotContain(environment.Rows, row => row.LogicalName == "task");
-        // An SDK that does not know the newest contexts and columns of the metadata.
-        using var old = new Local(new Sandbox().WithValue(80000), OldSdk);
-        Assert.Equal(Written(there), Written(await old.Finish(request, Nowhere)));
+        foreach (var sdk in request.ClassName == "Contoso.Sales.CallShapes" ? new[] { "OldSdk" } : ["OldSdk", "OldestSdk"])
+        {
+            using var old = new Local(new Sandbox().WithValue(80000), Sdk(sdk));
+            Assert.Equal(Written(there), Written(await old.Finish(request, Nowhere)));
+        }
     }
 
     [Fact]
@@ -96,10 +100,10 @@ public class LocalTests
             lines.Add(Place(await local.Stop()).Line);
         }
         lines.Add(Place(await local.Stop()).Line);
-        foreach (var how in new[] { "over", "over", "over", "into", "over", "over", "over", "over", "over" }) await Go(how);
+        foreach (var how in new[] { "over", "over", "over", "into", "over", "over", "over", "into", "over", "over", "over", "over", "over" }) await Go(how);
         var first = lines[0];
-        // Past the task, into the async method, over its await, to its end and back.
-        Assert.Equal([0, 1, 2, 6, 11, 12, 13, 14, 15, 16], lines.Select(line => line - first));
+        // Past the task, into the async method and the one it waits for, over their awaits, to their ends and back.
+        Assert.Equal([0, 1, 2, 6, 11, 12, 13, 14, 19, 20, 21, 22, 15, 16], lines.Select(line => line - first));
         // Told twice, it goes on once.
         local.Resume("over");
         local.Resume("over");
@@ -122,11 +126,34 @@ public class LocalTests
     [Fact]
     public async Task What_Dataverse_could_not_take_back_is_not_done()
     {
-        var environment = new Sandbox { TableType = "Elastic" };
+        var environment = new Sandbox { Elastic = "task" };
         using var local = new Local(environment);
         Assert.Contains("task is an elastic or virtual table", (await local.Finish(Sandbox.Run("Careless"), Nowhere)).Error);
         Assert.Empty(environment.Created);
     }
+
+    public static TheoryData<OrganizationRequest> Writes => new()
+    {
+        new CreateMultipleRequest { Targets = new([new("rocket")]) },
+        new OrganizationRequest("DeleteMultiple") { ["Targets"] = new EntityReferenceCollection { new("rocket", Guid.NewGuid()) } },
+        new AssociateRequest { Target = new("account", Sandbox.Account), Relationship = new("rockets"), RelatedEntities = [new("rocket", Guid.NewGuid())] },
+        new ExecuteTransactionRequest { Requests = [new DeleteRequest { Target = new("rocket", Guid.NewGuid()) }] },
+    };
+
+    [Theory, MemberData(nameof(Writes))]
+    public void The_helper_finds_the_tables_of_every_write(OrganizationRequest request) =>
+        Assert.Contains("rocket is an elastic or virtual table", Answered(new Sandbox { Elastic = "rocket" }, request).End);
+
+    [Fact]
+    public void A_table_that_is_not_there_is_an_error_the_code_can_catch()
+    {
+        var answer = Answered(new Sandbox(), new CreateRequest { Target = new("nowhere") });
+        Assert.Equal((null, "There is no nowhere"), (answer.End, answer.Error));
+        Assert.NotNull(answer.Fault);
+    }
+
+    static Answer Answered(Sandbox environment, OrganizationRequest request) =>
+        Sandbox.Read<Answer>(environment.Send(new Request { Do = "calls", Calls = [new Call { Request = SdkText.Write(request) }] }).Text);
 
     [Fact]
     public async Task What_the_environment_cannot_answer_ends_the_run_with_its_words()
@@ -145,7 +172,7 @@ public class LocalTests
         await local.Close();
     }
 
-    static readonly string OldSdk = typeof(LocalTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(entry => entry.Key == "OldSdk").Value!;
+    static string Sdk(string name) => typeof(LocalTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(entry => entry.Key == name).Value!;
 
     static string Source(string name) => Path.GetFullPath(Path.Combine(Sandbox.Here(), "../Samples/Sales", name));
 

@@ -31,6 +31,10 @@
     </PropertyGroup>
     <ItemGroup>
         <None Include="PACKAGE.md;NOTICES.md" Pack="true" PackagePath="/" />
+        <!-- What the libraries of .NET themselves have taken from others. -->
+        <None Include="$(PkgSystem_Runtime_Caching)/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-runtime.txt" Visible="false" />
+        <None Include="$(PkgSystem_ServiceModel_Primitives)/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-wcf.txt" Visible="false" />
+        <None Include="$(NuGetPackageRoot)microsoft.extensions.objectpool/8.0.10/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-aspnetcore.txt" Visible="false" />
     </ItemGroup>
     <ItemGroup>
         <Compile Include="../Helper/*.cs" LinkBase="Helper" />
@@ -41,8 +45,9 @@
         <PackageReference Include="Mono.Cecil" Version="0.11.6" />
         <!-- Parts of the .NET Framework that the SDK and many plug-ins use, and modern .NET has only as packages. -->
         <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
-        <PackageReference Include="System.Runtime.Caching" Version="8.0.1" />
-        <PackageReference Include="System.ServiceModel.Primitives" Version="8.1.2" />
+        <PackageReference Include="System.Runtime.Caching" Version="8.0.1" GeneratePathProperty="true" />
+        <PackageReference Include="System.Security.Permissions" Version="8.0.0" />
+        <PackageReference Include="System.ServiceModel.Primitives" Version="8.1.2" GeneratePathProperty="true" />
         <!-- System.ServiceModel.Primitives alone brings versions with known holes. -->
         <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
         <PackageReference Include="System.Security.Cryptography.Xml" Version="8.0.5" />

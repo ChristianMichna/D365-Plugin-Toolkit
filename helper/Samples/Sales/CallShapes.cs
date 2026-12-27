@@ -49,6 +49,17 @@ namespace Contoso.Sales
             var byKey = service.Retrieve("account", kept.Id, new ColumnSet("name", "accountnumber"));
             var isThere = !((UpsertResponse)service.Execute(key)).RecordCreated;
 
+            var batch = new ExecuteMultipleRequest { Requests = new OrganizationRequestCollection(), Settings = new ExecuteMultipleSettings { ReturnResponses = true } };
+            batch.Requests.Add(new UpsertRequest { Target = new Entity("account", "accountnumber", "4712") { ["name"] = "In a batch" } });
+            var inBatch = ((UpsertResponse)((ExecuteMultipleResponse)service.Execute(batch)).Responses[0].Response).Target;
+            var many = new EntityCollection(new[] { new Entity("account", "accountnumber", "4713") { ["name"] = "One of many" } }) { EntityName = "account" };
+            // Without its class, which older SDKs do not have.
+            var ofMany = ((UpsertResponse[])service.Execute(new OrganizationRequest("UpsertMultiple") { ["Targets"] = many }).Results["Results"])[0].Target;
+            trace.Trace("{0}, {1}", service.Retrieve("account", inBatch.Id, new ColumnSet("name"))["name"], service.Retrieve("account", ofMany.Id, new ColumnSet("name"))["name"]);
+
+            using (var linq = new OrganizationServiceContext(service))
+                trace.Trace("{0} by LINQ", linq.CreateQuery<Account>().Select(account => account.Name).ToList().Count);
+
             var parent = new Entity("account") { ["name"] = "Parent" };
             parent.RelatedEntities[new Relationship("account_letters")] = new EntityCollection(new[] { new Entity("letter") { ["subject"] = "Child", ["activityid"] = Guid.Empty } });
             service.Create(parent);
@@ -97,8 +108,14 @@ namespace Contoso.Sales
         {
             var two = 2;
             await Task.Delay(1);
-            two++;
+            two += await One();
             return two;
+        }
+
+        static async Task<int> One()
+        {
+            await Task.Delay(1);
+            return 1;
         }
     }
 

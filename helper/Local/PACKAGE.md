@@ -16,7 +16,7 @@ no use on its own.
 ## What it does not do
 
 - It opens no connection to anything: no web service, no telemetry, no updates. Your plug-in code can do so itself, as it could anywhere else.
-- It never gets your password, a token or the address of your environment.
+- It never gets your password or a token, and it asks for no address of your environment. Only your plug-in code can ask Dataverse for that, like in the sandbox.
 - It writes no files. What it has recorded goes to the window and is gone when that closes.
 - It contains no code or data of any customer, and not the SDK of Microsoft: that one comes from your own build folder.
 
@@ -29,15 +29,17 @@ are in the memory of this program for as long as it runs. The recording says "(s
 
 ## What is different from a run in Dataverse
 
-- **Nothing stays, and therefore writes happen more than once.** Dataverse rolls back after every single call. Each new call brings all earlier writes of the run along, in one
+- **Nothing your code writes stays, and therefore writes happen more than once.** Dataverse rolls back after every single call. Each new call brings all earlier writes of the run along, in one
   transaction, so that the code finds them. Other plug-ins on these tables run again each time, and what cannot be rolled back happens again: numbers of autonumber
-  columns, and calls of other services by those plug-ins.
-- Records the code creates keep their id during the run. What Dataverse creates for other messages, such as `QualifyLead`, gets a new id with each call.
-- The run cannot write to elastic and virtual tables, because Dataverse takes nothing back there. It ends with a message that says so.
-- The code runs on .NET 8 or newer instead of the .NET Framework. What exists only there does not work, such as `AppDomain.CreateDomain`. Numbers and dates are written like in Dataverse, but the
-  time zone is the one of your computer.
+  columns, calls of other services by those plug-ins, and what those plug-ins or Custom APIs write to elastic and virtual tables. That stays, as after any call that Dataverse rolls back.
+- Records the code creates keep their id during the run, whether with a Create or an Upsert. Those that Dataverse creates for other messages, such as `QualifyLead`, get a new id with each
+  call, and so do those of an Upsert in a batch that does not return its responses.
+- The code itself cannot create, change, delete or connect rows of elastic and virtual tables, because Dataverse takes nothing back there. The run ends with a message that says so.
+- The code runs on .NET 8 or newer instead of the .NET Framework. What exists only there does not work, such as `AppDomain.CreateDomain`. The language is the one of
+  Dataverse, but modern .NET writes some values differently (`0.1 + 0.2` becomes `0.30000000000000004` instead of `0.3`), and the time zone is the one of your computer.
 - After a write that Dataverse refuses, the code can go on here when it catches the error. In Dataverse the next call may then fail.
-- Services besides the tracing service and the organization service, such as the one for service endpoints, are not there. The run ends when the code uses one.
+- The code gets the context, the tracing service and the organization service. An `ILogger` is there but writes nothing. The run ends when the code uses another service, such as the one
+  for service endpoints.
 
 ## Check it yourself
 
@@ -52,4 +54,4 @@ The answer names the commit and the workflow run the file comes from. The source
 
 ## Licences
 
-MIT. All libraries in the package are MIT too, see `NOTICES.md`.
+MIT. All libraries in the package are MIT too, see `NOTICES.md` and the folder `notices`.
