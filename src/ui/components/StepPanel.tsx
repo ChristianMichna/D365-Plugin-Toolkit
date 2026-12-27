@@ -1,6 +1,6 @@
 /** What a step gets from Dataverse, and what a trial of it leaves out. */
 import { isChangeStep } from "../../core/change";
-import { imagesOf, namesRecord, STAGES, type PluginStep } from "../../core/steps";
+import { imagesOf, namesRecord, runsAsSystem, STAGES, type PluginStep } from "../../core/steps";
 import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
@@ -24,7 +24,7 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
         ["Stage", `${STAGES[stage]}, ${stage}`],
         ...inputs,
         ...images.map(({ alias, moment, columns, isMissing }) => [`${moment} "${alias}"`, isMissing ? m.missing : countOf(columns)] as const),
-        [m.user, userId ? m.otherUser : m.me],
+        [m.user, runsAsSystem(step) ? m.system : userId ? m.otherUser : m.me],
     ] as const;
     const notes: Array<[string, string]> = [
         [

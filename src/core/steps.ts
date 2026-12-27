@@ -6,6 +6,9 @@ import { collectionUrl, getRows, textLiteral } from "./webApi";
 export const STAGES = { PreValidation: 10, PreOperation: 20, PostOperation: 40 } as const;
 export type Stage = keyof typeof STAGES;
 
+/** Dataverse deletes as the system, so from the transaction on a step finds that user. */
+export const runsAsSystem = ({ message, stage, userId }: PluginStep): boolean => message === "Delete" && stage !== "PreValidation" && userId === null;
+
 /** By the number Dataverse gives them. */
 export const IMAGE_TYPES = ["PreImage", "PostImage", "Both"] as const;
 
@@ -30,7 +33,7 @@ export interface PluginStep {
     /** Dataverse calls it only when one of these columns is among the changed ones. Empty for every change. */
     filter: string[];
     configuration: string | null;
-    /** Whom it runs as. Null for the user who makes the change. */
+    /** Whom it is registered for. Null for the user who makes the change. */
     userId: string | null;
     images: StepImage[];
     isActive: boolean;

@@ -138,6 +138,7 @@ export const de: Messages = {
         reference: "Verweis auf den Datensatz",
         user: "Benutzer",
         me: "Du",
+        system: "SYSTEM, wie in Dataverse",
         otherUser: "Der Benutzer des Steps",
         goodToKnow: "Gut zu wissen",
         nothingStays: "Gespeichert wird nichts",

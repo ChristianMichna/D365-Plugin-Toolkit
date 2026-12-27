@@ -175,6 +175,7 @@ export const en = {
         reference: "Reference to the record",
         user: "User",
         me: "You",
+        system: "SYSTEM, as in Dataverse",
         otherUser: "The user of the step",
         goodToKnow: "Good to know",
         nothingStays: "Nothing is saved",

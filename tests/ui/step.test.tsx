@@ -123,6 +123,7 @@ test("a new record has no id, and a deleted one no new values", async () => {
     await click(/^WatchAccount\s*Create/);
     expect(screen.queryByText("Datensatz")).toBeNull();
     expect(gets().getByText("Er läuft nicht später")).toBeVisible();
+    expect(gets().getByText("Du")).toBeVisible();
     // Only a new record can still choose its id.
     await pickColumn(1, "accountid");
     await pickColumn(1, "name");
@@ -131,6 +132,8 @@ test("a new record has no id, and a deleted one no new values", async () => {
     expect(await screen.findByText("Was das Plugin gelesen und geschrieben hat, steht in der Zeitachse.")).toBeVisible();
     await click(/^WatchAccount\s*Delete/);
     expect(screen.queryByRole("button", { name: /^Spalte 1/ })).toBeNull();
+    // Dataverse deletes as the system.
+    expect(gets().getByText("SYSTEM, wie in Dataverse")).toBeVisible();
     await pickRecord("Datensatz", "Fabrikam");
     await click("Probelauf starten");
     expect(await screen.findByRole("heading", { name: /^Absturz in Zeile/ })).toBeVisible();
