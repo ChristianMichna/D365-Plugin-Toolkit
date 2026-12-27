@@ -30,6 +30,8 @@ interface OtherValue {
     name: string;
     was: string;
     is: string;
+    /** When the text alone does not tell the difference, such as between 5 and an OptionSetValue of 5. */
+    types: { before: string; after: string } | null;
 }
 
 interface PairOfCalls {
@@ -57,6 +59,11 @@ export interface Comparison {
     until: number | null;
 }
 
+interface Place {
+    file: string;
+    line: number;
+}
+
 /** Something on the way of a run: a line that is about to run, or an exception. */
 interface Mark {
     /** The line, or the last one before the exception. -1 before the first one. */
@@ -80,6 +87,7 @@ function wayOf({ events }: Recording) {
 
 interface Known {
     text: string;
+    type: string;
     /** The step that has set it. -1 for what the method was called with. */
     step: number;
 }
@@ -97,19 +105,23 @@ function valuesAlong({ events, steps }: Recording): (step: number) => Map<string
             if (event?.[0] === "novalues") isRead = false;
             if (event?.[0] !== "v") continue;
             const values = frames.get(event[1]) ?? new Map<string, Known>();
-            frames.set(event[1], values.set(event[2], { text: event[4], step: current.get(event[1]) ?? -1 }));
+            frames.set(event[1], values.set(event[2], { text: event[4], type: event[3], step: current.get(event[1]) ?? -1 }));
         }
         return isRead ? (frames.get(frame) ?? new Map<string, Known>()) : null;
     };
 }
 
 /** The place of a step in the code of the later build. Null for a line that only one of them has. */
-type PlaceOf = (step: { file: string; line: number }) => string | null;
+type PlaceOf = (step: Place) => string | null;
+
+/** Whether the line of a step has no word. Such a line leads nowhere, and could belong to any block. */
+type IsBrace = (step: Place) => boolean;
 
 /** Which lines of the two builds stand for each other. */
 function matchLines(before: ComparedRun, after: ComparedRun) {
     const changes: Comparison["changes"] = [];
     const unknownFiles: string[] = [];
+    const lonely = new Set<string>();
     const filesOf = ({ recording }: ComparedRun) => new Set(recording.steps.map(({ file }) => file));
     const [filesBefore, filesAfter] = [filesOf(before), filesOf(after)];
     /** The files of a run by a name they have in both: their own, or the way to them when the project lies in two folders. */
@@ -128,6 +140,7 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
         const [was, is] = [linesOf(before, old.get(name)), linesOf(after, fresh.get(name))];
         if (!was || !is) {
             unknownFiles.push(file);
+            if (!old.has(name) || !fresh.has(name)) lonely.add(file);
             continue;
         }
         const { lines, changes: changed } = compareTexts(was, is);
@@ -144,9 +157,17 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
             return place === null ? null : `${name}:${place}`;
         };
     };
+    const isBraceIn =
+        (run: ComparedRun): IsBrace =>
+        ({ file, line }) =>
+            linesOf(run, file)?.[line - 1]?.search(/\w/) === -1;
     return {
         changes,
         unknownFiles,
+        /** Files that only one of the runs went through. They may be new. */
+        lonely,
+        isBraceBefore: isBraceIn(before),
+        isBraceAfter: isBraceIn(after),
         placeBefore: placesIn(old, (name, line) => {
             const lines = moved.get(name);
             return lines ? (lines.after[line - 1] ?? null) : line;
@@ -169,14 +190,18 @@ const naming =
         text.replace(GUID, (id) => names.get(id) ?? id);
 
 /** Which calls of the two runs belong together: those of the same line with the same request, and between them those of the same line. */
-function matchCalls(before: Recording, after: Recording, placeBefore: PlaceOf, placeAfter: PlaceOf): Pick<Comparison, "calls" | "plain"> {
+function matchCalls(
+    before: Recording,
+    after: Recording,
+    { placeBefore, placeAfter, lonely }: ReturnType<typeof matchLines>,
+): Pick<Comparison, "calls" | "plain"> {
     // A run without lines, or with a gap, does not know where all its calls come from.
     const arePlacesKnown = [before, after].every(({ calls }) => calls.every(({ step }) => step !== null));
     const keysOf = ({ calls, steps, newId }: Recording, placeOf: PlaceOf) => {
         const plain = naming(new Map([...calls.flatMap(createdBy), newId ?? ""].map((id) => [id, "new record"])));
         return calls.map(({ step, message, table, request }): [string, string] => {
             const at = arePlacesKnown && step !== null ? steps[step] : undefined;
-            const alike = [message, table, at && (placeOf(at) ?? "changed")].join(" ");
+            const alike = [message, table, at && ((!lonely.has(at.file) && placeOf(at)) || "changed")].join(" ");
             return [`${alike}\n${plain(request)}`, alike];
         });
     };
@@ -218,7 +243,7 @@ function matchValues(before: Recording, after: Recording, plain: Comparison["pla
     const taken = new Set<number>();
     const add = (value: OtherValue) => {
         const isKnown = values.some(({ method, name }) => method === value.method && name === value.name);
-        if (!isKnown && plain.before(value.was) !== plain.after(value.is)) values.push(value);
+        if (!isKnown && (value.types || plain.before(value.was) !== plain.after(value.is))) values.push(value);
     };
     /** The step that has set a value, but none before the last one at which both were the same. */
     const since = (setBy: number, common: number | undefined, now: number) => {
@@ -235,10 +260,11 @@ function matchValues(before: Recording, after: Recording, plain: Comparison["pla
             const last = frames.get(was.frame);
             if (last ? last.frame !== is.frame : taken.has(is.frame)) return false;
             const others = valuesAfter(j);
-            for (const [name, { text, step }] of valuesBefore(i) ?? []) {
+            for (const [name, { text, type, step }] of valuesBefore(i) ?? []) {
                 const other = others?.get(name);
-                if (other)
-                    add({ before: since(step, last?.before, i), after: since(other.step, last?.after, j), method: is.method, name, was: text, is: other.text });
+                if (!other) continue;
+                const places = { before: since(step, last?.before, i), after: since(other.step, last?.after, j) };
+                add({ ...places, method: is.method, name, was: text, is: other.text, types: type === other.type ? null : { before: type, after: other.type } });
             }
             frames.set(was.frame, { frame: is.frame, before: i, after: j });
             taken.add(is.frame);
@@ -248,34 +274,46 @@ function matchValues(before: Recording, after: Recording, plain: Comparison["pla
 }
 
 export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison {
-    const { changes, unknownFiles, placeBefore, placeAfter } = matchLines(before, after);
-    const { calls, plain } = matchCalls(before.recording, after.recording, placeBefore, placeAfter);
-    const { values, add, pass } = matchValues(before.recording, after.recording, plain);
     const [old, fresh] = [before.recording, after.recording];
+    const matched = matchLines(before, after);
+    const { calls, plain } = matchCalls(old, fresh, matched);
+    const { values, add, pass } = matchValues(old, fresh, plain);
     const [{ marks: oldWay, hasGap: hasOldGap }, { marks: freshWay, hasGap: hasFreshGap }] = [wayOf(old), wayOf(fresh)];
     const passed = { before: 0, after: 0 };
-    /** What a mark is in both runs. Null for a changed line. */
-    const nameOf = ({ steps, exceptions }: Recording, { step, thrown }: Mark, placeOf: PlaceOf) => {
-        if (thrown !== null) return `throws ${exceptions[thrown]?.type}`;
-        return steps[step] ? placeOf(steps[step]) : null;
+    const placeIn = ({ steps }: Recording, mark: Mark | undefined): Place | undefined => (mark?.thrown === null ? steps[mark.step] : undefined);
+
+    /** Goes on by one step or exception that both have. False when there is none. */
+    const goOn = (was: Mark, is: Mark): boolean => {
+        if (was.thrown === null || is.thrown === null) {
+            const [one, other] = [placeIn(old, was), placeIn(fresh, is)];
+            return one !== undefined && other !== undefined && matched.placeBefore(one) === matched.placeAfter(other) && pass(was.step, is.step);
+        }
+        const [one, other] = [old.exceptions[was.thrown], fresh.exceptions[is.thrown]];
+        if (!one || !other || one.type !== other.type) return false;
+        const method = fresh.steps[is.step]?.method ?? "";
+        add({ before: was.step, after: is.step, method, name: one.type, was: one.message, is: other.message, types: null });
+        return true;
     };
 
     let [i, j] = [0, 0];
+    /** Behind the last step that says something about the way. */
+    let end = { before: 0, after: 0 };
     let isParted = false;
     while (!isParted) {
-        // Lines that have changed belong together, however many there are on each side.
-        for (let mark = oldWay[i]; mark && nameOf(old, mark, placeBefore) === null; mark = oldWay[++i]) passed.before++;
-        for (let mark = freshWay[j]; mark && nameOf(fresh, mark, placeAfter) === null; mark = freshWay[++j]) passed.after++;
         const [was, is] = [oldWay[i], freshWay[j]];
-        if (!was || !is) break;
-        if (nameOf(old, was, placeBefore) !== nameOf(fresh, is, placeAfter)) isParted = true;
-        else if (was.thrown === null || is.thrown === null) isParted = !pass(was.step, is.step);
-        else {
-            const [one, other] = [old.exceptions[was.thrown], fresh.exceptions[is.thrown]];
-            const method = fresh.steps[is.step]?.method ?? "";
-            if (one && other) add({ before: was.step, after: is.step, method, name: one.type, was: one.message, is: other.message });
-        }
-        if (!isParted) [i, j] = [i + 1, j + 1];
+        const [one, other] = [placeIn(old, was), placeIn(fresh, is)];
+        // Lines that have changed belong together, however many there are on each side.
+        if (one && matched.placeBefore(one) === null) {
+            passed.before++;
+            end = { before: ++i, after: j };
+        } else if (other && matched.placeAfter(other) === null) {
+            passed.after++;
+            end = { before: i, after: ++j };
+        } else if (was && is && goOn(was, is)) end = { before: ++i, after: ++j };
+        else if (one && matched.isBraceBefore(one)) i++;
+        else if (other && matched.isBraceAfter(other)) j++;
+        else if (!was || !is) break;
+        else isParted = true;
     }
 
     const [isOldOver, isFreshOver] = [i === oldWay.length, j === freshWay.length];
@@ -284,15 +322,18 @@ export function compareRuns(before: ComparedRun, after: ComparedRun): Comparison
     const haveSteps = old.steps.length > 0 && fresh.steps.length > 0;
     const hasOtherEnd = !isOldOver || !isFreshOver || Boolean(old.crash) !== Boolean(fresh.crash);
     const lastStep = (way: Mark[], at: number) => way[at - 1]?.step ?? -1;
-    const exitOf = (way: Mark[], at: number): Exit => ({ step: lastStep(way, at) < 0 ? null : lastStep(way, at), thrown: way[at]?.thrown ?? null });
+    const exitOf = (way: Mark[], last: number, at: number): Exit => ({
+        step: lastStep(way, last) < 0 ? null : lastStep(way, last),
+        thrown: way[at]?.thrown ?? null,
+    });
     return {
-        changes,
-        unknownFiles,
+        changes: matched.changes,
+        unknownFiles: matched.unknownFiles,
         values,
         calls,
         plain,
         passed,
-        parting: haveSteps && !isAtGap && (isParted || hasOtherEnd) ? { before: exitOf(oldWay, i), after: exitOf(freshWay, j) } : null,
+        parting: haveSteps && !isAtGap && (isParted || hasOtherEnd) ? { before: exitOf(oldWay, end.before, i), after: exitOf(freshWay, end.after, j) } : null,
         until: isAtGap ? lastStep(oldWay, i) + 1 : null,
     };
 }

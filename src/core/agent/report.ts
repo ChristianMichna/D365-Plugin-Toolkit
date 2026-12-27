@@ -222,18 +222,19 @@ function others(before: string | null | undefined, after: string | null | undefi
 
 interface NamedText {
     name: string;
+    type: string | null;
     text: string | null;
 }
 
 /** What two lists of named texts have different. A name that only one of them has stands there alone. */
 function differences(before: NamedText[], after: NamedText[], plain: Comparison["plain"]) {
-    const textIn = (list: NamedText[], name: string, plainOf: (text: string) => string) => {
-        const found = list.find((each) => each.name === name);
-        return found && (found.text === null ? "(removed)" : plainOf(found.text));
-    };
+    const textOf = (found: NamedText | undefined, plainOf: (text: string) => string) => found && (found.text === null ? "(removed)" : plainOf(found.text));
     return [...new Set([...before, ...after].map(({ name }) => name))].flatMap((name) => {
-        const other = others(textIn(before, name, plain.before), textIn(after, name, plain.after));
-        return other ? [{ name, ...other }] : [];
+        const [was, is] = [before, after].map((list) => list.find((each) => each.name === name));
+        const other = others(textOf(was, plain.before), textOf(is, plain.after));
+        // The number 5 and an OptionSetValue of 5 have the same text.
+        const type = was?.type && is?.type && was.type !== is.type ? { before: was.type, after: is.type } : null;
+        return other || type ? [compact({ name, type, ...other })] : [];
     });
 }
 
@@ -277,7 +278,7 @@ function sameWay({ parting, passed, until }: Comparison): string | true | null {
 /** What is different between two runs, and nothing of what is the same. */
 export function comparisonOf(before: AgentRun, after: AgentRun) {
     const comparison = compareRuns(before, after);
-    const { changes, parting, values, unknownFiles, until, plain } = comparison;
+    const { changes, parting, values, unknownFiles, until, passed, plain } = comparison;
     const hasSteps = [before, after].every(({ recording }) => recording.steps.length > 0);
     const isOtherBuild = before.builtAt !== after.builtAt || before.root !== after.root;
     const nameOfFile = (path: string) => shortName(after.folder, shortName(before.folder, path));
@@ -305,7 +306,9 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
                 : []),
             ...(until === null
                 ? []
-                : [`Only the first ${until} steps could be compared, because a long run leaves out its middle. Up to there the way is the same.`]),
+                : [
+                      `Only the first ${until} steps could be compared, because a long run leaves out its middle. Up to there the runs did not part${passed.before || passed.after ? ", apart from steps on changed lines, which were not compared" : ""}.`,
+                  ]),
             ...[before, after].flatMap((run) => run.warnings.map((warning) => `Run ${run.id}: ${warning}`)),
         ],
         code: changes.map(({ file, lines }) =>
@@ -317,7 +320,9 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
         ),
         firstOtherValues: values
             .slice(0, MOST_OTHERS)
-            .map((value) => ({ name: value.name, ...placeOf(after, value.after), ...others(plain.before(value.was), plain.after(value.is)) })),
+            .map(({ name, types, was, is, ...value }) =>
+                compact({ name, ...placeOf(after, value.after), type: types, ...others(plain.before(was), plain.after(is)) }),
+            ),
         moreOtherValues: values.slice(MOST_OTHERS).map(({ name }) => name),
         parting: parting && { before: exitOf(before, parting.before), after: exitOf(after, parting.after) },
         sameWay: hasSteps ? sameWay(comparison) : null,

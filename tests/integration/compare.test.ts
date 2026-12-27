@@ -111,7 +111,9 @@ test("the id of a record the code has created is no other value", () => {
         });
     const [one, other] = ["c0a80001-0000-4000-8000-000000000000", "c0a80002-0000-4000-8000-000000000000"];
     expect(compareRuns(created(one, "a"), created(other, "a")).values).toEqual([]);
-    expect(compareRuns(created(one, "a"), created(other, "b")).values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "name", was: "a", is: "b" }]);
+    expect(compareRuns(created(one, "a"), created(other, "b")).values).toEqual([
+        { before: 1, after: 1, method: "Loop.Run", name: "name", was: "a", is: "b", types: null },
+    ]);
 });
 
 /** A run told by its events, for more than one method. */
@@ -135,8 +137,8 @@ test("runs that differ from the first step on part before it", () => {
 test("finds a value that only one of the runs has changed, and what a method was called with", () => {
     const of = (amount: string, sum?: string) =>
         recorded([["e", 1, 0], value(1, "amount", amount), line(1, 2), value(1, "sum", "0"), line(1, 4), ...(sum ? [value(1, "sum", sum)] : []), line(1, 5)]);
-    expect(compareRuns(of("1"), of("1", "500")).values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "sum", was: "0", is: "500" }]);
-    expect(compareRuns(of("1"), of("999")).values).toEqual([{ before: 0, after: 0, method: "Loop.Run", name: "amount", was: "1", is: "999" }]);
+    expect(compareRuns(of("1"), of("1", "500")).values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "sum", was: "0", is: "500", types: null }]);
+    expect(compareRuns(of("1"), of("999")).values).toEqual([{ before: 0, after: 0, method: "Loop.Run", name: "amount", was: "1", is: "999", types: null }]);
 });
 
 test("finds what a corrected line has made of a value", () => {
@@ -146,7 +148,7 @@ test("finds what a corrected line has made of a value", () => {
         run({ steps: [[1], [2, { sum: "10" }], [5]], code: corrected, builtAt: 1 }),
     );
     expect({ parting, passed }).toEqual({ parting: null, passed: { before: 1, after: 1 } });
-    expect(values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "sum", was: "0", is: "10" }]);
+    expect(values).toEqual([{ before: 1, after: 1, method: "Loop.Run", name: "sum", was: "0", is: "10", types: null }]);
 });
 
 test("compares no values once one of the runs has stopped reading them", () => {
@@ -214,6 +216,35 @@ test("the brace of a block belongs to its block, whatever was put in above", () 
     const before = run({ steps: [3, 4, 5, 6, 7, 8].map((each) => [each]), code: old });
     const after = run({ steps: [3, 7, 8, 9, 10, 11, 12].map((each) => [each]), code: fresh, builtAt: 1 });
     expect(compareRuns(before, after).parting).toBeNull();
+});
+
+test("a closing brace does not part the runs, when the line before it has changed and a block follows", () => {
+    // The last line of a method calls a new method below it.
+    const old = ["int Limit()", "{", "return Number(1);", "}", "}"];
+    const fresh = ["int Limit()", "{", "return Parse(1);", "}", "int Parse(int a)", "{", "return Number(a);", "}", "}"];
+    const before = run({ steps: [[2], [3], [4]], code: old });
+    const after = recorded([["e", 1, 0], line(1, 2), line(1, 3), ["e", 2, 1], line(2, 6), line(2, 7), line(2, 8), line(1, 4)], { code: fresh, builtAt: 1 });
+    expect(compareRuns(before, after).parting).toBeNull();
+    // What comes after it still counts.
+    const guarded = ["if (value > 1)", "{", "value = 0;", "}", "if (value > 3)", "{", "Done();", "}", "End();"];
+    const other = [...guarded.with(2, "value = 5;").slice(0, 4), "if (value < 0)", "{", "Refuse();", "}", ...guarded.slice(4)];
+    const short = run({ steps: [[1], [2], [3, { value: "0" }], [4], [5], [9]], code: guarded });
+    const long = run({ steps: [[1], [2], [3, { value: "5" }], [4], [5], [9], [10], [11], [12], [13]], code: other, builtAt: 1 });
+    expect(compareRuns(short, long)).toMatchObject({ parting: { before: { step: 4 }, after: { step: 5 } }, values: [{ name: "value", was: "0", is: "5" }] });
+});
+
+test("the same text of another type is another value", () => {
+    const of = (type: string) => recorded([["e", 1, 0], line(1, 2), ["v", 1, "code", type, "5"], line(1, 5)]);
+    expect(compareRuns(of("int"), of("OptionSetValue")).values).toMatchObject([{ name: "code", types: { before: "int", after: "OptionSetValue" } }]);
+});
+
+test("a call that has moved into a new file is still the same one", () => {
+    const create = (frame: number): RawRecording["events"][number] => ["c", frame, "Create", "task", "task", null, null, 0, 1];
+    const before = recorded([["e", 1, 0], line(1, 2), create(1), line(1, 5)], { code: CODE.with(1, "Create();") });
+    const { recording, sources } = recorded([["e", 1, 0], line(1, 2), ["e", 2, 1], line(2, 1), create(2), line(1, 5)], { code: CODE.with(1, "New();") });
+    recording.steps[1]!.file = "New.cs";
+    const after = { recording, sources: { ...sources, "New.cs": { lines: ["Create();"], isNewer: false } }, builtAt: 1, root: "" };
+    expect(compareRuns(before, after).calls).toEqual([{ before: 0, after: 0 }]);
 });
 
 test("the lines of a method stay together when others move around it", () => {

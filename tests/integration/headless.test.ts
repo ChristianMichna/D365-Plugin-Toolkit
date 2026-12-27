@@ -566,11 +566,15 @@ describe("compare", () => {
         const result = await compareWith(({ events, outputs }, isLater) => {
             const id = `c0a80009-0000-4000-8000-00000000000${isLater ? 2 : 1}`;
             for (const event of events) if (event[0] === "c" && event[2] === "Create" && event[4].includes("Approval 1")) event[5] = id;
+            outputs.push({ name: "Code", type: isLater ? "OptionSetValue" : "int", text: "5" });
             outputs.push({ name: "Task", type: "Guid", text: id }, { name: "Json", type: "string", text: `${text}${isLater ? "new" : "old"}` });
         });
         expect(result).toMatchObject({
             sameWay: true,
-            outputs: [{ name: "Json", before: expect.stringMatching(/xold$/) as string, after: expect.stringMatching(/xnew$/) as string }],
+            outputs: [
+                { name: "Code", type: { before: "int", after: "OptionSetValue" } },
+                { name: "Json", before: expect.stringMatching(/xold$/) as string, after: expect.stringMatching(/xnew$/) as string },
+            ],
         });
         expect(result).not.toHaveProperty("calls");
     });
