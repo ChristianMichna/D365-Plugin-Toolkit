@@ -439,69 +439,53 @@ export const de: Messages = {
     time: (at) => new Date(at).toLocaleTimeString("de", { hour: "2-digit", minute: "2-digit" }),
     aiGuide: {
         open: "Mit KI nutzen",
-        title: "Was eine KI mit dem Plugin Toolkit kann",
-        abilities: "Das kannst du fragen",
-        abilitiesHint: "Klick auf ein Beispiel, um es zu kopieren, und passe es an.",
+        close: "Schließen",
+        intro: "Diese Aktionen kann deine KI aufrufen. Sie kennt das Tool als",
+        effects: { reads: "Liest nur", undone: "Wird zurückgerollt" },
+        actions: {
+            list: {
+                short: "Zeigt, was sich ausführen lässt",
+                text: "Die Plugins, Custom APIs und Steps deines Builds. Deine KI braucht dafür den Ordner des Projekts.",
+                ask: ["Welche Plugins in C:\\Source\\Contoso laufen, wenn sich eine Firma ändert?"],
+            },
+            check: {
+                short: "Findet falsche Tabellen- und Spaltennamen",
+                text: "Schlägt die Namen aus deinem Code in der Umgebung nach, ohne ihn auszuführen.",
+                ask: ["Benutzt mein Plugin-Projekt Tabellen oder Spalten, die es in dieser Umgebung nicht gibt?"],
+            },
+            run: {
+                short: "Führt deinen Code aus und findet den Fehler",
+                text: "Nennt die Zeile mit dem Fehler und die Variablen davor. Nicht zurückgerollt werden Aufrufe an andere Dienste und was der Code in elastische und virtuelle Tabellen schreibt.",
+                ask: ["Führ das Plugin, das Telefonnummern prüft, für eine Firma mit der Nummer 030 1234 aus. Warum schlägt es fehl?"],
+            },
+            recording: {
+                short: "Zeigt einen Lauf Zeile für Zeile",
+                text: "Was jede Zeile gesetzt und was Dataverse geantwortet hat. Nur für Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
+                ask: ["In welcher Zeile wird der Rabatt 0, und warum?"],
+            },
+            compare: {
+                short: "Vergleicht zwei Läufe",
+                text: "Findet den Schritt, ab dem sie sich unterscheiden. Nur für Läufe, die deine KI gestartet hat, bis die ToolBox geschlossen wird.",
+                ask: ["Was macht der Code seit deiner Korrektur anders?"],
+            },
+            test: {
+                short: "Führt deine Testfälle aus",
+                text: "Die, die du in diesem Fenster gespeichert hast. Nennt die, bei denen jetzt etwas anderes herauskommt.",
+                ask: ["Führ meine Testfälle aus. Kommt noch überall das Erwartete heraus?"],
+            },
+        },
+        examples: "Frag deine KI zum Beispiel",
         copy: "Kopieren",
         copied: "Kopiert. Füge es in den Chat mit deiner KI ein.",
         commandCopied: "Kopiert. Führe ihn in einem Terminal aus, mit deinem Token statt TOKEN.",
         copyFailed: "Das Kopieren hat nicht geklappt. Der Text ist jetzt markiert, drücke also Strg+C.",
-        close: "Schließen",
-        effects: { reads: "Liest nur", undone: "Wird zurückgerollt" },
-        actions: {
-            list: {
-                title: "Sehen, was sich ausführen lässt",
-                text: "Nennt die Plugins, Custom APIs und Steps deines Builds und welche Eingaben sie brauchen.",
-                ask: ["Welche Plugins in diesem Projekt laufen, wenn sich eine Firma ändert?"],
-            },
-            check: {
-                title: "Falsche Namen finden",
-                text: "Schlägt die Tabellen und Spalten aus deinem Code in der Umgebung nach, ohne ihn auszuführen.",
-                ask: ["Benutzt mein Plugin-Projekt Tabellen oder Spalten, die es in dieser Umgebung nicht gibt?"],
-            },
-            run: {
-                title: "Code ausführen und den Fehler finden",
-                text: "Führt deinen lokalen Code in der Umgebung aus. Deine KI bekommt die Zeile mit dem Fehler und die Variablen davor.",
-                ask: [
-                    "Führ das Plugin, das Telefonnummern prüft, für eine Firma mit der Nummer 030 1234 aus. Schlägt es fehl, korrigiere es, bau es und führ es noch einmal aus.",
-                ],
-            },
-            recording: {
-                title: "Einen Lauf durchgehen",
-                text: "Liest, was jede Zeile gesetzt hat und was der Code Dataverse gefragt und zurückbekommen hat.",
-                ask: ["In welcher Zeile wird der Rabatt 0, und warum?"],
-            },
-            compare: {
-                title: "Zwei Läufe vergleichen",
-                text: "Findet den Schritt, ab dem sich zwei Läufe unterscheiden, etwa vor und nach einer Korrektur.",
-                ask: ["Was macht der Code seit deiner Korrektur anders?"],
-            },
-            test: {
-                title: "Deine Testfälle ausführen",
-                text: "Führt die Testfälle aus, die du in diesem Fenster gespeichert hast, und nennt die, bei denen jetzt etwas anderes herauskommt.",
-                ask: ["Führ meine Testfälle aus. Kommt noch überall das Erwartete heraus?"],
-            },
-        },
-        connect: "KI einmal verbinden",
-        steps: (connection) => [
-            "Installiere den Helfer in diesem Fenster, falls noch nicht geschehen.",
-            "Klick in der Desktop-App der ToolBox unten links auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
-            "Klick unter „AI Clients“ bei Claude Desktop (braucht dafür Node.js) oder Visual Studio Code auf „Connect“.",
+        connect: "KI verbinden",
+        steps: [
+            "Klick unten links in der Desktop-App der ToolBox auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
+            "Klick bei Claude Desktop (braucht Node.js) oder Visual Studio Code auf „Connect“.",
             "Starte Claude Desktop neu. In Visual Studio Code drückst du Strg+Umschalt+P, wählst „MCP: List Servers“ und startest „pptb“.",
-            connection === null
-                ? "Stell deine Frage. Die KI will wissen, welche Verbindung der ToolBox sie nehmen soll."
-                : `Stell deine Frage. Will die KI die Verbindung wissen, wähle „${connection}“.`,
         ],
-        claudeCode:
-            "Für Claude Code führst du statt Schritt 3 und 4 diesen Befehl aus. Für TOKEN setzt du den „Auth Header Value“ von der MCP-Seite der ToolBox ein.",
-        goodToKnow: "Gut zu wissen",
-        toolName: "Nimmt deine KI das falsche Tool, nenne ihr dieses:",
-        notes: [
-            "Eine KI braucht den Ordner deines Projekts. In Visual Studio Code oder Claude Code kennt sie ihn meist schon und kann den Code auch korrigieren und bauen. Sonst schreib den Pfad in deine Frage.",
-            "Eine KI arbeitet nur in Umgebungen, die in PPTB als „Dev“ eingetragen sind. Sie kann weder den Helfer installieren noch die Daten eines Laufs behalten.",
-            "Sie kennt nur die Läufe, die sie selbst gestartet hat, bis die ToolBox geschlossen wird.",
-            "Nicht zurückgerollt werden Aufrufe deines Codes an andere Dienste und was er in elastische und virtuelle Tabellen schreibt.",
-            "Deine KI liest echte Daten der Umgebung, und die gehen an ihren Anbieter. Nimm eine, die deine Firma erlaubt.",
-        ],
+        claudeCode: "Claude Code braucht stattdessen diesen Befehl, mit dem „Auth Header Value“ von der MCP-Seite als TOKEN:",
+        privacy: "Das geht nur in Umgebungen, die in PPTB als „Dev“ eingetragen sind. Der Anbieter deiner KI bekommt deinen Code und echte Daten der Umgebung.",
     },
 };

@@ -216,7 +216,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     return (
         <div className="app">
             <Header environment={environment} build={isReady ? build : null} locale={locale} onLocale={onLocale} onChangeProject={() => setSetup(true)}>
-                <AiGuide connection={isAllowed ? (environment?.name ?? null) : null} copyText={(text) => host.copyText(text)} />
+                <AiGuide copyText={(text) => host.copyText(text)} />
                 {/* A run that changes data is only started from its form, where the user confirms it. */}
                 {isReady && shown && !shown.keep && !isDebugShown && (
                     <>

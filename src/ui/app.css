@@ -1192,13 +1192,14 @@ button.time-row[aria-pressed="true"] {
 
 /* What an AI can do with the tool */
 .ai-guide:modal {
-    width: min(1040px, calc(100vw - 32px));
+    width: min(660px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
-    padding: 0;
+    padding: 20px 24px 12px;
     border: 1px solid var(--border);
     border-radius: 16px;
     background: var(--surface);
     color: var(--text);
+    white-space: normal;
     overflow: auto;
     overscroll-behavior: contain;
 }
@@ -1207,83 +1208,95 @@ button.time-row[aria-pressed="true"] {
     background: var(--scrim);
 }
 
-.ai-guide :where(h1, h2, h3, p, ol, ul) {
+.ai-guide :where(h1, h2, p, ol) {
     margin: 0;
 }
 
 .ai-guide h1 {
-    flex: 1;
     font-size: 18px;
 }
 
 .ai-guide h2 {
-    font-size: 14px;
+    font-size: 12px;
 }
 
 .ai-guide code {
     font-family: var(--font-mono);
-    font-size: 12px;
-}
-
-/* Stays in sight, with the note that something was copied. */
-.ai-head {
-    position: sticky;
-    top: 0;
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    padding: 16px 24px;
-    border-bottom: 1px solid var(--border-soft);
-    background: var(--surface);
-}
-
-.ai-head p {
-    color: var(--good);
-}
-
-.ai-head .ai-failed {
-    color: var(--warn);
-}
-
-.ai-columns {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: 32px;
-    padding: 20px 24px 24px;
-}
-
-@media (width <= 800px) {
-    .ai-columns {
-        grid-template-columns: minmax(0, 1fr);
-    }
-}
-
-.ai-hint,
-.ai-actions p {
-    color: var(--text-secondary);
-}
-
-.ai-actions {
-    display: grid;
-    gap: 18px;
-    margin-top: 16px;
-    padding: 0;
-    list-style: none;
-}
-
-.ai-actions li {
-    display: grid;
-    gap: 6px;
-}
-
-.ai-actions h3 {
-    display: flex;
-    align-items: center;
-    gap: 10px;
     font-size: 13px;
 }
 
+.ai-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.ai-head + p {
+    margin-bottom: 14px;
+    color: var(--text-secondary);
+}
+
+.ai-head + p code {
+    color: var(--text);
+    white-space: nowrap;
+}
+
+.ai-guide details {
+    border-top: 1px solid var(--border-soft);
+}
+
+.ai-guide summary {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+}
+
+.ai-guide summary > code {
+    flex: none;
+    width: 84px;
+    color: var(--accent-text);
+}
+
+.ai-short {
+    flex: 1;
+    font-weight: 600;
+}
+
+.ai-guide summary > svg {
+    flex: none;
+    color: var(--text-secondary);
+}
+
+.ai-guide details[open] > summary > svg {
+    transform: rotate(90deg);
+}
+
+/* Under the short text of the line above. */
+.ai-guide details > :not(summary) {
+    margin: 0 0 10px 96px;
+}
+
+.ai-guide .ai-connect > :not(summary) {
+    margin-left: 0;
+}
+
+.ai-guide details > :is(h2, p) {
+    color: var(--text-secondary);
+}
+
+.ai-connect ol {
+    display: grid;
+    gap: 6px;
+    padding-left: 18px;
+}
+
 .ai-effect {
+    flex: none;
     padding: 2px 10px;
     border-radius: 999px;
     background: var(--surface-raised);
@@ -1297,7 +1310,7 @@ button.time-row[aria-pressed="true"] {
     color: var(--accent-text);
 }
 
-.ai-copy {
+.ai-copy button {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1313,7 +1326,7 @@ button.time-row[aria-pressed="true"] {
     cursor: pointer;
 }
 
-.ai-copy:hover {
+.ai-copy button:hover {
     border-color: var(--accent);
 }
 
@@ -1322,29 +1335,16 @@ button.time-row[aria-pressed="true"] {
     color: var(--text-secondary);
 }
 
-.ai-command {
+.ai-copy .ai-command {
     font-family: var(--font-mono);
     font-size: 12px;
     overflow-wrap: anywhere;
 }
 
-.ai-side {
-    display: grid;
-    align-content: start;
-    gap: 24px;
+.ai-copy p {
+    color: var(--good);
 }
 
-.ai-side section {
-    display: grid;
-    gap: 10px;
-}
-
-.ai-side :is(ol, ul) {
-    display: grid;
-    gap: 8px;
-    padding-left: 18px;
-}
-
-.ai-side ul {
-    list-style: disc;
+.ai-copy p[data-result="failed"] {
+    color: var(--warn);
 }
