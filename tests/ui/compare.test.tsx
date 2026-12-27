@@ -304,6 +304,25 @@ test("shows no code that may not be the one that ran", async () => {
     expect(screen.getByText(/^Wie der Code von ApproveOpportunity\.cs beim Build aussah, ist nicht bekannt/)).toBeVisible();
 });
 
+test("claims no difference that may only come from shifted lines", async () => {
+    const [file, call] = [FILE, create("Same")];
+    await compareInWindow(
+        (world) => {
+            build(world, ["Create();", "End();"], [line(1), call, line(2)]);
+            // Changed since, but not built yet.
+            world.files.set(file, { text: "// new\nCreate();\nEnd();", changedAt: Date.now() + 1000 });
+        },
+        (world) => {
+            build(world, ["// new", "Create();", "End();", ""], [line(2), call, line(3)]);
+            for (const [path, each] of world.files) world.files.set(path, { ...each, changedAt: path === file ? 0 : Date.now() + 2000 });
+        },
+    );
+    expect(verdict()).toBe("Beide Läufe kommen zum gleichen Ergebnis");
+    expect(screen.getByRole("heading", { name: "Nach den Nummern der Zeilen laufen beide ab hier auseinander" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Aufrufe, die anders waren" })).toBeNull();
+    expect(screen.getByText(/^Von ApproveOpportunity\.cs kennt das Tool nicht den Code beider Builds/)).toBeVisible();
+});
+
 test("shows the calls that only one of the runs has made", async () => {
     const code = ["if (isLarge)", "    Create(large);", "else Create(small);"];
     await compareInWindow(

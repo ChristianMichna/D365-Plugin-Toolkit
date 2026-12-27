@@ -252,6 +252,8 @@ export const en = {
         code: "What has changed in the code",
         onlyVisited: "In the files the runs went through. Other files are not compared.",
         parting: "From here on they went different ways",
+        partingByNumbers: "By the numbers of the lines, they went different ways from here on",
+        sameNumbers: "By the numbers of the lines, both went the same way",
         sameWay: "Both went the same way through the code",
         passed: "This is true for the lines both builds have. What ran on changed lines is not compared.",
         at: (line: number, file: string | null, code: string | null) => `At ${place(line, file, code)}`,
@@ -262,11 +264,12 @@ export const en = {
         values: "Values that were different",
         variable: "Variable",
         since: (line: number, file: string) => `since ${place(line, file, null)}`,
-        more: (names: string[]) => `${count(names.length)} more: ${names.join(", ")}`,
+        more: (number: number, names: string[]) => `${count(number)} more: ${names.join(", ")}`,
         otherCalls: "Calls that were different",
         onlyBefore: "only before",
         onlyAfter: "only after",
-        unknownFiles: (files: string) => `The tool does not have the code of both builds for ${files}. It cannot tell what has changed there.`,
+        unknownFiles: (files: string) =>
+            `The tool does not have the code of both builds for ${files}. It cannot tell what has changed there, and compares only the numbers of the lines, which may have shifted.`,
         hiddenChange: "The code both runs went through is the same. Something else may have changed, such as a constant.",
         noSteps: (isWithoutPdb: boolean, isOtherBuild: boolean) =>
             `No lines are recorded of at least one of the runs${isWithoutPdb ? ", because its build has no PDB" : ""}, so the ways through the code are not compared.${isOtherBuild ? " Whether the code has changed is not known." : ""}`,

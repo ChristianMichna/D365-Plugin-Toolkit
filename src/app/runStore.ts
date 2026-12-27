@@ -1,6 +1,7 @@
 /** The runs of this window. They hold real data, so they are gone when the window closes. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { KnownBuild } from "../core/build";
+import type { Input } from "../core/helper";
 import type { TypedInput } from "../core/inputs";
 import type { DataverseActions, ProjectFiles } from "../core/ports";
 import type { FoundRecord } from "../core/records";
@@ -50,7 +51,9 @@ export const earlierRuns = (runs: Run[], { id, target }: Run): Run[] => {
 /** Whether the step was registered in the same way, with the same images and configuration. */
 export const isSameStep = (run: Run, other: Run): boolean => JSON.stringify(run.target.step) === JSON.stringify(other.target.step);
 
-export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify([run.inputs, run.record?.id]) === JSON.stringify([other.inputs, other.record?.id]);
+const sent = ({ target, inputs, record }: Order): Input[] => prepare(target, inputs, record?.id ?? null).inputs;
+
+export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify(sent(run)) === JSON.stringify(sent(other));
 
 interface Workspace {
     /** The build as it is now. */
@@ -78,14 +81,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             const work = async (): Promise<Run> => {
                 const build = await workspace.refresh();
                 const at = Date.now();
-                const recording = await runTarget(
-                    files,
-                    actions,
-                    build,
-                    order.target,
-                    prepare(order.target, order.inputs, order.record?.id ?? null).inputs,
-                    order.keep,
-                );
+                const recording = await runTarget(files, actions, build, order.target, sent(order), order.keep);
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
             };
             const run = await loaded(RUN_LIMIT_MS, work());

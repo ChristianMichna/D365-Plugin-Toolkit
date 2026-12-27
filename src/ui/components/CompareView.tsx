@@ -22,7 +22,12 @@ const MOST_VARIABLES = 4;
 
 const toCompare = ({ recording, sources, build }: Run): ComparedRun => ({ recording, sources, builtAt: build.builtAt, root: build.root });
 
-const namesAfter = (list: Array<{ name: string }>, count: number) => list.slice(count).map(({ name }) => name);
+/** Each name once, with how often it is there. */
+function counted(names: string[]): string[] {
+    const counts = new Map<string, number>();
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    return [...counts].map(([name, count]) => (count > 1 ? `${count} × ${name}` : name));
+}
 
 const crashStep = ({ recording: { crash, steps } }: Run) => (crash && crash.origin.step !== null ? steps[crash.origin.step] : undefined);
 
@@ -76,13 +81,10 @@ function Values({ of, others }: { of: ChangedColumn[]; others: ChangedColumn[] }
 /** Each kind of call with how often it was made or refused. */
 function Calls({ of }: { of: Call[] }) {
     const m = useMessages();
-    const counts = new Map<string, number>();
-    for (const call of of) {
-        const name = call.error === null ? callName(call) : `${callName(call)} (${m.code.refused})`;
-        counts.set(name, (counts.get(name) ?? 0) + 1);
-    }
     if (!of.length) return <span className="hint">{m.compare.none}</span>;
-    return [...counts].map(([name, count]) => <div key={name}>{count > 1 ? `${count} × ${name}` : name}</div>);
+    return counted(of.map((call) => (call.error === null ? callName(call) : `${callName(call)} (${m.code.refused})`))).map((text) => (
+        <div key={text}>{text}</div>
+    ));
 }
 
 /** Where one of the runs left the common way. */
@@ -110,7 +112,7 @@ function Exit({ run, of, plain, label }: { run: Run; of: NonNullable<Comparison[
                             {name} = {plain(firstLine(text))}
                         </span>
                     ))}
-                    {variables.length > MOST_VARIABLES && <span className="hint">{m.compare.more(namesAfter(variables, MOST_VARIABLES))}</span>}
+                    <More names={variables.slice(MOST_VARIABLES).map(({ name }) => name)} />
                     {setBy(recording, of.step).map(({ name, text }) => (
                         <strong key={name} className="mono mark good">
                             {name} = {plain(firstLine(text))}
@@ -163,10 +165,20 @@ function ChangedCall({ change: { before, after }, places }: { change: CallChange
     );
 }
 
+/** What a list has left out. */
+function More({ names }: { names: string[] }) {
+    const m = useMessages().compare;
+    return names.length > 0 && <span className="hint">{m.more(names.length, counted(names))}</span>;
+}
+
 /** The recording ends a long text or list with "…". */
-const hasCutTexts = ({ outputs, target, calls }: Run["recording"]): boolean =>
-    [...outputs, ...target].some(({ text }) => text && CUT.test(text)) ||
-    calls.some(({ request, answer }) => CUT.test(request) || (answer && CUT.test(answer)));
+const hasCutTexts = ({ outputs, target, calls, crash }: Run["recording"]): boolean =>
+    [
+        ...[...outputs, ...target].map(({ text }) => text),
+        ...calls.flatMap(({ request, answer, error }) => [request, answer, error]),
+        crash?.origin.message,
+        crash?.message,
+    ].some((text) => text && CUT.test(text));
 
 /** What the comparison leaves open. */
 function Limits({ before, after, comparison }: { before: Run; after: Run; comparison: Comparison }) {
@@ -184,8 +196,8 @@ function Limits({ before, after, comparison }: { before: Run; after: Run; compar
         unknownFiles.length > 0 && m.unknownFiles(namesOf(unknownFiles)),
         !isOtherBuild && parting && unseen.length > 0 && m.noCode(namesOf(unseen)),
         haveSteps && isOtherBuild && !changes.length && !unknownFiles.length && m.hiddenChange,
-        until === 0 && m.noWay,
-        until && m.until(until, passed.before + passed.after > 0),
+        until !== null && until <= passed.before && m.noWay,
+        until !== null && until > passed.before && m.until(until, passed.before + passed.after > 0),
         both.some(({ recording }) => hasCutTexts(recording)) && m.cut,
         both.some(({ recording }) => recording.valuesUntil !== null) && m.noValues,
         !isSameStep(before, after) && m.otherStep,
@@ -215,7 +227,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
     useEffect(() => title.current?.focus(), []);
     const comparison = useMemo(() => compareRuns(toCompare(before), toCompare(after), m.compare.newRecord), [before, after, m]);
     const changed = useMemo(() => changedCalls(comparison, before, after), [comparison, before, after]);
-    const { changes, parting, passed, values, until, plain, haveSteps, isOtherBuild } = comparison;
+    const { changes, unknownFiles, parting, passed, values, until, plain, haveSteps, isOtherBuild } = comparison;
     const plainOf = (run: Run) => (run === before ? plain.before : plain.after);
     /** With one name for new records that belong together. */
     const shown = (run: Run, of: ChangedColumn[]) => of.map((each) => ({ ...each, text: each.text && plainOf(run)(each.text) }));
@@ -233,7 +245,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
     const rows: Row[] = [
         [m.compare.result, (run) => <Outcome run={run} plain={plainOf(run)} />],
         [m.result.outputs, (run, other) => <Values of={shown(run, run.recording.outputs)} others={shown(other, other.recording.outputs)} />],
-        ...(after.target.step && changesTarget(after.target.step) ? [targetRow] : []),
+        ...([before, after].some(({ target }) => target.step && changesTarget(target.step)) ? [targetRow] : []),
         [m.compare.calls, ({ recording }) => <Calls of={recording.calls} />],
     ];
     return (
@@ -310,7 +322,9 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             )}
             {haveSteps && until === null && (
                 <section className="panel stack">
-                    <h2>{parting ? m.compare.parting : m.compare.sameWay}</h2>
+                    <h2>
+                        {unknownFiles.length ? (parting ? m.compare.partingByNumbers : m.compare.sameNumbers) : parting ? m.compare.parting : m.compare.sameWay}
+                    </h2>
                     {!parting && passed.before + passed.after > 0 && <p className="hint">{m.compare.passed}</p>}
                     {parting && (
                         <div className="sides">
@@ -350,7 +364,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
                             ))}
                         </tbody>
                     </table>
-                    {values.length > MOST_VALUES && <p className="hint">{m.compare.more(namesAfter(values, MOST_VALUES))}</p>}
+                    <More names={values.slice(MOST_VALUES).map(({ name }) => name)} />
                 </section>
             )}
             {changed.length > 0 && (
@@ -363,16 +377,12 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
                             places={{ before: placeOf(before, pair.before?.step), after: placeOf(after, pair.after?.step) }}
                         />
                     ))}
-                    {changed.length > MOST_CALLS && (
-                        <p className="hint">
-                            {m.compare.more(
-                                changed.slice(MOST_CALLS).flatMap(({ before: was, after: is }) => {
-                                    const call = is ?? was;
-                                    return call ? [callName(call)] : [];
-                                }),
-                            )}
-                        </p>
-                    )}
+                    <More
+                        names={changed
+                            .slice(MOST_CALLS)
+                            .flatMap((pair) => pair.after ?? pair.before ?? [])
+                            .map(callName)}
+                    />
                 </section>
             )}
         </main>

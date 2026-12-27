@@ -131,7 +131,6 @@ type IsEnd = (step: Place) => boolean;
 function matchLines(before: ComparedRun, after: ComparedRun) {
     const changes: Comparison["changes"] = [];
     const unknownFiles: string[] = [];
-    const lonely = new Set<string>();
     const filesOf = ({ recording }: ComparedRun) => new Set(recording.steps.map(({ file }) => file));
     const [filesBefore, filesAfter] = [filesOf(before), filesOf(after)];
     /** The files of a run by a name they have in both: their own, or the way to them when the project lies in two folders. */
@@ -150,7 +149,6 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
         const [was, is] = [linesOf(before, old.get(name)), linesOf(after, fresh.get(name))];
         if (!was || !is) {
             unknownFiles.push(file);
-            if (!old.has(name) || !fresh.has(name)) lonely.add(file);
             continue;
         }
         const { lines, changes: changed } = compareTexts(was, is);
@@ -175,8 +173,6 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
         isOtherBuild,
         changes,
         unknownFiles,
-        /** Files that only one of the runs went through. They may be new. */
-        lonely,
         isEndBefore: isEndIn(before),
         isEndAfter: isEndIn(after),
         placeBefore: placesIn(old, (name, line) => {
@@ -209,7 +205,7 @@ const naming =
 function matchCalls(
     before: Recording,
     after: Recording,
-    { placeBefore, placeAfter, lonely }: ReturnType<typeof matchLines>,
+    { placeBefore, placeAfter, unknownFiles }: ReturnType<typeof matchLines>,
     nameRecord: NameRecord,
 ): Pick<Comparison, "calls" | "plain"> {
     // A run without lines, or with a gap, does not know where all its calls come from.
@@ -218,7 +214,7 @@ function matchCalls(
         const plain = naming(new Map([...calls.flatMap(createdBy), newId ?? ""].map((id) => [id, "new record"])));
         return calls.map(({ step, message, table, request }): [string, string] => {
             const at = arePlacesKnown && step !== null ? steps[step] : undefined;
-            const alike = [message, table, at && ((!lonely.has(at.file) && placeOf(at)) || "changed")].join(" ");
+            const alike = [message, table, at && ((!unknownFiles.includes(at.file) && placeOf(at)) || "changed")].join(" ");
             return [`${alike}\n${plain(request)}`, alike];
         });
     };

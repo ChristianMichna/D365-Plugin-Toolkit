@@ -239,6 +239,8 @@ export const de: Messages = {
         code: "Was sich im Code geändert hat",
         onlyVisited: "In den Dateien, durch die die Läufe gingen. Andere Dateien sind nicht verglichen.",
         parting: "Ab hier laufen beide auseinander",
+        partingByNumbers: "Nach den Nummern der Zeilen laufen beide ab hier auseinander",
+        sameNumbers: "Nach den Nummern der Zeilen gingen beide den gleichen Weg",
         sameWay: "Beide sind den gleichen Weg durch den Code gegangen",
         passed: "Das gilt für die Zeilen, die beide Builds haben. Was in geänderten Zeilen lief, ist nicht verglichen.",
         at: (line, file, code) => `In ${place(line, file, code)}`,
@@ -249,11 +251,12 @@ export const de: Messages = {
         values: "Werte, die anders waren",
         variable: "Variable",
         since: (line, file) => `seit ${place(line, file, null)}`,
-        more: (names) => `${count(names.length)} weitere: ${names.join(", ")}`,
+        more: (number, names) => `${count(number)} weitere: ${names.join(", ")}`,
         otherCalls: "Aufrufe, die anders waren",
         onlyBefore: "nur vorher",
         onlyAfter: "nur nachher",
-        unknownFiles: (files) => `Von ${files} kennt das Tool nicht den Code beider Builds. Was sich dort geändert hat, ist nicht zu sehen.`,
+        unknownFiles: (files) =>
+            `Von ${files} kennt das Tool nicht den Code beider Builds. Was sich dort geändert hat, ist nicht zu sehen. Verglichen sind nur die Nummern der Zeilen, und die können verrutscht sein.`,
         hiddenChange: "Der Code, durch den beide Läufe gingen, ist gleich. Etwas anderes kann sich geändert haben, etwa eine Konstante.",
         noSteps: (isWithoutPdb, isOtherBuild) =>
             `Von mindestens einem der Läufe sind keine Zeilen aufgezeichnet${isWithoutPdb ? ", weil sein Build keine PDB hat" : ""}. Deshalb sind die Wege durch den Code nicht verglichen.${isOtherBuild ? " Ob sich der Code geändert hat, ist nicht bekannt." : ""}`,
