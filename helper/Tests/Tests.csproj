@@ -17,5 +17,6 @@
         <PackageDownload Include="Polly" Version="[4.3.0]" />
         <AssemblyMetadata Include="Polly" Value="$(NuGetPackageRoot)polly/4.3.0/lib/net45/Polly" />
         <ProjectReference Include="../Samples/Sales/Contoso.Sales.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
+        <ProjectReference Include="../Samples/Corrected/Contoso.Sales.Corrected.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" UndefineProperties="TargetFramework" />
     </ItemGroup>
 </Project>

@@ -94,7 +94,7 @@ public class StepTests
         Assert.Equal(["telephone1"], before.Raw.Target.Select(column => column.Name));
         Assert.Empty(sandbox.Saved);
         // Dataverse has already chosen the id.
-        Assert.Matches("accountid: (?!0{8})", before.Values("WatchAccount.Run", "target").Last());
+        Assert.Contains($"accountid: {Guid.Parse(before.Raw.NewId)}", before.Values("WatchAccount.Run", "target").Last());
         Assert.DoesNotContain("accountid", sandbox.Record(Run("Create", 10, target)).Values("WatchAccount.Run", "target").Last());
 
         var run = sandbox.Record(Run("Create", 40, target, After));
@@ -151,6 +151,7 @@ public class StepTests
         var run = sandbox.Record(Run("Create", stage, target, After));
         Assert.StartsWith($"account {chosen}\n", run.Values("WatchAccount.Run", "target").First());
         Assert.Contains($"accountid: {chosen}", run.Values("WatchAccount.Run", "target").First());
+        Assert.Null(run.Raw.NewId);
         if (stage == 40) Assert.Equal((chosen, chosen), (run.Output("id"), ((EntityReference)sandbox.Created.Single()["regardingobjectid"]).Id.ToString()));
     }
 

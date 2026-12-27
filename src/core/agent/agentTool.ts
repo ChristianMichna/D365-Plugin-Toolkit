@@ -12,7 +12,7 @@ import type { DataverseActions, DataverseClient, Environment, FileReader } from 
 import { idOf, loadCallers, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
 import { checkKeys, readInputs } from "./readInputs";
 import { readChange, readTrigger, warningsOfStep } from "./readTrigger";
-import { callOf, MOST_STEPS, namesReport, stepsOf, summaryOf, type AgentRun } from "./report";
+import { callOf, comparisonOf, MOST_STEPS, namesReport, stepsOf, summaryOf, type AgentRun } from "./report";
 
 export type AgentAnswer = { status: "success"; result: unknown } | { status: "error"; error: string };
 
@@ -29,7 +29,7 @@ type Input = Record<string, unknown>;
 /** A recording takes some MB at most. */
 const MOST_RUNS = 20;
 const USUAL_STEPS = 20;
-const KEYS = ["action", "folder", "project", "target", "inputs", "trigger", "record", "changes", "run", "step", "count", "call"];
+const KEYS = ["action", "folder", "project", "target", "inputs", "trigger", "record", "changes", "run", "step", "count", "call", "before"];
 
 function textIn(input: Input, name: string): string | null {
     const value = input[name] ?? null;
@@ -173,7 +173,7 @@ export function createAgentTool() {
 
     async function run(host: AgentHost, input: Input) {
         const opened = await open(host, input);
-        const { environment, folder, files, build, changed } = opened;
+        const { environment, folder, files, project, build, changed } = opened;
         const target = await targetIn(host, opened, input);
         const inputs = await inputsFor(host, target, input);
         const recording = await runTarget(files, host.actions, build, target, inputs, false);
@@ -194,23 +194,53 @@ export function createAgentTool() {
                 : [`The variables were only recorded up to step ${recording.valuesUntil}, because reading them took too long.`]),
             ...(recording.skipped ? [`${recording.skipped} entries in the middle of this long run were left out, such as lines and values.`] : []),
         ];
-        const done: AgentRun = { id: ++last, environment, recording, sources, warnings, folder };
+        const done: AgentRun = {
+            id: ++last,
+            environment,
+            target: `${idOf(target)} ${target.className}`,
+            // A step can be described or registered in another way the next time.
+            inputs: JSON.stringify(target.step ? { step: { ...describeStep(target.step), configuration: target.step.configuration }, inputs } : inputs),
+            root: project.folder,
+            builtAt: build.builtAt,
+            recording,
+            sources,
+            warnings,
+            folder,
+        };
         runs.push(done);
         runs.splice(0, runs.length - MOST_RUNS);
         return summaryOf(done);
     }
 
-    function recording(_host: AgentHost, input: Input) {
-        const id = numberIn(input, "run");
-        const wanted = id === null ? runs.at(-1) : runs.find((each) => each.id === id);
+    /** A run by its number, or the last one. */
+    function runIn(input: Input, name: "run" | "before", other = runs.at(-1)): AgentRun {
+        const id = numberIn(input, name);
+        const wanted = id === null ? other : runs.find((each) => each.id === id);
         if (!wanted) throw new Error(runs.length ? `These runs can be read: ${runs.map((each) => each.id).join(", ")}.` : "There is no run yet.");
+        return wanted;
+    }
+
+    /** Two runs of the same target. Without a number the last one, and the one before it that got the same inputs. */
+    function compare(_host: AgentHost, input: Input) {
+        const after = runIn(input, "run");
+        const earlier = runs.filter((each) => each.id < after.id && each.target === after.target);
+        const other = earlier.findLast(({ inputs }) => inputs === after.inputs) ?? earlier.at(-1);
+        if (!other && numberIn(input, "before") === null) throw new Error(`There is no earlier run of the same target as run ${after.id}. Name one in before.`);
+        const before = runIn(input, "before", other);
+        if (before === after) throw new Error("before and run are the same run.");
+        if (before.target !== after.target) throw new Error(`Run ${before.id} is one of ${before.target}, and run ${after.id} one of ${after.target}.`);
+        return Promise.resolve(comparisonOf(before, after));
+    }
+
+    function recording(_host: AgentHost, input: Input) {
+        const wanted = runIn(input, "run");
         const call = numberIn(input, "call");
         if (call !== null) return Promise.resolve(callOf(wanted, call));
         const count = Math.min(numberIn(input, "count") ?? USUAL_STEPS, MOST_STEPS);
         return Promise.resolve(stepsOf(wanted, numberIn(input, "step"), Math.max(count, 1)));
     }
 
-    const actions: Record<string, (host: AgentHost, input: Input) => Promise<unknown>> = { list, check, run, recording };
+    const actions: Record<string, (host: AgentHost, input: Input) => Promise<unknown>> = { list, check, run, recording, compare };
 
     /** The name of the wanted action, or null when there is no such thing. */
     const actionIn = (input: unknown): string | null => {

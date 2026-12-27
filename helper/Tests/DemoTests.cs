@@ -28,6 +28,15 @@ public class DemoTests
     }
 
     [Fact]
+    public void The_run_after_a_correction_in_the_demo_is_what_the_helper_answers()
+    {
+        var request = Sandbox.Run("ApproveOpportunity", Sandbox.Target);
+        request.Assembly = Sandbox.File("Contoso.Sales.dll", project: "Corrected");
+        request.Symbols = Sandbox.File("Contoso.Sales.pdb", project: "Corrected");
+        Check("approveCorrected.json", Written(new Sandbox().Record(request).Raw));
+    }
+
+    [Fact]
     public void The_steps_in_the_demo_are_what_the_helper_answers()
     {
         static void Step(string name, string message, Input target)

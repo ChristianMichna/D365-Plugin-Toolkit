@@ -8,8 +8,8 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 ## State
 
 The tool runs the class behind a Custom API, a registered plug-in step, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
-every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself and read what
-happened. Next come catching a real call and saved test cases.
+every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself, read what
+happened and compare two runs. Next come catching a real call and saved test cases.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
@@ -63,6 +63,9 @@ PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The A
   `{ "message": "Update", "table": "account", "stage": "PreOperation", "images": [{ "alias": "before", "type": "PreImage" }] }`,
 - `{ "action": "recording", "run": 1, "step": 42 }` reads the steps up to one, with what each line has set, and with `"call"` one call with its whole request and
   answer.
+- `{ "action": "compare" }` compares the last run with the one before it that had the same target and inputs, such as before and after a correction: the
+  lines that have changed, the first variables with another value, the step after which the runs went different ways, outputs, and what the calls asked and got. `"before"` and `"run"`
+  name other runs.
 
 An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, or use an environment that is not set to "Dev". It reads
 files only below the folder it names. The last 20 runs stay in memory until PPTB closes. The tool writes only the name of the action and

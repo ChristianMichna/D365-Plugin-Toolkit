@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <!-- Contoso.Sales after a correction in ApproveOpportunity, to compare a run before it with one after it. -->
+    <PropertyGroup>
+        <TargetFramework>net462</TargetFramework>
+        <AssemblyName>Contoso.Sales</AssemblyName>
+        <Version>1.5.0.0</Version>
+        <DebugType>portable</DebugType>
+        <SignAssembly>true</SignAssembly>
+        <AssemblyOriginatorKeyFile>../../Helper/PluginToolkit.snk</AssemblyOriginatorKeyFile>
+    </PropertyGroup>
+    <ItemGroup>
+        <Compile Include="../Sales/PluginBase.cs" />
+        <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.56" />
+        <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
+    </ItemGroup>
+</Project>

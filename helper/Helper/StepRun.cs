@@ -31,6 +31,8 @@ namespace PluginToolkit
         public string Table { get; }
         string RecordTable => (target as Entity)?.LogicalName ?? (target as EntityReference)?.LogicalName;
         public Guid Record { get; private set; }
+        /// <summary>The id a new record has got in this run, because the change had none.</summary>
+        public Guid? NewId { get; private set; }
         public Guid UserId { get; private set; }
         public EntityImageCollection Before { get; } = new EntityImageCollection();
         public EntityImageCollection After { get; } = new EntityImageCollection();
@@ -63,7 +65,11 @@ namespace PluginToolkit
             var isNew = Step.Message == "Create" && record != null;
             // Dataverse chooses an id before the first step where the change has none, and puts it into the columns when the transaction begins.
             if (isNew && Record == Guid.Empty)
-                Record = record.Id = record.Attributes.TryGetValue(table.PrimaryIdAttribute, out var chosen) && chosen is Guid id && id != Guid.Empty ? id : Guid.NewGuid();
+            {
+                var isChosen = record.Attributes.TryGetValue(table.PrimaryIdAttribute, out var chosen) && chosen is Guid id && id != Guid.Empty;
+                Record = record.Id = isChosen ? (Guid)chosen : Guid.NewGuid();
+                if (!isChosen) NewId = Record;
+            }
             if (record != null && table != null && Record != Guid.Empty && !(isNew && Step.Stage < InTransaction)) record[table.PrimaryIdAttribute] = Record;
             if (Step.Message == "Update" && Step.Stage == InTransaction && record != null && IsStandard(table))
             {
