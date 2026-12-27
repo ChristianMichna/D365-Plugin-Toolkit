@@ -14,7 +14,8 @@ namespace PluginToolkit
 
         /// <summary>
         /// Every request to Dataverse is a transaction of its own. So each comes with all the earlier ones that have changed something: that way
-        /// the code finds what it has saved, and still nothing stays.
+        /// the code finds what it has saved, and still nothing stays. Refused ones come along too, because many of them end the transaction: from then on
+        /// Dataverse finds nothing of what the code has saved, and refuses to save more.
         /// </summary>
         public static Answer Make(List<Call> calls, IOrganizationServiceFactory factory)
         {
@@ -26,11 +27,16 @@ namespace PluginToolkit
                 var request = (OrganizationRequest)SdkText.Read(calls[at].Request);
                 try
                 {
-                    foreach (var table in IsReading(request) ? Enumerable.Empty<string>() : Tables(request).Where(known.Add))
+                    foreach (var table in IsReading(request) ? Enumerable.Empty<string>() : Tables(request).Except(known).ToList())
+                    {
                         if (!StepRun.IsStandard(StepRun.Describe(factory.CreateOrganizationService(null), table)))
                             return new Answer { End = table + " is an elastic or virtual table. Dataverse cannot take back a change there, so a run on your computer does not make one." };
+                        known.Add(table);
+                    }
                     response = factory.CreateOrganizationService(user == null ? (Guid?)null : Guid.Parse(user)).Execute(request);
+                    if (calls[at].Refused) return new Answer { End = "The environment has changed during the run. It now does a call that it refused before." };
                 }
+                catch (Exception) when (calls[at].Refused) { }
                 catch (FaultException<OrganizationServiceFault> refused) { return new Answer { At = at, Error = refused.Message, Fault = SdkText.Write(refused.Detail) }; }
                 catch (Exception refused) { return new Answer { At = at, Error = refused.Message }; }
             }

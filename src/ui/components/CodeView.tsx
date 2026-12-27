@@ -95,8 +95,8 @@ export function CodeView({ run, step, onStep, debug, next }: Props) {
     /** The next time the line runs, or the first time. */
     const stepAt = (line: number) => {
         const isHere = (each: (typeof steps)[number]) => each.file === now.file && each.line === line;
-        const next = steps.findIndex((each, index) => index > step && isHere(each));
-        return next < 0 ? steps.findIndex(isHere) : next;
+        const later = steps.findIndex((each, index) => index > step && isHere(each));
+        return later < 0 ? steps.findIndex(isHere) : later;
     };
     const stoppable = recording.stoppable.get(now.file);
     const colour = isCrash ? "now bad" : step === next ? "now next" : "now";

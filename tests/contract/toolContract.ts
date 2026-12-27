@@ -11,7 +11,7 @@ import { installHelper, loadHelperState, removeHelper, type Input } from "../../
 import { checkNames } from "../../src/core/names";
 import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
-import { readSources, runTarget } from "../../src/core/run";
+import { readSources, runTarget, type Target } from "../../src/core/run";
 import { loadMessage, loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
 import { idIn } from "../../src/core/webApi";
 
@@ -36,9 +36,14 @@ export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): 
     runTarget(host.files, host.actions, { ...visitOf(host, build), keep });
 
 /** The same on this computer, from line to line. */
-export async function stepThroughVisit(host: ContractHost, build: KnownBuild): Promise<{ recording: Recording; stops: Stop[] }> {
+export const stepThroughVisit = (host: ContractHost, build: KnownBuild) => stepThrough(host, visitOf(host, build));
+
+export async function stepThrough(
+    host: ContractHost,
+    order: { build: KnownBuild; target: Target; inputs: Input[] },
+): Promise<{ recording: Recording; stops: Stop[] }> {
     const stops: Stop[] = [];
-    const session = startDebugging(host, visitOf(host, build), [], {
+    const session = startDebugging(host, order, [], {
         onStart: () => {},
         onStop(stop) {
             stops.push(stop);

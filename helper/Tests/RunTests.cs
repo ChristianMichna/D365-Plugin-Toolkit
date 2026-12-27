@@ -27,7 +27,7 @@ public class RunTests
         var (rolledBack, text) = new Sandbox().Send(new Request { Do = "describe", Assembly = Sandbox.File("Contoso.Sales.dll"), Dependencies = [Sandbox.File("Contoso.Pricing.dll")] });
         var build = Sandbox.Read<Description>(text);
         Assert.False(rolledBack);
-        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CallShapes", "Contoso.Sales.Careless", "Contoso.Sales.CodeShapes", "Contoso.Sales.Names", "Contoso.Sales.Parallel", "Contoso.Sales.PlanVisit", "Contoso.Sales.WatchAccount"], build.Classes);
+        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CallShapes", "Contoso.Sales.Careless", "Contoso.Sales.CodeShapes", "Contoso.Sales.Names", "Contoso.Sales.Parallel", "Contoso.Sales.PlanVisit", "Contoso.Sales.Stubborn", "Contoso.Sales.WatchAccount"], build.Classes);
         Assert.Equal(("Contoso.Sales", "1.5.0.0"), (build.Assembly, build.Version));
         Assert.Empty(build.Missing);
     }
