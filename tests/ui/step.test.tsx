@@ -10,12 +10,7 @@ const CONTOSO = "6f1c2a40-0000-4000-8000-00000000acc0";
 async function openStep(change?: (world: FakeWorld) => void) {
     const opened = await openProject(change);
     await opened.click(/^WatchAccount\s*Update/);
-    const pickColumn = async (row: number, name: string) => {
-        await opened.click(new RegExp(`^Spalte ${row}: `));
-        await opened.user.type(screen.getByRole("searchbox"), name);
-        await opened.click(new RegExp(`^${name}`));
-    };
-    return { ...opened, pickColumn };
+    return opened;
 }
 
 const gets = () => within(screen.getByRole("complementary", { name: "Was dein Plugin bekommt" }));
@@ -29,6 +24,7 @@ test("tries a change of a record and shows what the plug-in makes of it", async 
     await pickColumn(1, "telephone1");
     expect(await screen.findByRole("cell", { name: "030 99" })).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "telephone1" }), "040 7 7");
+    await click("Was dein Plugin bekommt");
     expect(gets().getByText("Target").nextElementSibling).toHaveTextContent("1 Spalte von dir, dazu Spalten von Dataverse");
     await click("Probelauf starten");
     expect(await screen.findByText("Das Plugin hat das Target verändert:")).toBeVisible();

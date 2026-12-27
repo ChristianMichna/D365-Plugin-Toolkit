@@ -2,6 +2,7 @@
 import type { Input } from "../../core/helper";
 import { targetOf } from "../../core/steps";
 import approve from "../../../helper/Samples/Sales/ApproveOpportunity.cs?raw";
+import cleanPhoneCode from "../../../helper/Samples/Sales/CleanPhone.cs?raw";
 import corrected from "../../../helper/Samples/Corrected/ApproveOpportunity.cs?raw";
 import planVisit from "../../../helper/Samples/Sales/PlanVisit.cs?raw";
 import watchAccountCode from "../../../helper/Samples/Sales/WatchAccount.cs?raw";
@@ -10,6 +11,9 @@ import project from "../../../helper/Samples/Sales/Contoso.Sales.csproj?raw";
 import approveRecording from "./demo/approve.json?raw";
 import approveCorrected from "./demo/approveCorrected.json?raw";
 import approveCrash from "./demo/approveCrash.json?raw";
+import cleanPhone from "./demo/cleanPhone.json?raw";
+import cleanPhoneOther from "./demo/cleanPhoneOther.json?raw";
+import cleanPhoneRefused from "./demo/cleanPhoneRefused.json?raw";
 import names from "./demo/names.json?raw";
 import planVisitRecording from "./demo/planVisit.json?raw";
 import watchDelete from "./demo/watchDelete.json?raw";
@@ -36,6 +40,13 @@ interface FakeTable {
     rows: Array<Record<string, string | number>>;
 }
 
+/** What a run gets. */
+interface Asked {
+    message: string;
+    inputs: Input[];
+    stage: number;
+}
+
 /** The parts of an answer that differ: the class, and the record it is for. */
 interface FakeRun {
     className: string;
@@ -44,7 +55,7 @@ interface FakeRun {
     /** Whether it fits what is asked, besides the record. */
     fits?: (message: string, inputs: Input[]) => boolean;
     /** Makes it say what was asked. */
-    adapt?: (recording: string, inputs: Input[]) => string;
+    adapt?: (recording: string, asked: Asked) => string;
 }
 
 const parameter = (uniquename: string, displayname: string, type: number, isoptional = false, logicalentityname: string | null = null) => ({
@@ -94,24 +105,61 @@ const inJson = (text: string) => JSON.stringify(text).slice(1, -1);
 const written = ({ type, value, table }: Input): string =>
     value === null ? "null" : type === "String" ? JSON.stringify(value) : type === "EntityReference" ? `${table} ${value}` : value;
 
-/** Where a recording has the column it was made with: before the id in every Target, and the phone number everywhere. */
-const RECORDED = /\\n( +)(?:telephone1|name): \\"([^"\\]*)\\"(?=\\n +accountid: )|030 12 34|0301234/g;
-
-/** The recording with what the user has entered in that place. */
-function withChanges(recording: string, inputs: Input[]): string {
-    const phone = phoneIn(inputs) ?? "";
-    const tidy = phone.replaceAll(" ", "");
-    const changed = recording.replace(RECORDED, (found, indent?: string, value?: string) => {
-        const isTidy = (value ?? found) === "0301234";
-        if (indent === undefined) return inJson(inJson(isTidy ? tidy : phone));
-        const columns = inputs[0]?.items ?? [];
+/** The recording with the columns the user has entered. @param forms The texts it has in place of the ones on the right. */
+function withChanges(recording: string, inputs: Input[], forms: Array<[recorded: string, now: string]> = []): string {
+    const columns = inputs[0]?.items ?? [];
+    const now = new Map(forms);
+    // The column a recording was made with stands before the id in every Target.
+    const inTarget = String.raw`\\n( +)(?:telephone1|name): \\"([^"\\]*)\\"(?=\\n +accountid: )`;
+    const places = new RegExp([inTarget, ...forms.map(([recorded]) => recorded.replace(/[+/]/g, "\\$&"))].join("|"), "g");
+    return recording.replace(places, (found, indent?: string, value?: string) => {
+        if (indent === undefined) return inJson(inJson(now.get(found) ?? found));
         return columns
-            .map((column) => `\n${indent}${column.name}: ${written(isTidy && column.name === "telephone1" ? { ...column, value: tidy } : column)}`)
+            .map(
+                (column) =>
+                    `\n${indent}${column.name}: ${written(column.name === "telephone1" ? { ...column, value: now.get(value ?? "") ?? column.value } : column)}`,
+            )
             .map(inJson)
             .join("");
     });
+}
+
+function watchedPhone(recording: string, { inputs }: Asked): string {
+    const phone = phoneIn(inputs) ?? "";
+    const tidy = phone.replaceAll(" ", "");
+    const changed = withChanges(recording, inputs, [
+        ["030 12 34", phone],
+        ["0301234", tidy],
+    ]);
     // A number that was tidy already is no change of the plug-in.
     return tidy === phone ? changed.replace(/\{"name":"telephone1"[^}]*\}, /, "") : changed;
+}
+
+/** What helper/Samples/Sales/CleanPhone.cs makes of a phone number. */
+const digitsIn = (phone: string) => phone.replace(/\D/g, "");
+const clean = (phone: string) => digitsIn(phone).replace(/^0?/, (zero) => (zero ? "+49" : "+"));
+
+/** For every table, message and stage, because the user says what the class is for. */
+function cleanedPhone(_: string, { inputs, message, stage }: Asked): string {
+    const entered = phoneIn(inputs) ?? "";
+    const phone = entered.trim() ? entered : null;
+    const [number, recording] = phone === null ? ["", cleanPhoneOther] : clean(phone).startsWith("+49900") ? ["0900", cleanPhoneRefused] : ["0176", cleanPhone];
+    const recorded = `${number} / 123-45`;
+    const forms: Array<[string, string]> =
+        phone === null
+            ? []
+            : [
+                  [recorded, phone],
+                  [clean(recorded), clean(phone)],
+                  [digitsIn(recorded), digitsIn(phone)],
+              ];
+    const { table = "account", value } = inputs[0] ?? {};
+    return withChanges(recording, inputs, forms)
+        .replaceAll("message: Update", `message: ${message}`)
+        .replaceAll("stage: 20", `stage: ${stage}`)
+        .replaceAll(CONTOSO, value ?? "6f1c2a40-0000-4000-8000-00000000acc9")
+        .replaceAll("account ", `${table} `)
+        .replaceAll("accountid", `${table}id`);
 }
 
 export function demoWorld() {
@@ -124,6 +172,7 @@ export function demoWorld() {
             [`${ROOT}\\Contoso.sln`]: { text: "", ...old },
             [`${ROOT}\\Sales\\Contoso.Sales.csproj`]: { text: project, ...old },
             [`${ROOT}\\Sales\\ApproveOpportunity.cs`]: { text: approve, ...old },
+            [`${ROOT}\\Sales\\CleanPhone.cs`]: { text: cleanPhoneCode, ...old },
             [`${ROOT}\\Sales\\PlanVisit.cs`]: { text: planVisit, ...old },
             [`${ROOT}\\Sales\\PluginBase.cs`]: { text: pluginBase, ...old },
             [`${ROOT}\\Sales\\WatchAccount.cs`]: { text: watchAccountCode, ...old },
@@ -176,6 +225,8 @@ export function demoWorld() {
         rows: names.map((fullname, index) => ({ [key]: `11111111-0000-4000-8000-00000000000${index + 1}`, fullname })),
     });
     tables.systemuser = people("systemusers", "systemuserid", ["Anna Berger", "Ben Vogt"]);
+    for (const name of ["lead", "phonecall", "task"])
+        tables[name] = { set: `${name}s`, key: name === "lead" ? "leadid" : "activityid", name: "subject", rows: [] };
     tables.contact = people("contacts", "contactid", ["Clara Lang", "David Roth"]);
     const watched = (record: string): FakeRun[] => {
         const own = (recording: string) =>
@@ -183,8 +234,8 @@ export function demoWorld() {
         const run = { className: "Contoso.Sales.WatchAccount", record };
         return [
             { ...run, recording: own(watchDelete), fits: (message) => message === "Delete" },
-            { ...run, recording: own(watchPhone), fits: (_, inputs) => Boolean(phoneIn(inputs)), adapt: withChanges },
-            { ...run, recording: own(watchName), adapt: withChanges },
+            { ...run, recording: own(watchPhone), fits: (_, inputs) => Boolean(phoneIn(inputs)), adapt: watchedPhone },
+            { ...run, recording: own(watchName), adapt: (recording, { inputs }) => withChanges(recording, inputs) },
         ];
     };
     const runs: FakeRun[] = [
@@ -196,7 +247,8 @@ export function demoWorld() {
         },
         ...[CONTOSO, FABRIKAM].flatMap((record) => watched(record)),
         // A new record has no id.
-        { className: "Contoso.Sales.WatchAccount", record: null, recording: watchName, adapt: withChanges },
+        { className: "Contoso.Sales.WatchAccount", record: null, recording: watchName, adapt: (recording, { inputs }) => withChanges(recording, inputs) },
+        { className: "Contoso.Sales.CleanPhone", record: null, recording: cleanPhone, fits: (message) => message !== "Delete", adapt: cleanedPhone },
         { className: "Contoso.Sales.PlanVisit", record: CONTOSO, recording: planVisitRecording },
         { className: "Contoso.Sales.PlanVisit", record: FABRIKAM, recording: forOther(planVisitRecording, [CONTOSO, 'Contoso\\"'], [FABRIKAM, 'Fabrikam\\"']) },
     ];
@@ -268,7 +320,9 @@ export function demoWorld() {
         /** What the helper finds in the code (helper/Samples/Sales/Names.cs). */
         names,
         /** By the DLL. */
-        classes: { "Contoso.Sales": ["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.PlanVisit", "Contoso.Sales.WatchAccount"] } as Record<string, string[]>,
+        classes: {
+            "Contoso.Sales": ["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CleanPhone", "Contoso.Sales.PlanVisit", "Contoso.Sales.WatchAccount"],
+        } as Record<string, string[]>,
         needs: ["Contoso.Pricing"],
         runs,
         /** What the helper was asked to run. */

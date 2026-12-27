@@ -49,6 +49,7 @@ const inputProblems: Record<InputProblem, string> = {
     table: "Enter the logical name of the table, like account.",
     name: "Give the input a name.",
     columns: "Pick at least one column that changes.",
+    trigger: "Pick the table your plug-in is meant for.",
 };
 
 const when: Record<Stage, string> = {
@@ -121,7 +122,7 @@ export const en = {
         title: "What to run",
         customApis: "Custom APIs",
         steps: "Plug-in steps",
-        others: "Other plug-in classes",
+        others: "Not registered yet",
         noClasses: "This build has no plug-in class.",
         runs: "Runs",
         noRuns: "No run yet.",
@@ -132,7 +133,8 @@ export const en = {
     form: {
         title: (name: string) => `Run ${name}`,
         fromApi: (name: string) => `The inputs come from the Custom API ${name}.`,
-        own: "No Custom API and no step in this environment calls this class, so you name the inputs yourself.",
+        inputs: "Which inputs does it get?",
+        own: "The tool does not know them, so you name them yourself, just as your code reads them.",
         noInputs: "It takes no inputs.",
         required: "required",
         optional: "optional",
@@ -163,6 +165,15 @@ export const en = {
         failed: "The run did not start or has no recording.",
         mayHaveWritten: "If the code did run, its data may be in the environment now. Look there before you run it again.",
     },
+    trigger: {
+        about: (environment: string) =>
+            `Nothing in "${environment}" calls this class yet. Say what it is meant for, and the tool runs it as if it were registered. It registers nothing.`,
+        title: "When does your plug-in run?",
+        message: "On",
+        own: "Custom API or another message",
+        table: "Table",
+        stage: "Stage",
+    },
     debug: {
         start: "Start with breakpoints",
         about: (environment: string) =>
@@ -173,7 +184,7 @@ export const en = {
         remove: (file: string, line: number) => `Remove the breakpoint in ${file}, line ${line}`,
         oneAtATime: "Code is running on your computer already. End it first.",
         starting: "Starting on your computer …",
-        startingHint: "The first time, PPTB asks whether the program of the tool may start, and gets it from nuget.org.",
+        startingHint: "PPTB gets the program of the tool from nuget.org, and asks whether it may start unless you have allowed this version.",
         stoppedAt: (line: number, file: string) => `Stopped at line ${line} of ${file}`,
         stopped: "Stopped",
         stoppedHint: "Your code runs on your computer and waits for you.",
@@ -199,8 +210,11 @@ export const en = {
         everyTable:
             "This step is registered for every table, and the tool does not know which one to take. Wait for a real click instead, or let an AI do it through PPTB's MCP server.",
         record: "Record",
-        changes: "Changed columns",
-        columns: "Columns of the new record",
+        which: "With which record?",
+        whichDeleted: "Which record is deleted?",
+        beside: "What to show here",
+        changes: "What changes in it?",
+        columns: "What is in the new record?",
         isTarget: "The plug-in gets them as Target.",
         emptiesHint: "An empty value empties the column.",
         column: "Column",
@@ -293,6 +307,11 @@ export const en = {
         search: "Search by name or paste an id",
         nothing: "Nothing found.",
         clear: "Remove the value",
+        open: "Open in D365",
+        notOpened: "The browser did not open.",
+        searchValue: "Search for a column or a value",
+        clickToChange: "Click a column to change it.",
+        emptyHidden: "Empty columns are left out.",
     },
     result: {
         crashAt: (line: number, file: string) => `Failed at line ${line} of ${file}`,

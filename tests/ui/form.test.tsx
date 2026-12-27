@@ -53,12 +53,17 @@ test("keeps data only after the user has confirmed it, and never by running agai
     await click("Probelauf starten");
     expect(await screen.findByText("Alles zurückgerollt")).toBeVisible();
     expect(world.asked).toMatchObject([{ keep: true }, { keep: false }]);
+    await user.click(kept()[0]!);
+    await click("Mit Haltepunkten starten");
+    await screen.findByRole("heading", { name: /^Angehalten/ });
+    await click(/^Beenden/);
     expect(kept()).toHaveLength(1);
 });
 
 test("a class without a Custom API gets inputs of the user, records with columns too", async () => {
     const { click, user, world } = await withOwnClass();
     await click(/^Escalate/);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Bei" }), "Custom API oder andere Nachricht");
     await click("Eingabe hinzufügen");
     await user.type(screen.getByRole("textbox", { name: "Name 1" }), "Target");
     await user.selectOptions(screen.getByRole("combobox", { name: "Typ 1" }), "Datensatz mit Spalten");
@@ -140,6 +145,7 @@ test("a class behind two Custom APIs is run for the one the user has chosen", as
 test("what was entered for a class stays with its name when it gets a Custom API", async () => {
     const { click, user, world } = await withOwnClass();
     await click(/^Escalate/);
+    await user.selectOptions(screen.getByRole("combobox", { name: "Bei" }), "Custom API oder andere Nachricht");
     await click("Eingabe hinzufügen");
     await user.type(screen.getByRole("textbox", { name: "Name 1" }), "Comment");
     await user.type(screen.getByRole("textbox", { name: "Comment" }), "hi");

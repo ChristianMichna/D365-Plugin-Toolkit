@@ -1,6 +1,6 @@
 /** The tool inside the Power Platform ToolBox. The host signs in and attaches the token; the tool never sees it. */
 import { messageOf, ProblemError, type Problem } from "../../core/errors";
-import type { CopyText, DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles, StartLocalProgram } from "../../core/ports";
+import type { CopyText, DataverseActions, DataverseClient, Environment, LocalStore, OpenPage, ProjectFiles, StartLocalProgram } from "../../core/ports";
 
 /** True when the tool runs inside PPTB. */
 export const hasPptbHost = () => "dataverseAPI" in window && "toolboxAPI" in window;
@@ -42,6 +42,12 @@ export const createPptbCopyText =
     (text) =>
         utils.copyToClipboard(text);
 
+/** PPTB opens the browser, and the profile in it, that belongs to the connection. */
+export const createPptbOpenPage =
+    (utils: Pick<ToolBoxAPI.UtilsAPI, "openInConnectionBrowser">): OpenPage =>
+    (url) =>
+        utils.openInConnectionBrowser(url);
+
 export async function pptbEnvironment(connections: Pick<ToolBoxAPI.ConnectionsAPI, "getActiveConnection">): Promise<Environment | null> {
     const connection = await connections.getActiveConnection();
     return connection && { id: `${connection.id} ${connection.url}`, address: connection.url, name: connection.name, stage: connection.environment };
@@ -77,7 +83,10 @@ function readStartError(error: unknown): unknown {
     return problem ? new ProblemError(problem, messageOf(error)) : error;
 }
 
-/** PPTB gets the program from nuget.org, asks the user before it starts, unless they have allowed this version, and ends it with the window. See `workers` in pptb.config.json. */
+/**
+ * PPTB gets the program from nuget.org (see `workers` in pptb.config.json) and ends it with the window.
+ * Before it starts, PPTB asks the user, unless they have allowed this version.
+ */
 export const createPptbLocalStart =
     (workers: Pick<ToolBoxAPI.WorkersAPI, "connect">): StartLocalProgram =>
     ({ environment, stopped, exited }) => {

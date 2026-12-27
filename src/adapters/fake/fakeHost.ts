@@ -48,7 +48,11 @@ function createClient(world: FakeWorld): DataverseClient {
         if (set === "organizations") return [{ organizationid: ORGANIZATION_ID, plugintracelogsetting: world.plugintracelogsetting }];
         if (set === "plugintracelogs") return world.log;
         if (set === "customapis") return world.customApis;
-        if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
+        if (set === "EntityDefinitions")
+            return Object.keys(world.columns).map((LogicalName) => ({
+                LogicalName,
+                DisplayName: { UserLocalizedLabel: { Label: LogicalName.replace(/^./, (first) => first.toUpperCase()) } },
+            }));
         if (set === "sdkmessages") return world.messages;
         if (set === "sdkmessageprocessingsteps") return world.steps;
         const [, table, kind] =
@@ -128,7 +132,7 @@ function answer(world: FakeWorld, request: HelperRequest): string {
     );
     if (!run) throw new Error("The demo has no recording for this input.");
     if (world.isCorrected && run.recording.includes('"error": {')) setTimeout(() => correct(world), CORRECTED_AFTER_MS);
-    return run.adapt?.(run.recording, inputs) ?? run.recording;
+    return run.adapt?.(run.recording, { message, inputs, stage: request.step?.stage ?? 30 }) ?? run.recording;
 }
 
 function createActions(world: FakeWorld): DataverseActions {
@@ -206,6 +210,7 @@ export function createFakeHost(world: FakeWorld = demoWorld()) {
         files: createFiles(world),
         localStore: createFakeLocalStore(),
         copyText: (text: string) => navigator.clipboard.writeText(text),
+        openPage: (url: string) => Promise.resolve(void window.open(url, "_blank", "noopener")),
         loadEnvironment: () => Promise.resolve(world.environment),
         onConnectionChange(listener: () => void) {
             listeners.add(listener);

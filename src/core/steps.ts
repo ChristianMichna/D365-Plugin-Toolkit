@@ -43,6 +43,31 @@ export interface PluginStep {
     isActive: boolean;
 }
 
+/** What a step has to be registered for, so that Dataverse calls its class. */
+export type Trigger = Pick<PluginStep, "message" | "table" | "stage">;
+
+const defaultName = (className: string, { message, table }: Pick<Trigger, "message" | "table">) => `${className}: ${message}${table ? ` of ${table}` : ""}`;
+
+/** For a class that is not registered, or not like this. */
+export const describeStep = (className: string, { message, table, stage }: Trigger): PluginStep => ({
+    id: null,
+    name: defaultName(className, { message, table }),
+    className,
+    message,
+    table,
+    stage,
+    isAsync: false,
+    filter: [],
+    configuration: null,
+    userId: null,
+    images: [],
+    isActive: true,
+});
+
+/** What such a step was described with. Null for a registered one. */
+export const triggerOf = (step: PluginStep | null): Trigger | null =>
+    step && step.id === null ? { message: step.message, table: step.table, stage: step.stage } : null;
+
 interface StepRow {
     sdkmessageprocessingstepid: string;
     name: string | null;
@@ -89,7 +114,7 @@ export async function loadSteps(client: DataverseClient, assembly: string): Prom
             const className = row.plugintypeid.typename;
             const step = {
                 id: row.sdkmessageprocessingstepid,
-                name: row.name?.trim() || `${className}: ${message}${table ? ` of ${table}` : ""}`,
+                name: row.name?.trim() || defaultName(className, { message, table }),
                 className,
                 message,
                 table,

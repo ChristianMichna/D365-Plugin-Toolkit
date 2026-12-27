@@ -1,9 +1,9 @@
 /** Picks a record by its name or its id. */
 import { useEffect, useState } from "react";
 import { useStore } from "zustand";
-import { createRecordStore } from "../../app/recordStore";
+import { createQueryStore } from "../../app/queryStore";
 import type { DataverseClient } from "../../core/ports";
-import type { FoundRecord } from "../../core/records";
+import { findRecords, type FoundRecord } from "../../core/records";
 import { useMessages } from "../i18n";
 import { LoadState } from "./LoadState";
 import { Choice, Picker, SearchBox } from "./Picker";
@@ -31,15 +31,15 @@ function Search({
     const m = useMessages();
     const [text, setText] = useState("");
     // Of its own, because several can be open.
-    const [store] = useState(() => createRecordStore(client));
-    const { find, found } = useStore(store);
+    const [store] = useState(() => createQueryStore((asked: { table: string; text: string }) => findRecords(client, asked.table, asked.text)));
+    const { ask, answer: found } = useStore(store);
     useEffect(() => {
-        const timer = setTimeout(() => void find(table, text), text ? PAUSE_MS : 0);
+        const timer = setTimeout(() => void ask({ table, text }), text ? PAUSE_MS : 0);
         return () => clearTimeout(timer);
-    }, [find, table, text]);
+    }, [ask, table, text]);
     return (
         <SearchBox label={label} placeholder={m.records.search} text={text} onText={setText} onClose={onClose}>
-            <LoadState of={found} onRetry={() => void find(table, text)} />
+            <LoadState of={found} onRetry={() => void ask({ table, text })} />
             {found.status === "ready" && !found.value.length && <p className="hint">{m.records.nothing}</p>}
             {found.status === "ready" && (
                 <div className="found">

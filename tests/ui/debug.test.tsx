@@ -190,7 +190,7 @@ test("says what is missing on the computer", async () => {
     expect(await screen.findByText(/\.NET-Laufzeit/)).toBeVisible();
     refuse(world, "APPROVAL_DENIED");
     await click(START);
-    expect(await screen.findByText(/nicht erlaubt/)).toBeVisible();
+    expect(await screen.findByText(/nicht erlaubt wurde/)).toBeVisible();
     world.consent = isAllowed;
     world.files.delete(`${BIN}\\Microsoft.Xrm.Sdk.dll`);
     await click(START);

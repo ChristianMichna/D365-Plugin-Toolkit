@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
+import { findRecords } from "../../src/core/records";
 import { createFakeHost } from "../../src/adapters/fake/fakeHost";
-import { createRecordStore } from "../../src/app/recordStore";
 import type { Input, InputType } from "../../src/core/helper";
 import { prepareInputs } from "../../src/core/inputs";
 
@@ -72,13 +72,9 @@ test("a record goes with its columns, and a wrong one is named by its place", ()
 });
 
 test("finds records by a part of the name or by the id", async () => {
-    const store = createRecordStore(createFakeHost().client);
-    const find = async (table: string, text: string) => {
-        await store.getState().find(table, text);
-        return store.getState().found;
-    };
-    expect(await find("opportunity", "frame")).toEqual({ status: "ready", value: [{ id: ID, name: "Framework 2027" }] });
-    expect(await find("opportunity", ID)).toMatchObject({ value: [{ name: "Framework 2027" }] });
-    expect(await find("account", "")).toMatchObject({ value: [{ name: "Contoso" }, { name: "Fabrikam" }] });
-    expect(await find("nothing", "")).toMatchObject({ status: "failed", reason: "noTable" });
+    const { client } = createFakeHost();
+    expect(await findRecords(client, "opportunity", "frame")).toEqual([{ id: ID, name: "Framework 2027" }]);
+    expect(await findRecords(client, "opportunity", ID)).toMatchObject([{ name: "Framework 2027" }]);
+    expect(await findRecords(client, "account", "")).toMatchObject([{ name: "Contoso" }, { name: "Fabrikam" }]);
+    await expect(findRecords(client, "nothing", "")).rejects.toMatchObject({ problem: "noTable" });
 });

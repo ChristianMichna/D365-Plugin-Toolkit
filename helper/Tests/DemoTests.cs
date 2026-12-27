@@ -50,6 +50,18 @@ public class DemoTests
         Step("watchDelete.json", "Delete", new Input { Name = "Target", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() });
     }
 
+    [Theory]
+    [InlineData("cleanPhone.json", "telephone1", "0176 / 123-45")]
+    [InlineData("cleanPhoneRefused.json", "telephone1", "0900 / 123-45")]
+    [InlineData("cleanPhoneOther.json", "name", "Northwind")]
+    public void A_class_without_a_step_in_the_demo_is_what_the_helper_answers(string name, string column, string value)
+    {
+        var request = StepTests.Run("Update", 20, StepTests.Change((column, value)));
+        request.ClassName = "Contoso.Sales.CleanPhone";
+        request.Step.Name = "Contoso.Sales.CleanPhone: Update of account";
+        Check(name, Written(new Sandbox().Record(request).Raw));
+    }
+
     static void Check(string name, string answer)
     {
         var file = Path.Combine(Sandbox.Here(), "../../src/adapters/fake/demo", name);

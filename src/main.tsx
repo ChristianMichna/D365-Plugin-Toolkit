@@ -14,6 +14,7 @@ import {
     createPptbDataverseClient,
     createPptbLocalStart,
     createPptbLocalStore,
+    createPptbOpenPage,
     createPptbProjectFiles,
     hasPptbHost,
     onPptbConnectionChange,
@@ -30,6 +31,7 @@ const createPptbHost = (): WorkspaceHost => ({
     localStore: createPptbLocalStore(window.toolboxAPI.settings),
     startLocal: createPptbLocalStart(window.toolboxAPI.workers),
     copyText: createPptbCopyText(window.toolboxAPI.utils),
+    openPage: createPptbOpenPage(window.toolboxAPI.utils),
     loadEnvironment: () => pptbEnvironment(window.toolboxAPI.connections),
     onConnectionChange: onPptbConnectionChange(window.toolboxAPI.events),
 });

@@ -73,6 +73,7 @@ test("finds the plug-in project, its newest build and the Custom APIs that call 
         ["PlanVisit", "con_PlanVisit"],
         ["WatchAccount", undefined],
         ["WatchAccount", undefined],
+        ["CleanPhone", undefined],
     ]);
     expect(callers.value.apis[0]?.fields).toEqual([
         { name: "Target", label: "Opportunity", type: "EntityReference", table: "opportunity", isOptional: false },

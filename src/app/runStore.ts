@@ -9,7 +9,7 @@ import type { DataverseActions, ProjectFiles } from "../core/ports";
 import type { FoundRecord } from "../core/records";
 import type { Recording } from "../core/recording";
 import { idOf, newerFiles, prepare, readSources, runTarget, type Source, type Target } from "../core/run";
-import type { PluginStep } from "../core/steps";
+import { triggerOf, type PluginStep } from "../core/steps";
 import { loaded, type Failure, type Loadable } from "./loadable";
 import { RUN_LIMIT_MS } from "./within";
 
@@ -88,7 +88,7 @@ const inputOf = (order: Omit<Order, "keep">) => order.call?.id ?? sent(order);
 export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify(inputOf(run)) === JSON.stringify(inputOf(other));
 
 /** The same for everything that runs the same with the same inputs. */
-export const keyOf = (order: Omit<Order, "keep">): string => JSON.stringify([idOf(order.target), inputOf(order)]);
+export const keyOf = (order: Omit<Order, "keep">): string => JSON.stringify([idOf(order.target), triggerOf(order.target.step), inputOf(order)]);
 
 interface Workspace {
     /** The build as it is now. */

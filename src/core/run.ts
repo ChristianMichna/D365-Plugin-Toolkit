@@ -1,6 +1,6 @@
 /** Runs a class of the build in the environment, and reads the code it has run. */
 import { readBuild, type KnownBuild } from "./build";
-import { isChangeStep, prepareChange } from "./change";
+import { isChangeStep, isForEveryTable, prepareChange } from "./change";
 import type { RealCall } from "./capture";
 import { loadCustomApis, type CustomApi } from "./customApis";
 import { packRequest, sendToHelper, type HelperStep, type Input } from "./helper";
@@ -44,7 +44,11 @@ export function targetsOf({ classes }: KnownBuild, { apis, steps }: Callers = { 
 
 /** @param record The id of the one that changes, for a step. */
 export const prepare = ({ api, step }: Target, inputs: TypedInput[], record: string | null): Prepared =>
-    isChangeStep(step) ? prepareChange(step, record, inputs) : prepareInputs(inputs, api?.fields);
+    isChangeStep(step)
+        ? prepareChange(step, record, inputs)
+        : step && isForEveryTable(step)
+          ? { inputs: [], problems: { table: "trigger" } }
+          : prepareInputs(inputs, api?.fields);
 
 const forHelper = ({ id, name, message, table, stage, isAsync, configuration, userId, images }: PluginStep): HelperStep => ({
     id,

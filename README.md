@@ -7,17 +7,20 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 ## State
 
-The tool runs the class behind a Custom API, a registered plug-in step, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
-every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself, read what
-happened and compare two runs. A trial run can also stop at breakpoints and go on line by line. Inputs can be saved as test cases and run again after every build, and the real calls of a step can be recorded and run again with new code.
+The tool runs the class behind a Custom API, a registered plug-in step, or a class that is not registered yet, as if it were. It shows the code step by step
+with the values before every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself, read what
+happened and compare two runs. A trial run can also stop at breakpoints and go on line by line. Inputs can be saved as test cases and run again after every
+build, and the real calls of a step can be recorded and run again with new code.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
 2. **Choose the folder** of your project. The tool finds the newest build, and the Custom APIs and steps that call it. It reads files only there, and writes none.
-3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
-   After a run that kept its data the same button starts a trial run. "Compare with earlier run" then puts both runs next to each other: what has changed in the code, what came of it, and the line after which they went different ways.
-   For a step you pick a record and the columns that change, or wait for a real click in the app and run your code with exactly what Dataverse gave the plug-in there.
-   That is always a trial. The result shows what a step before saving has made of the `Target`.
+3. **Run it.** For a step you pick a record and the columns that change. The values of the record stand beside the form, and "Open in D365" shows it in the
+   app. A class that is not registered yet first asks for the message, table and stage it is meant for. For a registered step you can also wait for a real
+   click in the app, and run your code with exactly what Dataverse gave the plug-in there.
+   A trial run rolls everything back. Data stays only when you choose so and confirm it, and never for a step. The result shows what a step before saving has
+   made of the `Target`. Build again and press "Run again": the new code runs. "Compare with earlier run" then puts both runs next to each other: what has
+   changed in the code, what came of it, and the line after which they went different ways.
 4. **Save test cases.** "Save as test case" keeps the inputs, and the result if you want it to be the same every time: the outputs, the changes of the `Target` and
    what the code writes in the environment. The ids of new records, dates such as 2027-01-31 and the order of
    columns and calls do not count, nor what a recording leaves out, such as `RelatedEntities`, alternate keys and the values inside an `ExecuteMultiple`.

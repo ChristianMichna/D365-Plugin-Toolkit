@@ -41,6 +41,7 @@ describe("list", () => {
                         { name: "Comment", type: "String", required: false },
                     ],
                 },
+                { target: "Contoso.Sales.CleanPhone", class: "Contoso.Sales.CleanPhone", inputs: null },
                 { target: "Contoso.Sales.PlanVisit", class: "Contoso.Sales.PlanVisit", inputs: null },
             ],
         });
@@ -436,7 +437,7 @@ describe("run", () => {
     });
 
     test.each([
-        [{ target: "con_Nothing" }, /con_ApproveOpportunity, con_PlanVisit, .*: Update of account, Contoso.Sales.PlanVisitAgain/],
+        [{ target: "con_Nothing" }, /con_ApproveOpportunity, con_PlanVisit, .*: Update of account, Contoso.Sales.CleanPhone, Contoso.Sales.PlanVisitAgain/],
         [{ inputs: [] }, /required: Target/],
         [{ inputs: [{ name: "Target", value: "Contoso" }] }, /Target must be the complete id/],
         [{ inputs: [{ name: "target", value: FRAMEWORK }] }, /no input "target".*Target, Comment/],

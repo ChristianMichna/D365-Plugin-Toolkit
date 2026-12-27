@@ -1,5 +1,5 @@
 /** Asks for the inputs of a class and starts it. */
-import { useId, useState } from "react";
+import { useId, useState, type ComponentProps } from "react";
 import type { CaptureState } from "../../app/captureStore";
 import type { DebugState } from "../../app/debugStore";
 import type { Order, RunState } from "../../app/runStore";
@@ -17,6 +17,8 @@ import { Breakpoints, DebugButton } from "./Breakpoints";
 import { Icon } from "./Icon";
 import { InputField, OwnInputs, ProblemNote } from "./InputFields";
 import { FailureNote } from "./LoadState";
+import type { OpenRecordPage } from "./OpenRecord";
+import { TriggerFields } from "./TriggerFields";
 
 interface Props {
     target: Target;
@@ -24,6 +26,9 @@ interface Props {
     draft: Draft;
     onDraft: (draft: Draft) => void;
     client: DataverseClient;
+    columns: ComponentProps<typeof ChangeFields>["columns"];
+    values: ComponentProps<typeof ChangeFields>["values"];
+    onOpenRecord: OpenRecordPage;
     runs: RunState;
     debug: DebugState;
     onDebug: (order: Order) => void;
@@ -60,7 +65,7 @@ function ApiInput({ field, place, problems, ...props }: ApiInputProps) {
     );
 }
 
-export function RunForm({ target, environment, draft, onDraft, client, runs, debug, onDebug, capture, call }: Props) {
+export function RunForm({ target, environment, draft, onDraft, client, columns: known, values, onOpenRecord, runs, debug, onDebug, capture, call }: Props) {
     const m = useMessages();
     /** The user has tried to start, so that problems show from now on. */
     const [isChecked, setChecked] = useState(false);
@@ -68,8 +73,10 @@ export function RunForm({ target, environment, draft, onDraft, client, runs, deb
     const { api, step } = target;
     const { inputs, record, isReal, keep } = draft;
     const prepared = prepare(target, inputs, record?.id ?? null);
+    /** No Custom API and no step calls the class, so the user says what it is for. */
+    const isFree = !api && (!step || step.id === null);
     /** The tool does not know what to run. */
-    const isOpen = isReal ? !call : step !== null && isForEveryTable(step);
+    const isOpen = isReal ? !call : !isFree && step !== null && isForEveryTable(step);
     const columns = inputs.flatMap(({ name }) => (name ? [name] : []));
     const isWrong = !isReal && Object.keys(prepared.problems).length > 0;
     const problems = isChecked ? prepared.problems : {};
@@ -115,28 +122,38 @@ export function RunForm({ target, environment, draft, onDraft, client, runs, deb
             <div>
                 <h1>{m.form.title(nameOf(target))}</h1>
                 <p className="hint">
-                    {step
-                        ? `${m.step.on(step.message, step.table)}, ${m.step.when[step.stage]}, ${step.isAsync ? m.step.later : m.step.atOnce}`
-                        : api
-                          ? `${m.form.fromApi(api.name)}${api.fields.length ? "" : ` ${m.form.noInputs}`}`
-                          : m.form.own}
+                    {isFree
+                        ? m.trigger.about(environment)
+                        : step
+                          ? `${m.step.on(step.message, step.table)}, ${m.step.when[step.stage]}, ${step.isAsync ? m.step.later : m.step.atOnce}`
+                          : api && `${m.form.fromApi(api.name)}${api.fields.length ? "" : ` ${m.form.noInputs}`}`}
                 </p>
             </div>
-            {step && (
-                <div className="stack tight" role="group" aria-label={m.capture.origin}>
-                    <strong>{m.capture.origin}</strong>
+            {isFree && <TriggerFields client={client} draft={draft} isTableMissing={problems.table === "trigger"} onDraft={onDraft} />}
+            {step && !isFree && (
+                <section className="part" role="group" aria-label={m.capture.origin}>
+                    <h2>{m.capture.origin}</h2>
                     <div className="choices">
                         {origin(false)}
                         {origin(true)}
                     </div>
-                </div>
+                </section>
             )}
             {!isReal && isOpen && <p className="notice">{m.step.everyTable}</p>}
             {step && !step.isActive && <p className="notice">{isReal ? m.capture.isOff : m.step.isOff}</p>}
             {step && isReal ? (
                 <CallPicker step={step} environment={environment} capture={capture} call={call} onCall={(chosen) => onDraft({ ...draft, call: chosen })} />
             ) : isChangeStep(step) ? (
-                <ChangeFields client={client} step={step} draft={draft} problems={problems} onDraft={onDraft} />
+                <ChangeFields
+                    client={client}
+                    step={step}
+                    draft={draft}
+                    problems={problems}
+                    columns={known}
+                    values={values}
+                    onDraft={onDraft}
+                    onOpenRecord={onOpenRecord}
+                />
             ) : api ? (
                 inputs.map((input, index) => {
                     const field = api.fields.find(({ name }) => name === input.name);
@@ -154,15 +171,19 @@ export function RunForm({ target, environment, draft, onDraft, client, runs, deb
                         )
                     );
                 })
-            ) : isOpen ? null : (
-                <OwnInputs client={client} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
+            ) : isOpen || (isFree && step) ? null : (
+                <section className="part">
+                    <h2>{m.form.inputs}</h2>
+                    {isFree && <p className="hint">{m.form.own}</p>}
+                    <OwnInputs client={client} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
+                </section>
             )}
             {!isReal && isChangeStep(step) && columns.length > 0 && !listensTo(step, columns) && (
                 <p className="notice">{m.step.notCalled(step.filter.join(", "))}</p>
             )}
             {!step && (
-                <div className="stack tight" role="group" aria-label={m.form.data}>
-                    <strong>{m.form.data}</strong>
+                <section className={api ? "stack tight" : "part"} role="group" aria-label={m.form.data}>
+                    <h2>{m.form.data}</h2>
                     <div className="choices">
                         {choice(false)}
                         {choice(true)}
@@ -173,7 +194,7 @@ export function RunForm({ target, environment, draft, onDraft, client, runs, deb
                             {m.form.confirmKeep(environment)}
                         </label>
                     )}
-                </div>
+                </section>
             )}
             <div className="foot">
                 {runs.failure && <FailureNote of={runs.failure} title={m.form.failed} />}

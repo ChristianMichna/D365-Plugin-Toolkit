@@ -11,7 +11,7 @@ export interface TypedInput extends Input {
     column?: Field;
 }
 
-export type InputProblem = "required" | "number" | "ambiguous" | "whole" | "id" | "date" | "table" | "name" | "columns";
+export type InputProblem = "required" | "number" | "ambiguous" | "whole" | "id" | "date" | "table" | "name" | "columns" | "trigger";
 
 const WHOLE = /^-?\d+$/;
 const LARGEST = 2 ** 31;

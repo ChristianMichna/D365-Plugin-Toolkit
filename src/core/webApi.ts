@@ -11,6 +11,10 @@ export const textLiteral = (value: string): string => `'${value.replaceAll("'", 
 /** The id in a text, with or without braces, or null. */
 export const idIn = (text: string): string | null => /^\{?([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})\}?$/i.exec(text.trim())?.[1] ?? null;
 
+/** Where the app shows a record. The user has typed the address of the environment, with or without a slash at the end. */
+export const recordUrl = (environment: string, table: string, id: string): string =>
+    `${environment.replace(/\/+$/, "")}/main.aspx?pagetype=entityrecord&etn=${encodeURIComponent(table)}&id=${encodeURIComponent(id)}`;
+
 interface Query {
     select: string[];
     expand?: string[];
