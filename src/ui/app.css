@@ -415,8 +415,10 @@ textarea.field {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    width: min(680px, 100%);
-    margin: 24px auto;
+
+    /* As wide as the window, because what scrolls cuts off the shadows of the panels. */
+    width: 100%;
+    padding: 24px max(0px, 50% - 340px);
     overflow: auto;
 }
 
@@ -961,7 +963,7 @@ pre.bad {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    padding: 8px 14px 0;
+    padding: 8px 14px;
 }
 
 .files button {

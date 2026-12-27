@@ -46,10 +46,10 @@ function ProjectStep({ workspace }: { workspace: WorkspaceState }) {
     const found = projects.status === "ready" ? projects.value : null;
     return (
         <section className="panel step" aria-labelledby="project-step">
-            <span className="number">2</span>
+            <span className={build.status === "ready" ? "number done" : "number"}>{build.status === "ready" ? <Icon name="check" /> : 2}</span>
             <div className="stack">
                 <h2 id="project-step">{m.title}</h2>
-                <p className="hint">{m.hint}</p>
+                {build.status === "ready" ? <p>{project?.name}</p> : <p className="hint">{m.hint}</p>}
                 <LoadState of={projects} busy={m.searching} />
                 {found?.length === 0 && <p className="notice">{m.none}</p>}
                 {found && found.length > 1 && (
@@ -74,7 +74,7 @@ function ProjectStep({ workspace }: { workspace: WorkspaceState }) {
                 <LoadState of={build} busy={m.reading} onRetry={() => void workspace.selectProject(project)} />
                 <button
                     type="button"
-                    className={found ? "button" : "button primary"}
+                    className={isHelperReady && !found ? "button primary" : "button"}
                     disabled={!isHelperReady || projects.status === "loading"}
                     onClick={() => void workspace.chooseFolder()}
                 >
