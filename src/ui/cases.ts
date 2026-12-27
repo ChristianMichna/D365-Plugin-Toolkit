@@ -1,12 +1,12 @@
 /** What the window tells of a test case. */
 import type { Failure } from "../app/loadable";
 import { keyOf, type Attempt } from "../app/runStore";
-import { ANY_DATE, differencesOf, orderOf, type CaseOrder, type Difference, type Outcome, type TestCase } from "../core/cases";
-import { NEW_RECORD } from "../core/compare";
-import type { Target } from "../core/run";
+import { orderOf, type CaseOrder, type TestCase } from "../core/cases";
+import { differencesOf, inWords, type Difference, type Outcome } from "../core/outcome";
+import { idOf, type Target } from "../core/run";
 import type { Messages } from "./i18n";
 
-type CaseState =
+type Verdict =
     /** What it runs is not there any more, or takes other inputs now. */
     | { kind: "gone" | "unfit" }
     /** Not run with this build. */
@@ -21,12 +21,12 @@ export interface KnownCase {
     order: CaseOrder | null;
     /** See `keyOf` of the runs. */
     key: string | null;
-    state: CaseState;
+    state: Verdict;
     /** Files its run went through that were written after the build. */
     newer: string[];
 }
 
-function stateOf({ expected }: TestCase, order: CaseOrder, attempt: Attempt | undefined, builtAt: number): CaseState {
+function stateOf({ expected }: TestCase, order: CaseOrder, attempt: Attempt | undefined, builtAt: number): Verdict {
     if (!order.isFit) return { kind: "unfit" };
     // Without a build to run, the try says something until there is one.
     if (!attempt || (attempt.builtAt === null ? attempt.at < builtAt : attempt.builtAt !== builtAt)) return { kind: "open" };
@@ -38,15 +38,24 @@ function stateOf({ expected }: TestCase, order: CaseOrder, attempt: Attempt | un
 /** @param areAllKnown False when the environment has not said what calls the classes, so that nothing is known to be gone. */
 export const knownCases = (cases: TestCase[], targets: Target[], areAllKnown: boolean, attempts: Record<string, Attempt>, builtAt: number): KnownCase[] =>
     cases.map((testCase) => {
-        const order = orderOf(testCase, targets);
+        // Without its Custom API a class would take the inputs unchecked.
+        const order = areAllKnown ? orderOf(testCase, targets) : null;
         if (!order) return { testCase, order, key: null, state: { kind: areAllKnown ? "gone" : "open" }, newer: [] };
         const key = keyOf({ target: order.target, inputs: order.typed, record: testCase.record });
         const state = stateOf(testCase, order, attempts[key], builtAt);
         return { testCase, order, key, state, newer: ["expected", "other"].includes(state.kind) ? (attempts[key]?.newer ?? []) : [] };
     });
 
-const plain = (text: string | null, m: Messages): string =>
-    text === null ? m.step.removed : text.replaceAll(NEW_RECORD, m.compare.newRecord(null, false)).replaceAll(ANY_DATE, m.cases.anyDate);
+/** The test case the form or the run in view belongs to: the one with its inputs, or the one the user has opened and changed since. */
+export function caseInView(known: KnownCase[], opened: string | null, target: Target, key: string): KnownCase | null {
+    const same = known.find((each) => each.key === key && each.order?.isFit);
+    const chosen = known.find(({ testCase, order }) => testCase.id === opened && order?.target && idOf(order.target) === idOf(target));
+    // Without what does not fit any more, its inputs can be those of another case.
+    if (chosen && (chosen.key === key || !chosen.order?.isFit)) return chosen;
+    return same ?? chosen ?? null;
+}
+
+const plain = (text: string | null, m: Messages): string => (text === null ? m.step.removed : inWords(text, m.cases.newRecord, m.cases.anyDate));
 
 /** An outcome in one line. Null stands for every run without an error. */
 export function tellOutcome(outcome: Outcome | null, m: Messages): string {

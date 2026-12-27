@@ -196,17 +196,15 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
     };
 }
 
-export const NEW_RECORD = "<new record>";
-
-const GUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+export const GUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 
 /** The ids of the records a call has created. */
-function createdBy({ message, answer }: Call): string[] {
+export function createdBy({ message, answer }: Call): string[] {
     const isCreate = message === "Create" || message === "CreateMultiple" || (message === "Upsert" && answer?.includes("RecordCreated: true"));
     return isCreate ? (answer?.match(GUID) ?? []) : [];
 }
 
-const naming =
+export const naming =
     (names: Map<string, string>): Plain =>
     (text) =>
         text
@@ -215,10 +213,6 @@ const naming =
             .replace(/\b[0-9a-f][0-9a-f-]*(?=…$)/i, (start) =>
                 start.length < 8 ? "" : ([...names].find(([id]) => id.startsWith(start.toLowerCase()))?.[1] ?? start),
             );
-
-/** Texts of a run in which every record it has created has the same name instead of its id. */
-export const plainOf = ({ calls, newId }: Recording): Plain =>
-    naming(new Map([...calls.flatMap(createdBy), newId ?? ""].map((id) => [id.toLowerCase(), NEW_RECORD])));
 
 /** Which calls of the two runs belong together: those of the same line with the same request, and between them those of the same line. */
 function matchCalls(
@@ -229,9 +223,8 @@ function matchCalls(
 ): Pick<Comparison, "calls" | "plain"> {
     // A run without lines, or with a gap, does not know where all its calls come from.
     const arePlacesKnown = [before, after].every(({ calls }) => calls.every(({ step }) => step !== null));
-    const keysOf = (recording: Recording, placeOf: PlaceOf, isKnown: IsKnown) => {
-        const { calls, steps } = recording;
-        const plain = plainOf(recording);
+    const keysOf = ({ calls, steps, newId }: Recording, placeOf: PlaceOf, isKnown: IsKnown) => {
+        const plain = naming(new Map([...calls.flatMap(createdBy), newId ?? ""].map((id) => [id, "new record"])));
         return calls.map(({ step, message, table, request }): [string, string] => {
             const at = arePlacesKnown && step !== null ? steps[step] : undefined;
             const alike = [message, table, at && ((isKnown(at) && placeOf(at)) || "changed")].join(" ");

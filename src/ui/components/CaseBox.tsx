@@ -1,11 +1,11 @@
 /** Saves the inputs in view as a test case, or tells of the one they belong to. */
 import { useId, useState } from "react";
 import type { CaseState } from "../../app/caseStore";
-import { differencesOf, isIncomplete, type Outcome, type TestCase } from "../../core/cases";
+import type { TestCase } from "../../core/cases";
+import { differencesOf, isIncomplete, type Outcome } from "../../core/outcome";
 import { tellOutcome, type KnownCase } from "../cases";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
-import { FailureNote } from "./LoadState";
 import { RemoveCase } from "./RemoveCase";
 
 interface Props {
@@ -147,11 +147,9 @@ function SavedCase({ store, order, outcome, testCase, isChanged, onShowRun, onNe
 export function CaseBox({ known, order, ...props }: Props) {
     const { cases: m } = useMessages();
     const [isNaming, setNaming] = useState(false);
-    const { store } = props;
     if (!known && !order) return null;
     return (
         <section className="panel case-box" aria-label={m.one}>
-            {store.failure && <FailureNote of={store.failure} title={m.notSaved} />}
             {isNaming && order ? (
                 <NewCase {...props} order={order} onDone={() => setNaming(false)} />
             ) : known ? (

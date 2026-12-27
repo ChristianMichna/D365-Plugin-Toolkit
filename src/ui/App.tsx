@@ -4,10 +4,11 @@ import { bindToEnvironment } from "../app/boundHost";
 import { createCaseStore } from "../app/caseStore";
 import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
-import { caseTarget, outcomeOf } from "../core/cases";
+import { caseTarget } from "../core/cases";
 import { isForEveryTable } from "../core/change";
+import { outcomeOf } from "../core/outcome";
 import { idOf, prepare, targetsOf, type Target } from "../core/run";
-import { knownCases, type KnownCase } from "./cases";
+import { caseInView, knownCases, type KnownCase } from "./cases";
 import { CaseBox } from "./components/CaseBox";
 import { CaseList } from "./components/CaseList";
 import { CompareView } from "./components/CompareView";
@@ -124,10 +125,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     /** What the form or the run in view would send. */
     const order = shown ?? (target && draft && { target, ...draft });
     const key = order && orderKey(order);
-    const sameCase = known.find((each) => each.key === key && each.order?.isFit);
-    const openedCase = known.find((each) => each.testCase.id === opened.id && order && each.order && keyOf(each.order.target) === keyOf(order.target));
-    // Without what does not fit any more, its inputs can be those of another case.
-    const inView = (openedCase?.order?.isFit === false || openedCase?.key === key ? openedCase : sameCase) ?? openedCase ?? null;
+    const inView = order && key ? caseInView(known, opened.id, order.target, key) : null;
     const attempt = runs.attempts[key ?? ""];
     const outcome = shown ? outcomeOf(shown.recording) : attempt?.builtAt === build?.builtAt ? (attempt?.outcome ?? null) : null;
     const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);

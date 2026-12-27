@@ -13,7 +13,11 @@ export function RemoveCase({ name, onRemove }: { name: string; onRemove: () => v
             className="button"
             aria-label={`${label}: ${name}`}
             onBlur={() => setAsked(false)}
-            onClick={() => (isAsked ? onRemove() : setAsked(true))}
+            onClick={({ detail }) => {
+                if (!isAsked) setAsked(true);
+                // The second half of a double-click is no answer.
+                else if (detail < 2) onRemove();
+            }}
         >
             <Icon name="trash" />
             {label}

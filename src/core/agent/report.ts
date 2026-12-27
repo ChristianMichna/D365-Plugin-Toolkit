@@ -1,5 +1,5 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
-import { differencesOf, isIncomplete, outcomeOf, type Fact, type Outcome } from "../cases";
+import { differencesOf, isIncomplete, outcomeOf, type Fact, type Outcome } from "../outcome";
 import { compareRuns, type ComparedRun, type Comparison } from "../compare";
 import { isSameText, type ChangedLine } from "../matching";
 import { shortName } from "../paths";
@@ -252,11 +252,14 @@ export function caseReport(run: AgentRun, expected: Outcome | null, known: strin
     return {
         run: run.id,
         result: found.length ? "otherResult" : "asExpected",
+        expects: expected ? "result" : "no error",
         ...compact({
             warnings: [
                 ...run.warnings.filter((each) => !known.includes(each)),
                 ...(expected && isIncomplete(expected)
-                    ? ["The recording leaves out some of what this code writes, such as the values inside an ExecuteMultiple. That is not compared."]
+                    ? [
+                          "The recording leaves out some of what this code writes, such as alternate keys or the values inside an ExecuteMultiple. That is not compared.",
+                      ]
                     : []),
             ],
             differences,

@@ -248,12 +248,13 @@ export const en = {
         got: "Last run:",
         showRun: "Show the run",
         whatCounts:
-            "What counts is the error, the outputs, what a step changes in its Target, and what the code writes in the environment. The order of the calls, the ids of new records and dates such as 2027-01-31 do not count.",
+            "What counts is the error, the outputs, what a step changes in its Target, and what the code writes in the environment. The order of the calls, the ids of new records and dates such as 2027-01-31 do not count, nor what a recording never holds: records saved along with another one (RelatedEntities).",
         incomplete:
-            "The recording leaves out some of what this code writes, such as the values inside an ExecuteMultiple or the end of long texts. That does not count.",
+            "The recording leaves out some of what this code writes, such as the values inside an ExecuteMultiple, alternate keys or the end of long texts. That does not count.",
         noError: "no error",
         nothing: "nothing",
         anyDate: "any date",
+        newRecord: (what?: string) => (what ? `new record ${what}` : "the new record"),
         missing: (what: string) => `${what} is missing`,
         additional: (what: string) => `${what} is new`,
         instead: (got: string, expected: string) => `${got} instead of ${expected}`,

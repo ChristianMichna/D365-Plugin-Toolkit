@@ -235,12 +235,13 @@ export const de: Messages = {
         got: "Letzter Lauf:",
         showRun: "Lauf ansehen",
         whatCounts:
-            "Es zählen der Fehler, die Ausgaben, was ein Step am Target ändert und was der Code in der Umgebung schreibt. Die Reihenfolge der Aufrufe, Ids neuer Datensätze und Datumswerte wie 2027-01-31 zählen nicht.",
+            "Es zählen der Fehler, die Ausgaben, was ein Step am Target ändert und was der Code in der Umgebung schreibt. Die Reihenfolge der Aufrufe, Ids neuer Datensätze und Datumswerte wie 2027-01-31 zählen nicht, ebenso was eine Aufzeichnung nie enthält: Datensätze, die mit einem anderen zusammen gespeichert werden (RelatedEntities).",
         incomplete:
-            "Die Aufzeichnung lässt manches weg, was dieser Code schreibt, etwa die Werte in einem ExecuteMultiple oder das Ende langer Texte. Das zählt nicht.",
+            "Die Aufzeichnung lässt manches weg, was dieser Code schreibt, etwa die Werte in einem ExecuteMultiple, alternative Schlüssel oder das Ende langer Texte. Das zählt nicht.",
         noError: "kein Fehler",
         nothing: "nichts",
         anyDate: "ein Datum",
+        newRecord: (what) => (what ? `neuer Datensatz ${what}` : "der neue Datensatz"),
         missing: (what) => `${what} fehlt`,
         additional: (what) => `${what} ist neu`,
         instead: (got, expected) => `${got} statt ${expected}`,

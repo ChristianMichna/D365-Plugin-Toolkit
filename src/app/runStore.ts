@@ -1,7 +1,7 @@
 /** The runs of this window. They hold real data, so they are gone when the window closes. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { KnownBuild } from "../core/build";
-import { outcomeOf, type Outcome } from "../core/cases";
+import { outcomeOf, type Outcome } from "../core/outcome";
 import type { Input } from "../core/helper";
 import type { TypedInput } from "../core/inputs";
 import type { DataverseActions, ProjectFiles } from "../core/ports";

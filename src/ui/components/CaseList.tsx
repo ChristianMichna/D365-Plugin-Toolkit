@@ -3,7 +3,7 @@ import type { CaseState } from "../../app/caseStore";
 import { tellDifferences, type KnownCase } from "../cases";
 import { useMessages, type Messages } from "../i18n";
 import { Icon } from "./Icon";
-import { LoadState } from "./LoadState";
+import { FailureNote, LoadState } from "./LoadState";
 import { RemoveCase } from "./RemoveCase";
 
 interface Props {
@@ -52,6 +52,7 @@ export function CaseList({ store, cases, selected, isRunning, changed, onOpen, o
         <div className="stack tight" role="group" aria-label={m.cases.title}>
             <h2 className="label">{m.cases.title}</h2>
             <LoadState of={store.cases} onRetry={() => void store.load()} />
+            {store.failure && <FailureNote of={store.failure} title={m.cases.notSaved} />}
             {store.cases.status === "ready" && !cases.length && <p className="hint">{m.cases.none}</p>}
             {newer.length > 0 && <p className="notice">{m.cases.isNewer(newer.join(", "))}</p>}
             {cases.map((known) =>
@@ -75,7 +76,7 @@ export function CaseList({ store, cases, selected, isRunning, changed, onOpen, o
                         {isRunning ? m.cases.running : m.cases.runAll}
                     </button>
                     <span className="secondary" aria-live="polite">
-                        {isDone && m.cases.passed(good.length, cases.length)}
+                        {isDone && !isRunning && m.cases.passed(good.length, cases.length)}
                     </span>
                 </div>
             )}

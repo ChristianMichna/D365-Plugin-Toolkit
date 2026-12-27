@@ -4,7 +4,9 @@ import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { correct } from "../../src/adapters/fake/demoWorld";
 import { changeCases, type TestCase } from "../../src/core/cases";
+import type { Outcome } from "../../src/core/outcome";
 import type { LocalStore } from "../../src/core/ports";
+import type { RawRecording } from "../../src/core/recording";
 import { connect, disconnect, errorOf, resultOf, toDisk } from "../support/agent";
 
 const FRAMEWORK = "6f1c2a40-0000-4000-8000-000000009be2";
@@ -106,6 +108,41 @@ test("says when the recording leaves out what the code writes", async () => {
     expect(await resultOf({ action: "test" })).toMatchObject({
         cases: [{ result: "asExpected", warnings: [expect.stringContaining("ExecuteMultiple") as string] }],
     });
+});
+
+test("tells an upsert that creates a record from one that finds it, and new records from each other", async () => {
+    const { world, localStore } = connect();
+    /** Replaces what the calls have written, by the number of the call. */
+    const writes = (...calls: Array<[message: string, table: string, request: string, answer: string]>) => {
+        for (const run of world.runs.filter(({ className }) => className.endsWith("ApproveOpportunity"))) {
+            const recording = JSON.parse(run.recording) as RawRecording;
+            const events = recording.events.filter(([kind]) => kind !== "c");
+            run.recording = JSON.stringify({ ...recording, events: [...events, ...calls.map((call) => ["c", 1, ...call, null, 1, 1])], error: null });
+        }
+    };
+    const expectNow = async (calls: Outcome["calls"]) => {
+        await save(localStore, [approve("case", SERVICE, { ...twoSteps, calls })]);
+        return (await resultOf({ action: "test" })) as { cases: Array<{ result: string; warnings?: string[]; differences?: unknown[] }> };
+    };
+    const byKey = 'Target: account\n  name: "X"';
+    const upsert = { name: "Upsert account", type: null, text: `${byKey}\nRecordCreated: false` };
+    writes(["Upsert", "account", byKey, "RecordCreated: false"]);
+    expect((await expectNow([upsert])).cases).toMatchObject([{ result: "asExpected", warnings: [expect.stringContaining("alternate keys") as string] }]);
+    writes(["Upsert", "account", byKey, "RecordCreated: true"]);
+    expect((await expectNow([upsert])).cases).toMatchObject([{ result: "otherResult" }]);
+
+    const [plan, build] = ["c0a80001-0000-4000-8000-000000000000", "c0a80002-0000-4000-8000-000000000000"];
+    const phase = (name: string, id: string) => ["Create", "phase", `phase\n  name: "${name}"`, id] as [string, string, string, string];
+    const taskOf = (id: string) => ["Create", "task", `task\n  phase: phase ${id}`, "c0a80003-0000-4000-8000-000000000000"] as [string, string, string, string];
+    const expected = [
+        { name: "Create phase", type: null, text: 'phase\n  name: "Build"' },
+        { name: "Create phase", type: null, text: 'phase\n  name: "Plan"' },
+        { name: "Create task", type: null, text: 'task\n  phase: phase <new record: phase "Build">' },
+    ];
+    writes(phase("Plan", plan), phase("Build", build), taskOf(build));
+    expect((await expectNow(expected)).cases).toMatchObject([{ result: "asExpected", expects: "result" }]);
+    writes(phase("Plan", plan), phase("Build", build), taskOf(plan));
+    expect((await expectNow(expected)).cases).toMatchObject([{ result: "otherResult", differences: [{ call: "Create task" }] }]);
 });
 
 test("finds a target that was registered or named anew", async () => {

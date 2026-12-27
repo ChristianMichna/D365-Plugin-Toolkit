@@ -70,7 +70,7 @@ test("keeps the cases on the computer, for this environment only", async () => {
     opened.host.connect({ id: "adatum", address: "https://adatum.example", name: "Adatum", stage: "Dev" });
     await opened.click("Ordner wählen");
     expect(await screen.findByText(/^Noch keine\. Speichere/)).toBeVisible();
-    opened.host.connect({ id: "other", address: "https://contoso.example", name: "Contoso", stage: "Dev" });
+    opened.host.connect({ id: "other", address: "https://Contoso.example/", name: "Contoso", stage: "Dev" });
     await opened.click("Ordner wählen");
     await opened.click(/^Vertrag/);
     expect(screen.getByRole("button", { name: "Target: Service contract" })).toBeVisible();
@@ -185,7 +185,7 @@ test("ids of new records and dates may be others in every run", async () => {
     await click("Probelauf starten");
     await screen.findByRole("status");
     await click("Als Testfall speichern");
-    expect(screen.getByRole("checkbox", { name: /Visit = task der neue Datensatz, Open = 0, 1 × Create task/ })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Visit = task neuer Datensatz task "Visit Contoso", Open = 0, 1 × Create task/ })).toBeChecked();
     await opened.user.type(screen.getByRole("textbox", { name: "Name des Testfalls" }), "Besuch{Enter}");
     for (const run of world.runs) run.recording = run.recording.replaceAll("c0a80000-", "c0a80009-").replaceAll("2027-01-08 UTC", "2027-02-01 09:30:00 UTC");
     await click("Alle starten");
