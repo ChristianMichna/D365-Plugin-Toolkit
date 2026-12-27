@@ -54,7 +54,8 @@ function treeOf(text: string): Node[] {
         }
         // The helper writes quotes inside a text as they are, so the end is one that a column, another item or nothing follows.
         const next = lines[index + 1];
-        if (/"$/.test(line) && (next === undefined || /^ *(?:[\w.]+(?:: | |$)|"|…$)/.test(next))) open = null;
+        const isOnlyBegun = /^ *(?:[\w.]+: )?"$/.test(open?.line ?? "");
+        if (/"$/.test(line) && !isOnlyBegun && (next === undefined || /^ *(?:[\w.]+(?:: | |$)|"|…$)/.test(next))) open = null;
     });
     return root.below;
 }
