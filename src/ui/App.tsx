@@ -399,6 +399,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                                 <RunPanel
                                     run={shown}
                                     isStale={!isSame && !followed}
+                                    isNewBuild={earlier[0] !== undefined && earlier[0].build.builtAt !== shown?.build.builtAt}
+                                    isBeforeEnded={debug.ended !== null && idOf(debug.ended.target) === idOf(target) && debug.ended.at > (shown?.at ?? 0)}
                                     isRunning={runs.current !== null}
                                     isDebugged={isDebugShown}
                                     debug={debug}

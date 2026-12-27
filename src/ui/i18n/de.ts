@@ -195,6 +195,8 @@ export const de: Messages = {
             out: "Zurück zu der Methode, die diese aufgerufen hat",
         },
         end: "Beenden",
+        ended: "Beendet, bevor der Code fertig war",
+        isBeforeEnded: "Du hast den letzten Lauf beendet, bevor der Code fertig war. Zu sehen ist noch der Lauf davor.",
         endHint: "Den Lauf abbrechen, ohne Aufzeichnung",
         openCalls: "Offene Aufrufe",
         wasLocal: (stops) =>
@@ -302,6 +304,7 @@ export const de: Messages = {
     result: {
         none: "Noch nicht gelaufen",
         noneHint: "Klick links neben eine Zeile, um dort anzuhalten.",
+        newBuild: (time) => `Erster Lauf mit dem Build von ${time}`,
         isStale: "Die Eingaben sind geändert. Zu sehen ist noch der Lauf davor.",
         keeps: "Dieser Lauf ändert Daten dauerhaft",
         crashAt: (line, file) => `Absturz in Zeile ${line} von ${file}`,

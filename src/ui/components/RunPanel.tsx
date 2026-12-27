@@ -122,7 +122,15 @@ const Outcome = ({ tone, title, children, actions }: OutcomeProps) => (
     </div>
 );
 
-function MoveButtons({ onMove, onForward }: { onMove: (by: 1 | -1) => void; onForward?: () => void }) {
+interface MoveProps {
+    onMove: (by: 1 | -1) => void;
+    /** Where the code goes on itself. */
+    onForward?: () => void;
+    /** It is on its way there. */
+    isBusy?: boolean;
+}
+
+function MoveButtons({ onMove, onForward, isBusy = false }: MoveProps) {
     const m = useMessages().code;
     return (
         <>
@@ -130,7 +138,13 @@ function MoveButtons({ onMove, onForward }: { onMove: (by: 1 | -1) => void; onFo
                 <Icon name="left" />
                 {m.back}
             </button>
-            <button type="button" className="button" title={onForward ? `${m.forward} (F10)` : m.keys} onClick={onForward ?? (() => onMove(1))}>
+            <button
+                type="button"
+                className="button"
+                disabled={isBusy}
+                title={onForward ? `${m.forward} (F10)` : m.keys}
+                onClick={onForward ?? (() => onMove(1))}
+            >
                 {m.forward}
                 <Icon name="right" />
             </button>
@@ -142,6 +156,10 @@ interface FinishedProps {
     run: Run;
     /** The inputs are others by now. */
     isStale: boolean;
+    /** The user has ended a later one, so this is not what came of it. */
+    isBeforeEnded: boolean;
+    /** The run before had another build. */
+    isNewBuild: boolean;
     /** The next one is on its way. */
     isRunning: boolean;
     debug: DebugState;
@@ -149,9 +167,9 @@ interface FinishedProps {
     children: ReactNode;
 }
 
-function Finished({ run, isStale, isRunning, debug, actions, children }: FinishedProps) {
+function Finished({ run, isStale, isBeforeEnded, isNewBuild, isRunning, debug, actions, children }: FinishedProps) {
     const m = useMessages();
-    const { recording, sources, target, keep, stops, call } = run;
+    const { recording, sources, target, keep, stops, call, build } = run;
     const { crash, steps, durationMs } = recording;
     const [step, setStep] = useState(() => (steps.length ? (crash?.origin.step ?? firstStep(recording, sources, target)) : null));
     const at = crash && crash.origin.step !== null ? steps[crash.origin.step] : undefined;
@@ -162,7 +180,7 @@ function Finished({ run, isStale, isRunning, debug, actions, children }: Finishe
             {(onMove) => (
                 <>
                     <Outcome
-                        tone={isRunning ? "busy" : isStale ? "warn" : crash ? "bad" : "good"}
+                        tone={isRunning ? "busy" : isStale || isBeforeEnded ? "warn" : crash ? "bad" : "good"}
                         title={isRunning ? m.form.running : title}
                         actions={
                             <>
@@ -171,7 +189,7 @@ function Finished({ run, isStale, isRunning, debug, actions, children }: Finishe
                             </>
                         }
                     >
-                        {isStale && !isRunning && <p className="stale">{m.result.isStale}</p>}
+                        {(isStale || isBeforeEnded) && !isRunning && <p className="stale">{isBeforeEnded ? m.debug.isBeforeEnded : m.result.isStale}</p>}
                         {crash && (
                             <p>
                                 {crash.origin.message} <span className="technical">{crash.origin.type}</span>
@@ -185,6 +203,7 @@ function Finished({ run, isStale, isRunning, debug, actions, children }: Finishe
                         <p className="hint">
                             {facts.join(", ")}
                             {call && `. ${m.capture.with(m.exactTime(call.at))}`}
+                            {isNewBuild && `. ${m.result.newBuild(m.time(build.builtAt))}`}
                             {stops !== null && `. ${m.debug.wasLocal(stops)}`}
                         </p>
                     </Outcome>
@@ -299,13 +318,14 @@ function Debugged({ debug, children }: { debug: DebugState; children: ReactNode 
                         title={!isWaiting ? m.running : at ? m.stoppedAt(at.line, fileName(at.file)) : m.stopped}
                         actions={
                             <>
-                                <MoveButtons onMove={onMove} onForward={() => (step === next ? resume("over") : onMove(1))} />
+                                <MoveButtons onMove={onMove} isBusy={!isWaiting} onForward={() => (step === next ? resume("over") : onMove(1))} />
                                 {WAYS.map(({ how, icon, key }) => (
                                     <button
                                         key={how}
                                         type="button"
                                         className={how === "continue" ? "button primary" : "button"}
                                         title={`${m.hints[how]} (${key})`}
+                                        disabled={!isWaiting}
                                         onClick={() => resume(how)}
                                     >
                                         <Icon name={icon} />
@@ -329,6 +349,10 @@ interface Props {
     /** The one in view. */
     run: Run | null;
     isStale: boolean;
+    /** The run before had another build. */
+    isNewBuild: boolean;
+    /** The user has ended a run after the one in view. */
+    isBeforeEnded: boolean;
     /** Something is on its way to the environment. */
     isRunning: boolean;
     /** Whether the run on the computer of the user is in view. */
@@ -347,7 +371,21 @@ interface Props {
     children: ReactNode;
 }
 
-export function RunPanel({ run, isStale, isRunning, isDebugged, debug, code, failure, environment, stops, actions, children }: Props) {
+export function RunPanel({
+    run,
+    isStale,
+    isNewBuild,
+    isBeforeEnded,
+    isRunning,
+    isDebugged,
+    debug,
+    code,
+    failure,
+    environment,
+    stops,
+    actions,
+    children,
+}: Props) {
     const m = useMessages();
     const plain = code && (
         <>
@@ -363,20 +401,34 @@ export function RunPanel({ run, isStale, isRunning, isDebugged, debug, code, fai
                 <Debugged debug={debug}>{plain}</Debugged>
             ) : (
                 <>
-                    {stops > 0 && !run?.stops && <p className="hint about">{m.debug.about(environment)}</p>}
                     {run ? (
-                        <Finished key={run.id} run={run} isStale={isStale} isRunning={isRunning} debug={debug} actions={actions}>
+                        <Finished
+                            key={run.id}
+                            run={run}
+                            isStale={isStale}
+                            isNewBuild={isNewBuild}
+                            isBeforeEnded={isBeforeEnded}
+                            isRunning={isRunning}
+                            debug={debug}
+                            actions={actions}
+                        >
                             {children}
                         </Finished>
                     ) : (
                         <>
-                            <Outcome tone={isRunning ? "busy" : "idle"} title={isRunning ? m.form.running : m.result.none} actions={actions}>
+                            <Outcome
+                                tone={isRunning ? "busy" : "idle"}
+                                title={isRunning ? m.form.running : isBeforeEnded ? m.debug.ended : m.result.none}
+                                actions={actions}
+                            >
                                 {code && <p className="hint">{m.result.noneHint}</p>}
                             </Outcome>
                             {children}
                             {plain}
                         </>
                     )}
+                    {/* At the end, so that the line the user has just clicked stays where it is. */}
+                    {stops > 0 && !run?.stops && <p className="hint about">{m.debug.about(environment)}</p>}
                 </>
             )}
         </main>

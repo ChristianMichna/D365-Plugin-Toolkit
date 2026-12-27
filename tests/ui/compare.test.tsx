@@ -14,8 +14,10 @@ test("shows what a correction has changed, from the code to the result", async (
     const { start, run, compare, click, world } = await openProject();
     await start("Framework 2027");
     expect(screen.queryByRole("button", { name: "Vergleichen" })).toBeNull();
+    expect(result().queryByText(/Erster Lauf mit dem Build/)).toBeNull();
     correct(world);
     await run();
+    expect(result().getByText(/Erster Lauf mit dem Build von \d\d:\d\d/)).toBeVisible();
     await compare();
     expect(screen.getByRole("heading", { name: "Der Lauf stürzt nicht mehr ab" })).toBeVisible();
     expect(screen.getByText(/Gleiche Eingaben, Builds von/)).toBeVisible();

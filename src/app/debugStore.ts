@@ -25,6 +25,8 @@ export interface DebugState {
     at: number;
     /** The last one, also while the code runs on. */
     place: Place | null;
+    /** The user has ended the last one before the code was through. */
+    ended: { target: Target; at: number } | null;
     /** They stay for the next start, until the window closes. */
     breakpoints: Breakpoint[];
     start: (order: Order) => Promise<void>;
@@ -50,6 +52,7 @@ export function createDebugStore(
         order: null,
         at: 0,
         place: null,
+        ended: null,
         breakpoints: [],
         async start(order) {
             if (current) return;
@@ -57,7 +60,7 @@ export function createDebugStore(
             current = own;
             const isWanted = () => current === own;
             const at = Date.now();
-            set({ phase: "starting", order, at, place: null });
+            set({ phase: "starting", order, at, place: null, ended: null });
             runs.getState().fail(null);
             let stops = 0;
             let exceptions = 0;
@@ -88,10 +91,12 @@ export function createDebugStore(
                 const read = await readNew(recording, build);
                 if (!isWanted()) return;
                 get().end();
+                set({ ended: null });
                 runs.getState().add({ ...order, keep: false, at, build, recording, sources: read, stops });
             } catch (error) {
                 if (!isWanted()) return;
                 get().end();
+                set({ ended: null });
                 runs.getState().fail(failureOf(error));
                 // Somebody else may have removed or updated the helper.
                 await workspace.checkHelper();
@@ -112,7 +117,8 @@ export function createDebugStore(
         end() {
             const session = current?.session;
             current = null;
-            set({ phase: "off", order: null, place: null });
+            const { order } = get();
+            set({ phase: "off", order: null, place: null, ended: order && { target: order.target, at: Date.now() } });
             void session?.end().catch((error: unknown) => runs.getState().fail(failureOf(error)));
         },
     }));

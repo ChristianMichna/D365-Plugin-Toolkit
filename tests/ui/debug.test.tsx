@@ -101,6 +101,7 @@ test("a run that is ended leaves the one from before in view", async () => {
     await stopped(14);
     await click(/^Beenden/);
     expect(await screen.findByRole("heading", { name: /^Absturz in Zeile 16/ })).toBeVisible();
+    expect(result().getByText(/Du hast den letzten Lauf beendet/)).toBeVisible();
     await click("Frühere Läufe");
     expect(runs()).toHaveLength(1);
 });
@@ -153,6 +154,7 @@ test("a run that is ended while PPTB still asks never begins, and the next one c
     await click(START);
     await screen.findByRole("heading", { name: /^Startet/ });
     await click(/^Beenden/);
+    expect(await screen.findByRole("heading", { name: "Beendet, bevor der Code fertig war" })).toBeVisible();
     const agreeToNext = holdConsent(world);
     await click(START);
     agree();

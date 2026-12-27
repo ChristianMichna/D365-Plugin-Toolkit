@@ -239,6 +239,8 @@ export const en = {
         actions,
         hints: actionHints,
         end: "End",
+        ended: "Ended before the code was through",
+        isBeforeEnded: "You ended the last run before the code was through. This is still the run before.",
         endHint: "End the run without a recording",
         openCalls: "Open calls",
         wasLocal: (stops: number) =>
@@ -317,6 +319,7 @@ export const en = {
     result: {
         none: "Not run yet",
         noneHint: "Click left of a line to stop there.",
+        newBuild: (time: string) => `First run with the build of ${time}`,
         isStale: "The inputs have changed. This is still the run before.",
         keeps: "This run changes data for good",
         crashAt: (line: number, file: string) => `Failed at line ${line} of ${file}`,

@@ -898,8 +898,13 @@ pre.bad {
     flex: none;
 }
 
-.run > :is(.notice, .failure, .problem, .about) {
+.run > :is(.notice, .failure, .problem) {
     margin: 10px 14px 0;
+}
+
+.run > .about {
+    padding: 10px 14px;
+    border-top: 1px solid var(--border-soft);
 }
 
 .outcome {
