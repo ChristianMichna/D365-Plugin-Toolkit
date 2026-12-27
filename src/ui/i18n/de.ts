@@ -81,7 +81,6 @@ export const de: Messages = {
         noClasses: "Dieser Build enthält keine Plugin-Klasse.",
         notRegistered: (environment) => `Noch nicht registriert in „${environment}“`,
         runs: "Frühere Läufe",
-        open: "Noch nicht gelaufen",
         failed: "Absturz",
         good: "Erfolgreich",
         crashed: (line) => (line === null ? "Fehlgeschlagen" : `Absturz in Zeile ${line}`),

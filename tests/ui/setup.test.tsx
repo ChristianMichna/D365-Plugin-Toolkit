@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { HELPER_VERSION } from "../../src/core/helper";
 import { openProject, openWindow, result } from "../support/openWindow";
@@ -21,6 +21,14 @@ test("leads from an empty environment to the first form", async () => {
     expect(screen.getByRole("heading", { name: "CleanPhone" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Contoso\.Sales\.dll gebaut \d\d:\d\d/ })).toBeVisible();
     expect(screen.getByText("Contoso")).toBeVisible();
+});
+
+test("the setup names the project that is open", async () => {
+    const { click } = await openProject();
+    await click(/^Contoso\.Sales\.dll/);
+    const project = within(screen.getByRole("region", { name: "Dein Plugin-Projekt" }));
+    expect(project.getByText("Contoso.Sales")).toBeVisible();
+    expect(project.queryByText(/^Wähle den Ordner/)).toBeNull();
 });
 
 test("takes the helper out of the environment again", async () => {

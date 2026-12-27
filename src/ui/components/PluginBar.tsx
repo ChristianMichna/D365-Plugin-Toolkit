@@ -55,7 +55,7 @@ function ClassMenu({ targets, selected, isAsking, isKnown, lastRunOf, onSelect }
     }, [isOpen]);
     const outcomeOf = (target: Target) => {
         const crash = lastRunOf(target)?.recording.crash;
-        if (crash === undefined) return { text: m.list.open, tone: "idle" };
+        if (crash === undefined) return null;
         return crash ? { text: m.list.failed, tone: "bad" } : { text: m.list.good, tone: "good" };
     };
     const group = (title: string, of: Target[]) =>
@@ -63,7 +63,7 @@ function ClassMenu({ targets, selected, isAsking, isKnown, lastRunOf, onSelect }
             <div className="stack tight" role="group" aria-label={title}>
                 <span className="label">{title}</span>
                 {of.map((target) => {
-                    const { text, tone } = outcomeOf(target);
+                    const outcome = outcomeOf(target);
                     const { api, step } = target;
                     const detail = step ? `${m.step.on(step.message, step.table)}, ${step.stage}` : (api?.name ?? target.className);
                     return (
@@ -82,8 +82,12 @@ function ClassMenu({ targets, selected, isAsking, isKnown, lastRunOf, onSelect }
                                 <span>{nameOf(target)}</span>
                                 <span className="secondary whole">{[detail, step && differenceOf(step, targets, m.step)].filter(Boolean).join(", ")}</span>
                             </span>
-                            <span className={`light ${tone}`} />
-                            <span className="secondary">{text}</span>
+                            {outcome && (
+                                <>
+                                    <span className={`light ${outcome.tone}`} />
+                                    <span className="secondary">{outcome.text}</span>
+                                </>
+                            )}
                         </button>
                     );
                 })}
@@ -152,7 +156,7 @@ export function PluginBar({ build, callers, onFindCallers, environment, selected
             <div className="line wrap">
                 {selected && <ClassMenu {...menu} selected={selected} isKnown={isKnown} />}
                 {selected?.api ? (
-                    <span>{m.form.fromApi(selected.api.name)}</span>
+                    <span className="from-api">{m.form.fromApi(selected.api.name)}</span>
                 ) : (
                     selected && (
                         <button type="button" className="button large when" aria-expanded={isOpen} onClick={() => setOpened(!isOpen)}>

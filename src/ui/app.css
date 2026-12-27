@@ -355,8 +355,6 @@ textarea.field {
     gap: 16px;
     height: 100vh;
     padding: 16px;
-    background-image: radial-gradient(var(--dots) 1.2px, transparent 1.3px);
-    background-size: 22px 22px;
 }
 
 .app > header {
@@ -378,6 +376,16 @@ textarea.field {
     color: var(--text);
     font: 600 13px/1.3 var(--font);
     white-space: nowrap;
+}
+
+/* What is always there steps back, so that the box is left for the project and the environment. */
+.tile.quiet {
+    border-color: transparent;
+    background: none;
+}
+
+.tile.quiet:hover {
+    background: var(--surface-raised);
 }
 
 .tile:disabled {
@@ -407,8 +415,10 @@ textarea.field {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    width: min(680px, 100%);
-    margin: 24px auto;
+
+    /* As wide as the window, because what scrolls cuts off the shadows of the panels. */
+    width: 100%;
+    padding: 24px max(0px, 50% - 340px);
     overflow: auto;
 }
 
@@ -545,6 +555,11 @@ pre.bad {
 
 .bar > .line > .space {
     flex: 1 1 0;
+}
+
+/* Wraps within itself, so that the way to start stays in the first line. It takes the free width before `.space` does. */
+.from-api {
+    flex: 1000 1 260px;
 }
 
 .menu {
@@ -953,7 +968,7 @@ pre.bad {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    padding: 8px 14px 0;
+    padding: 8px 14px;
 }
 
 .files button {

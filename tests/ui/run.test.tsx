@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { currentLine, details, openProject, result, runs, value } from "../support/openWindow";
 
@@ -29,6 +29,15 @@ test("a crash opens at its line, with the reason and the values", async () => {
     // The value stands beside the line that has set it.
     expect(line(14)).toMatch(/null$/);
     expect(line(15)).toMatch(/50000$/);
+});
+
+test("the list tells how a class has ended, and nothing of the ones that did not run", async () => {
+    const { start, user } = await openProject();
+    await start("Framework 2027");
+    await user.click(within(screen.getByRole("heading", { level: 1 })).getByRole("button"));
+    const list = within(screen.getByRole("group", { name: "Was läuft" }));
+    expect(list.getByRole("button", { name: /^ApproveOpportunity/ })).toHaveTextContent("Absturz");
+    expect(list.getAllByText(/^(Absturz|Erfolgreich|Noch nicht gelaufen)$/)).toHaveLength(1);
 });
 
 test("goes through the code line by line, also into another method", async () => {
