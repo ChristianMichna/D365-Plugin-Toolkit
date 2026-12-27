@@ -31,11 +31,59 @@ const CREATED = /<new record(?:: (.*?))?>/g;
 export const inWords = (text: string, record: (what: string | undefined) => string, date: string): string =>
     text.replace(CREATED, (_, what?: string) => record(what)).replaceAll(ANY_DATE, date);
 
+interface Node {
+    line: string;
+    below: Node[];
+}
+
+/** The lines of a value the way the helper writes it: what belongs to a line stands below it, further in. */
+function treeOf(text: string): Node[] {
+    const root: Node = { line: "", below: [] };
+    const path = [{ node: root, depth: -1 }];
+    for (const line of text.split("\n")) {
+        const depth = depthOf(line);
+        while ((path.at(-1)?.depth ?? -1) >= depth) path.pop();
+        const node: Node = { line, below: [] };
+        path.at(-1)?.node.below.push(node);
+        path.push({ node, depth });
+    }
+    return root.below;
+}
+
+const depthOf = (line: string): number => line.search(/\S|$/);
+/** Such as "[2]" or "Targets: [2]". */
+const IS_LIST = /\[[1-9]\d*\]$/;
+
+/** The same text for the same columns, in whatever order the code has set them. The order of a list stays. */
+function sorted(text: string): string {
+    const write = (nodes: Node[], isList: boolean): string[] => {
+        const parts = nodes.map(({ line, below }) => [line, ...write(below, IS_LIST.test(line))].join("\n"));
+        return isList ? parts : parts.sort();
+    };
+    return write(treeOf(text), false).join("\n");
+}
+
+/** What only one of two texts has: its lines, each compared together with those it belongs to. */
+export function otherLines(one: string, other: string): [one: string[], other: string[]] {
+    const linesOf = (text: string) => {
+        const read = (nodes: Node[], above: string): Array<{ line: string; path: string }> =>
+            nodes.flatMap(({ line, below }) => [{ line: line.trim(), path: above + line }, ...read(below, `${above}${line}\n`)]);
+        return read(treeOf(text), "");
+    };
+    const [own, rest] = [linesOf(one), linesOf(other)];
+    const left = own.filter(({ path }) => {
+        const index = rest.findIndex((each) => each.path === path);
+        if (index >= 0) rest.splice(index, 1);
+        return index < 0;
+    });
+    return [left.map(({ line }) => line), rest.map(({ line }) => line)];
+}
+
 /** Names every record a run has created after its table and the first text it was created with, so that a link to another one of them shows. */
 function nameRecords({ calls, newId }: Recording) {
     const names = new Map(newId ? [[newId.toLowerCase(), "<new record>"]] : []);
     for (const call of calls) {
-        const text = /"(.*?)"/.exec(call.request)?.[1]?.replace(GUID, "");
+        const text = /"(.*?)"/.exec(sorted(call.request))?.[1]?.replace(GUID, "").replace(DATE, "").replace(/[<>]/g, "").trim();
         const ids = createdBy(call);
         ids.forEach((id, index) => {
             const what = [call.table, text && `"${text}"`, ids.length > 1 && index + 1].filter(Boolean).join(" ");
@@ -59,7 +107,7 @@ export function outcomeOf(recording: Recording): Outcome {
             .map(({ message, table, request, answer }) => {
                 // An Upsert says only there whether it has found a record.
                 const isNew = message === "Upsert" ? /RecordCreated: \w+/.exec(answer ?? "")?.[0] : undefined;
-                return { name: [message, table].filter(Boolean).join(" "), type: null, text: plain([request, isNew].filter(Boolean).join("\n")) };
+                return { name: [message, table].filter(Boolean).join(" "), type: null, text: plain([sorted(request), isNew].filter(Boolean).join("\n")) };
             }),
     };
 }
@@ -67,13 +115,12 @@ export function outcomeOf(recording: Recording): Outcome {
 /** What the recorder leaves out (ValueText.cs): the end of long texts and lists, the values of a record or list deep inside, and alternate keys. */
 function lacksSomething({ name, text }: Fact): boolean {
     const lines = text?.split("\n") ?? [];
-    const depth = (line = "") => line.search(/\S|$/);
-    const isEmptied = (line: string, index: number) => /\[[1-9]\d*\]$/.test(line) && depth(lines[index + 1]) <= depth(line);
+    const isEmptied = (line: string, index: number) => IS_LIST.test(line) && depthOf(lines[index + 1] ?? "") <= depthOf(line);
     /** A record without an id. For a Create that is nothing special. */
     const isKeyed = /^(?:Update|Upsert|Delete)/.test(name) && lines.some((line) => /^(?:Target: | *)\w+$/.test(line));
     return (
         isKeyed ||
-        /^Execute(?:Multiple|Transaction)/.test(name) ||
+        /^(?:Execute(?:Multiple|Transaction)|UpsertMultiple)/.test(name) ||
         lines.some(
             (line, index) =>
                 line.includes("…") || line.includes(" 00000000-0000-0000-0000-000000000000") || /^ {6,}\w+(?: \S+-\S+)?$/.test(line) || isEmptied(line, index),

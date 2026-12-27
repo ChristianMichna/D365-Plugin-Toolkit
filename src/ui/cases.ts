@@ -2,7 +2,7 @@
 import type { Failure } from "../app/loadable";
 import { keyOf, type Attempt } from "../app/runStore";
 import { orderOf, type CaseOrder, type TestCase } from "../core/cases";
-import { differencesOf, inWords, type Difference, type Outcome } from "../core/outcome";
+import { differencesOf, inWords, otherLines, type Difference, type Outcome } from "../core/outcome";
 import { idOf, type Target } from "../core/run";
 import type { Messages } from "./i18n";
 
@@ -26,10 +26,13 @@ export interface KnownCase {
     newer: string[];
 }
 
+/** Whether nothing has changed since: neither the build nor how the step is registered. Without a build to run, a try says something until there is one. */
+export const isCurrent = ({ at, builtAt, step }: Attempt, target: Target, build: number): boolean =>
+    (builtAt === null ? at >= build : builtAt === build) && JSON.stringify(step) === JSON.stringify(target.step);
+
 function stateOf({ expected }: TestCase, order: CaseOrder, attempt: Attempt | undefined, builtAt: number): Verdict {
     if (!order.isFit) return { kind: "unfit" };
-    // Without a build to run, the try says something until there is one.
-    if (!attempt || (attempt.builtAt === null ? attempt.at < builtAt : attempt.builtAt !== builtAt)) return { kind: "open" };
+    if (!attempt || !isCurrent(attempt, order.target, builtAt)) return { kind: "open" };
     if (!attempt.outcome) return attempt.failure ? { kind: "failed", failure: attempt.failure } : { kind: "open" };
     const differences = differencesOf(expected, attempt.outcome);
     return differences.length ? { kind: "other", differences } : { kind: "expected" };
@@ -66,12 +69,6 @@ export function tellOutcome(outcome: Outcome | null, m: Messages): string {
     return [...values, ...[...counts].map(([call, count]) => `${count} × ${call}`)].join(", ") || m.cases.noError;
 }
 
-/** The lines of a text that the other one does not have. */
-const ownLines = (text: string | null, other: string | null) => {
-    const others = new Set(other?.split("\n"));
-    return (text?.split("\n") ?? []).filter((line) => !others.has(line)).map((line) => line.trim());
-};
-
 function tellDifference({ kind, expected, got }: Difference, m: Messages): string {
     const { cases } = m;
     if (kind === "error") return got ? cases.error(plain(got.text, m)) : cases.noError;
@@ -83,8 +80,8 @@ function tellDifference({ kind, expected, got }: Difference, m: Messages): strin
         const typeOf = (type: string | null) => (expected.type === got.type ? "" : ` (${type})`);
         return cases.instead(`${tell(got.text)}${typeOf(got.type)}`, `${plain(expected.text, m)}${typeOf(expected.type)}`);
     }
-    const [is, was] = [ownLines(got.text, expected.text), ownLines(expected.text, got.text)].map((lines) => plain(lines.join(", "), m) || cases.nothing);
-    return `${name}: ${cases.instead(is ?? "", was ?? "")}`;
+    const [is, was] = otherLines(got.text ?? "", expected.text ?? "").map((lines) => plain(lines.join(", "), m));
+    return `${name}: ${is || was ? cases.instead(is || cases.nothing, was || cases.nothing) : cases.otherOrder}`;
 }
 
 export const tellDifferences = (differences: Difference[], m: Messages): string => differences.map((each) => tellDifference(each, m)).join("; ");

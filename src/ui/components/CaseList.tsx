@@ -12,6 +12,7 @@ interface Props {
     /** The one in view. */
     selected: KnownCase | null;
     isRunning: boolean;
+    canRun: boolean;
     /** Source files of the project that are newer than the build. */
     changed: string[];
     onOpen: (known: KnownCase) => void;
@@ -42,7 +43,7 @@ function Case({ known }: { known: KnownCase }) {
     );
 }
 
-export function CaseList({ store, cases, selected, isRunning, changed, onOpen, onRunAll }: Props) {
+export function CaseList({ store, cases, selected, isRunning, canRun, changed, onOpen, onRunAll }: Props) {
     const m = useMessages();
     const isDone = cases.every(({ state }) => state.kind !== "open");
     const good = cases.filter(({ state }) => state.kind === "expected");
@@ -71,7 +72,7 @@ export function CaseList({ store, cases, selected, isRunning, changed, onOpen, o
             )}
             {cases.length > 0 && (
                 <div className="case-foot">
-                    <button type="button" className="button" disabled={isRunning} onClick={onRunAll}>
+                    <button type="button" className="button" disabled={!canRun} onClick={onRunAll}>
                         <Icon name="play" />
                         {isRunning ? m.cases.running : m.cases.runAll}
                     </button>

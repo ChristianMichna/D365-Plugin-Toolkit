@@ -24,7 +24,7 @@ const approve = (name: string, value: string, expected: TestCase["expected"] = n
 const task = (subject: string) => ({
     name: "Create task",
     type: null,
-    text: `task\n  subject: "${subject}"\n  regardingobjectid: opportunity ${SERVICE}`,
+    text: `task\n  regardingobjectid: opportunity ${SERVICE}\n  subject: "${subject}"`,
 });
 const twoSteps = {
     error: null,
@@ -130,6 +130,14 @@ test("tells an upsert that creates a record from one that finds it, and new reco
     expect((await expectNow([upsert])).cases).toMatchObject([{ result: "asExpected", warnings: [expect.stringContaining("alternate keys") as string] }]);
     writes(["Upsert", "account", byKey, "RecordCreated: true"]);
     expect((await expectNow([upsert])).cases).toMatchObject([{ result: "otherResult" }]);
+
+    // The order in which the code sets the columns says nothing, but which record gets which value does.
+    const update = (one: string, other: string) => `Targets: [2]\n  account ${SERVICE}\n    ${one}\n    website: "w"\n  account ${FRAMEWORK}\n    ${other}`;
+    const both = { name: "UpdateMultiple account", type: null, text: update('name: "A"', 'name: "B"') };
+    writes(["UpdateMultiple", "account", update('website: "w"\n    name: "A"', 'name: "B"').replace('\n    website: "w"\n  account', "\n  account"), ""]);
+    expect((await expectNow([both])).cases).toMatchObject([{ result: "asExpected" }]);
+    writes(["UpdateMultiple", "account", update('name: "B"', 'name: "A"'), ""]);
+    expect((await expectNow([both])).cases).toMatchObject([{ result: "otherResult" }]);
 
     const [plan, build] = ["c0a80001-0000-4000-8000-000000000000", "c0a80002-0000-4000-8000-000000000000"];
     const phase = (name: string, id: string) => ["Create", "phase", `phase\n  name: "${name}"`, id] as [string, string, string, string];

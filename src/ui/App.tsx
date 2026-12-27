@@ -8,7 +8,7 @@ import { caseTarget } from "../core/cases";
 import { isForEveryTable } from "../core/change";
 import { outcomeOf } from "../core/outcome";
 import { idOf, prepare, targetsOf, type Target } from "../core/run";
-import { caseInView, knownCases, type KnownCase } from "./cases";
+import { caseInView, isCurrent, knownCases, type KnownCase } from "./cases";
 import { CaseBox } from "./components/CaseBox";
 import { CaseList } from "./components/CaseList";
 import { CompareView } from "./components/CompareView";
@@ -127,7 +127,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const key = order && orderKey(order);
     const inView = order && key ? caseInView(known, opened.id, order.target, key) : null;
     const attempt = runs.attempts[key ?? ""];
-    const outcome = shown ? outcomeOf(shown.recording) : attempt?.builtAt === build?.builtAt ? (attempt?.outcome ?? null) : null;
+    const outcome = shown ? outcomeOf(shown.recording) : attempt && target && build && isCurrent(attempt, target, build.builtAt) ? attempt.outcome : null;
     const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);
     const canBeSaved =
         order !== null &&
@@ -192,6 +192,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                                 cases={known}
                                 selected={inView}
                                 changed={workspace.changed}
+                                canRun={runs.current === null && known.some(({ order }) => order?.isFit)}
                                 isRunning={runs.current !== null}
                                 onOpen={openCase}
                                 onRunAll={runAll}

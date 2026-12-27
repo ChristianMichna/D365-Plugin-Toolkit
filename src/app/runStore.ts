@@ -8,6 +8,7 @@ import type { DataverseActions, ProjectFiles } from "../core/ports";
 import type { FoundRecord } from "../core/records";
 import type { Recording } from "../core/recording";
 import { idOf, newerFiles, prepare, readSources, runTarget, type Source, type Target } from "../core/run";
+import type { PluginStep } from "../core/steps";
 import { loaded, type Failure, type Loadable } from "./loadable";
 import { RUN_LIMIT_MS } from "./within";
 
@@ -32,6 +33,8 @@ export interface Run extends Order {
 /** What became of the last try to run something. */
 export interface Attempt {
     at: number;
+    /** As it was registered. */
+    step: PluginStep | null;
     /** Of the build. Null when there was none to run. */
     builtAt: number | null;
     run: number | null;
@@ -107,8 +110,24 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             const { attempts, runs, shown } = get();
             const attempt: Attempt =
                 done.status === "ready"
-                    ? { at, builtAt, run: done.value.id, outcome: outcomeOf(done.value.recording), failure: null, newer: newerFiles(done.value.sources) }
-                    : { at, builtAt, run: null, outcome: null, failure: done as Extract<typeof done, { status: "failed" }>, newer: [] };
+                    ? {
+                          at,
+                          step: order.target.step,
+                          builtAt,
+                          run: done.value.id,
+                          outcome: outcomeOf(done.value.recording),
+                          failure: null,
+                          newer: newerFiles(done.value.sources),
+                      }
+                    : {
+                          at,
+                          step: order.target.step,
+                          builtAt,
+                          run: null,
+                          outcome: null,
+                          failure: done as Extract<typeof done, { status: "failed" }>,
+                          newer: [],
+                      };
             set({
                 attempts: { ...attempts, [keyOf(order)]: attempt },
                 ...(done.status === "ready" && { runs: [done.value, ...runs].filter(({ id }, index) => index < most || id === shown) }),

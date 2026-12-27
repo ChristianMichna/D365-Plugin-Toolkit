@@ -240,6 +240,7 @@ export const de: Messages = {
             "Die Aufzeichnung lässt manches weg, was dieser Code schreibt, etwa die Werte in einem ExecuteMultiple, alternative Schlüssel oder das Ende langer Texte. Das zählt nicht.",
         noError: "kein Fehler",
         nothing: "nichts",
+        otherOrder: "das Gleiche in anderer Reihenfolge",
         anyDate: "ein Datum",
         newRecord: (what) => (what ? `neuer Datensatz ${what}` : "der neue Datensatz"),
         missing: (what) => `${what} fehlt`,

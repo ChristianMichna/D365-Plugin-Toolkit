@@ -253,6 +253,7 @@ export const en = {
             "The recording leaves out some of what this code writes, such as the values inside an ExecuteMultiple, alternate keys or the end of long texts. That does not count.",
         noError: "no error",
         nothing: "nothing",
+        otherOrder: "the same in another order",
         anyDate: "any date",
         newRecord: (what?: string) => (what ? `new record ${what}` : "the new record"),
         missing: (what: string) => `${what} is missing`,

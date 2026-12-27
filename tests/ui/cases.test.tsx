@@ -52,6 +52,13 @@ test("runs all saved cases again with a new build, and says which ones still com
     await click("Ab jetzt dieses Ergebnis erwarten");
     await waitFor(() => expect(rowOf("Umsatz über dem Limit")).toHaveTextContent("Wie erwartet"));
 
+    // The order of the columns does not count.
+    for (const run of world.runs) run.recording = run.recording.replace(/(task)(\\n {2}subject: [^\n]*?")(\\n {2}regardingobjectid: \w+ [\w-]+)/g, "$1$3$2");
+    expect(world.runs.some(({ recording }) => /task\\n {2}regardingobjectid/.test(recording))).toBe(true);
+    await click("Alle starten");
+    await waitFor(() => expect(world.asked).toHaveLength(8));
+    await waitFor(() => expect(list().getByText("2 von 2 wie erwartet")).toBeVisible());
+
     // What the code writes counts as well.
     for (const run of world.runs) run.recording = run.recording.replaceAll("Approval 1: ", "Release 1: ");
     await click("Alle starten");
@@ -217,4 +224,21 @@ test("a try without a build says so until there is one", async () => {
     for (const [path, file] of dll) world.files.set(path, { ...file, changedAt: Date.now() + 1000 });
     window.dispatchEvent(new Event("focus"));
     await waitFor(() => expect(rowOf("Vertrag")).toHaveTextContent("Mit diesem Build noch nicht gelaufen"));
+});
+
+test("a result no longer counts when the step was registered in another way since", async () => {
+    const opened = await openProject();
+    const { world, click, user, pickRecord } = opened;
+    await click(/^WatchAccountUpdate/);
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await click(/^Spalte 1: /);
+    await user.type(screen.getByRole("searchbox"), "telephone1");
+    await click(/^telephone1/);
+    await user.type(await screen.findByRole("textbox", { name: "telephone1" }), "040 7 7");
+    await save(opened, "Telefon");
+    await click("Alle starten");
+    await waitFor(() => expect(rowOf("Telefon")).toHaveTextContent("Wie erwartet"));
+    world.steps[0]!.configuration = "strict";
+    window.dispatchEvent(new Event("focus"));
+    await waitFor(() => expect(rowOf("Telefon")).toHaveTextContent("Mit diesem Build noch nicht gelaufen"));
 });
