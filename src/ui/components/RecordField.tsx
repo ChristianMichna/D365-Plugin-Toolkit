@@ -1,12 +1,12 @@
 /** Picks a record by its name or its id. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "zustand";
 import { createRecordStore } from "../../app/recordStore";
 import type { DataverseClient } from "../../core/ports";
 import type { FoundRecord } from "../../core/records";
 import { useMessages } from "../i18n";
-import { Icon } from "./Icon";
 import { LoadState } from "./LoadState";
+import { Choice, Picker, SearchBox } from "./Picker";
 
 /** So that not every letter is a search of its own. */
 const PAUSE_MS = 250;
@@ -38,74 +38,32 @@ function Search({
         return () => clearTimeout(timer);
     }, [find, table, text]);
     return (
-        <div
-            className="search"
-            onKeyDown={(event) => {
-                if (event.key !== "Escape") return;
-                event.preventDefault();
-                onClose();
-            }}
-        >
-            <input
-                type="search"
-                className="field"
-                aria-label={`${label}: ${m.records.search}`}
-                placeholder={m.records.search}
-                autoFocus
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                // It would start the run, with the record from before.
-                onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
-            />
+        <SearchBox label={label} placeholder={m.records.search} text={text} onText={setText} onClose={onClose}>
             <LoadState of={found} onRetry={() => void find(table, text)} />
             {found.status === "ready" && !found.value.length && <p className="hint">{m.records.nothing}</p>}
             {found.status === "ready" && (
                 <div className="found">
                     {found.value.map((record) => (
-                        <button key={record.id} type="button" className="row" onClick={() => onPick(record)}>
-                            <span className="row-text">
-                                <span>{record.name}</span>
-                                <span className="technical">{record.id}</span>
-                            </span>
-                        </button>
+                        <Choice key={record.id} name={record.name} detail={record.id} onPick={() => onPick(record)} />
                     ))}
                 </div>
             )}
-        </div>
+        </SearchBox>
     );
 }
 
 export function RecordField({ client, label, table, picked, describedBy, onPick }: Props) {
     const m = useMessages();
-    const [isOpen, setOpen] = useState(false);
-    const opener = useRef<HTMLButtonElement>(null);
-    const close = () => {
-        setOpen(false);
-        opener.current?.focus();
-    };
     return (
-        <div className="stack tight">
-            <div className="line">
-                <button
-                    ref={opener}
-                    type="button"
-                    className="field record"
-                    aria-label={`${label}: ${picked?.name ?? m.records.choose}`}
-                    aria-describedby={describedBy}
-                    aria-expanded={isOpen}
-                    disabled={!table.trim()}
-                    onClick={() => setOpen(!isOpen)}
-                >
-                    <span className={picked ? "row-text" : "row-text hint"}>{picked?.name ?? m.records.choose}</span>
-                    <Icon name="search" />
-                </button>
-                {picked && (
-                    <button type="button" className="button square" aria-label={`${label}: ${m.records.clear}`} onClick={() => onPick(null)}>
-                        <Icon name="close" />
-                    </button>
-                )}
-            </div>
-            {isOpen && (
+        <Picker
+            label={label}
+            picked={picked?.name ?? null}
+            invitation={m.records.choose}
+            describedBy={describedBy}
+            isDisabled={!table.trim()}
+            onClear={() => onPick(null)}
+        >
+            {(close) => (
                 <Search
                     client={client}
                     table={table.trim()}
@@ -117,6 +75,6 @@ export function RecordField({ client, label, table, picked, describedBy, onPick 
                     }}
                 />
             )}
-        </div>
+        </Picker>
     );
 }

@@ -3,14 +3,13 @@
  * does that in the window.
  */
 import { changedSince, describeBuild, findBuild, findProjects, type KnownBuild, type Project } from "../build";
-import { loadCustomApis } from "../customApis";
 import { isDev } from "../environment";
 import { messageOf, ProblemError } from "../errors";
 import { loadHelperState } from "../helper";
 import { checkNames } from "../names";
-import { IMAGE_TYPES, loadSteps, type PluginStep } from "../steps";
+import { IMAGE_TYPES, type PluginStep } from "../steps";
 import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
-import { idOf, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
+import { idOf, loadCallers, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
 import { checkKeys, readInputs } from "./readInputs";
 import { readChange, readTrigger, warningsOfStep } from "./readTrigger";
 import { callOf, MOST_STEPS, namesReport, stepsOf, summaryOf, type AgentRun } from "./report";
@@ -86,10 +85,7 @@ async function open(host: AgentHost, input: Input): Promise<Opened> {
     return { environment: environment.name, folder, files, project, build, changed };
 }
 
-async function loadTargets({ client }: AgentHost, build: KnownBuild): Promise<Target[]> {
-    const [apis, steps] = await Promise.all([loadCustomApis(client, build.assembly), loadSteps(client, build.assembly)]);
-    return targetsOf(build, apis, steps);
-}
+const loadTargets = async ({ client }: AgentHost, build: KnownBuild): Promise<Target[]> => targetsOf(build, await loadCallers(client, build.assembly));
 
 /** What to know before trusting an answer. */
 function warningsOf({ missing, pdb }: KnownBuild, changed: string[]): string[] {
@@ -154,7 +150,7 @@ function pickTarget(targets: Target[], wanted: string | null): Target {
 async function targetIn(host: AgentHost, { build }: Opened, input: Input): Promise<Target> {
     const wanted = textIn(input, "target");
     if ((input.trigger ?? null) === null) return pickTarget(await loadTargets(host, build), wanted);
-    const { className } = pickTarget(targetsOf(build, []), wanted);
+    const { className } = pickTarget(targetsOf(build), wanted);
     return { className, api: null, step: await readTrigger(host.client, input.trigger, className) };
 }
 

@@ -1,10 +1,12 @@
 /** Runs a class of the build in the environment, and reads the code it has run. */
 import { readBuild, type KnownBuild } from "./build";
-import type { CustomApi } from "./customApis";
+import { isChangeStep, prepareChange } from "./change";
+import { loadCustomApis, type CustomApi } from "./customApis";
 import { askHelper, type HelperStep, type Input } from "./helper";
-import type { DataverseActions, FileReader } from "./ports";
+import { prepareInputs, type Prepared, type TypedInput } from "./inputs";
+import type { DataverseActions, DataverseClient, FileReader } from "./ports";
 import { readRecording, type RawRecording, type Recording } from "./recording";
-import { STAGES, type PluginStep } from "./steps";
+import { loadSteps, STAGES, type PluginStep } from "./steps";
 
 /** What can be run: a class of the build, with the Custom API or the step that calls it, if there is one. */
 export interface Target {
@@ -18,7 +20,18 @@ export const idOf = ({ className, api, step }: Target): string => api?.name ?? s
 
 export const nameOf = ({ className }: Pick<Target, "className">): string => className.slice(className.lastIndexOf(".") + 1);
 
-export function targetsOf({ classes }: KnownBuild, apis: CustomApi[], steps: PluginStep[] = []): Target[] {
+/** What calls the classes of an assembly. */
+export interface Callers {
+    apis: CustomApi[];
+    steps: PluginStep[];
+}
+
+export async function loadCallers(client: DataverseClient, assembly: string): Promise<Callers> {
+    const [apis, steps] = await Promise.all([loadCustomApis(client, assembly), loadSteps(client, assembly)]);
+    return { apis, steps };
+}
+
+export function targetsOf({ classes }: KnownBuild, { apis, steps }: Callers = { apis: [], steps: [] }): Target[] {
     const called = [
         ...apis.map((api): Target => ({ className: api.className, api, step: null })),
         ...steps.map((step): Target => ({ className: step.className, api: null, step })),
@@ -26,6 +39,10 @@ export function targetsOf({ classes }: KnownBuild, apis: CustomApi[], steps: Plu
     const others = classes.filter((name) => !called.some(({ className }) => className === name));
     return [...called, ...others.map((className): Target => ({ className, api: null, step: null }))];
 }
+
+/** @param record The id of the one that changes, for a step. */
+export const prepare = ({ api, step }: Target, inputs: TypedInput[], record: string | null): Prepared =>
+    isChangeStep(step) ? prepareChange(step, record, inputs) : prepareInputs(inputs, api?.fields);
 
 const forHelper = ({ id, name, message, table, stage, isAsync, configuration, userId, images }: PluginStep): HelperStep => ({
     id,

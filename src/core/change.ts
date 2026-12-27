@@ -1,0 +1,57 @@
+/** A change of a record that sets a step off, as the user enters it. */
+import type { Field } from "./customApis";
+import { ProblemError } from "./errors";
+import { problemOf, written, type Prepared, type TypedInput } from "./inputs";
+import type { DataverseClient } from "./ports";
+import { loadTable } from "./records";
+import { changesRecord, targetOf, type PluginStep } from "./steps";
+import { SHOWN_VALUE } from "./webApi";
+
+/** One whose change the tool can put together, because it knows the table. */
+export type ChangeStep = PluginStep & { table: string };
+
+/** The window does not know which one to take. */
+export const isForEveryTable = ({ message, table }: PluginStep): boolean => changesRecord(message) && !table;
+
+export const isChangeStep = (step: PluginStep | null): step is ChangeStep => step?.table != null && changesRecord(step.message);
+
+/** Whether Dataverse would call the step for a change of these columns. */
+export const listensTo = ({ message, filter }: PluginStep, columns: string[]): boolean =>
+    message !== "Update" || !filter.length || columns.some((name) => filter.includes(name));
+
+/** A column without a value is emptied, which is a change like every other. Problems also stand under "record" and "columns". */
+export function prepareChange({ message, table }: ChangeStep, record: string | null, columns: TypedInput[]): Prepared {
+    const problems: Prepared["problems"] = {};
+    const named = columns.flatMap((column, index) => {
+        if (!column.name) return [];
+        const { name, type } = column;
+        const of = column.table?.trim();
+        // Where the metadata leave the table open the user has chosen one, and still has to choose the record.
+        const isBegun = column.column?.table === null && of;
+        if (!column.value?.trim() && !isBegun) return [{ name, type, table: of, value: null }];
+        const problem = problemOf(column);
+        if (problem) problems[index] = problem;
+        return [{ name, type, table: of, value: problem ? null : written(column) }];
+    });
+    if (message !== "Create" && !record) problems.record = "id";
+    if (message !== "Delete" && !named.length) problems.columns = "columns";
+    return { inputs: targetOf(message, table, record, named), problems };
+}
+
+/** What a record holds, by the name of the column. Null for an empty one. */
+export type RecordValues = (column: Field) => string | null;
+
+export async function loadValues(client: DataverseClient, table: string, id: string): Promise<RecordValues> {
+    const { EntitySetName: set, PrimaryIdAttribute: key } = await loadTable(client, table);
+    const row = (await client.getJson(`${set}(${id})`)) as Record<string, string | number | boolean | null | undefined>;
+    // PPTB turns what it cannot read into an empty object.
+    if (!row[key]) throw new ProblemError("incomplete", `The answer of Dataverse is incomplete: ${set}(${id})`);
+    return ({ name, type }) => {
+        const key = type === "EntityReference" ? `_${name}_value` : name;
+        const value = row[key] ?? null;
+        if (value === null) return null;
+        const shown = row[`${key}@${SHOWN_VALUE}`];
+        if (type === "EntityReference") return String(shown ?? value);
+        return type === "Picklist" && shown ? `${value} (${shown})` : String(value);
+    };
+}

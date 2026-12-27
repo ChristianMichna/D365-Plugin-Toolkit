@@ -13,16 +13,16 @@ const approve = (value: unknown) => ({ action: "run", target: "con_ApproveOpport
 const CONTOSO = "6f1c2a40-0000-4000-8000-00000000acc0";
 const UPDATE = "Contoso.Sales.WatchAccount: Update of account";
 
-/** The project has a class that steps call. */
-const withSteps = ({ classes }: FakeWorld) => classes["Contoso.Sales"]!.push("Contoso.Sales.WatchAccount");
-
 const without = (api: string) => (world: FakeWorld) => (world.customApis = world.customApis.filter(({ uniquename }) => uniquename !== api));
 
 afterEach(disconnect);
 
 describe("list", () => {
     test("names what can be run and what it needs", async () => {
-        connect(without("con_PlanVisit"));
+        connect((world) => {
+            without("con_PlanVisit")(world);
+            world.classes["Contoso.Sales"]!.pop();
+        });
         expect(await resultOf({ action: "list" })).toEqual({
             environment: "Contoso",
             project: "Contoso.Sales",
@@ -79,7 +79,7 @@ describe("steps", () => {
     const update = { action: "run", target: UPDATE, record: CONTOSO, changes: [{ name: "telephone1", value: "030 12 34" }] };
 
     test("are listed with what sets them off and what they get", async () => {
-        connect(withSteps);
+        connect();
         const { targets } = (await resultOf({ action: "list" })) as { targets: Array<{ class: string }> };
         expect(targets.filter((each) => each.class.endsWith("WatchAccount"))).toEqual([
             {
@@ -102,7 +102,7 @@ describe("steps", () => {
     });
 
     test("run for a change of a record and tell what became of the target", async () => {
-        const { world } = connect(withSteps);
+        const { world } = connect();
         expect(await resultOf(update)).toMatchObject({
             outcome: "completed",
             target: [
@@ -126,7 +126,6 @@ describe("steps", () => {
     test("that are registered run with everything that is registered for them", async () => {
         const user = "11111111-0000-4000-8000-000000000001";
         const { world } = connect((each) => {
-            withSteps(each);
             Object.assign(each.steps[0]!, {
                 name: `${UPDATE} `,
                 mode: 1,
@@ -142,7 +141,7 @@ describe("steps", () => {
     });
 
     test("take the types of the columns from the environment", async () => {
-        const { world } = connect(withSteps);
+        const { world } = connect();
         const changes = [
             { name: "revenue", value: 1.5 },
             { name: "primarycontactid", value: SERVICE },
@@ -161,7 +160,6 @@ describe("steps", () => {
 
     test("warn when Dataverse would not call them", async () => {
         connect((world) => {
-            withSteps(world);
             world.steps[0]!.statecode = 1;
         });
         const { warnings } = (await resultOf({ ...update, changes: [{ name: "revenue", value: 1 }] })) as { warnings: string[] };
@@ -170,7 +168,6 @@ describe("steps", () => {
 
     test("can be described for a class that is not registered", async () => {
         const { world } = connect((each) => {
-            withSteps(each);
             each.steps = [];
         });
         const images = [{ alias: "after", type: "PostImage", columns: ["name"] }];
@@ -182,7 +179,7 @@ describe("steps", () => {
     });
 
     test("say which images they cannot have", async () => {
-        const { world } = connect(withSteps);
+        const { world } = connect();
         const images = [
             { alias: "before", type: "PreImage" },
             { alias: "after", type: "PostImage" },
@@ -216,9 +213,27 @@ describe("steps", () => {
         expect(world.asked.map((each) => (each as { message: string }).message)).toEqual(["Create", "Update", "Delete", "SetState", "SetState", "Update"]);
     });
 
+    test.each([
+        ["PreValidation", /Target lacks default values/],
+        [
+            "PreOperation",
+            /Target lacks owninguser, owningbusinessunit, statecode, statuscode, createdby, createdon, modifiedby, modifiedon, default values of other columns/,
+        ],
+        ["PostOperation", /Target lacks default values/],
+    ])("say what the Target of a new record lacks in %s", async (stage, message) => {
+        connect();
+        const trigger = { message: "Create", table: "account", stage };
+        // What the change sets itself is there.
+        const changes = [
+            { name: "accountid", value: SERVICE },
+            { name: "ownerid", table: "systemuser", value: SERVICE },
+        ];
+        const { warnings } = (await resultOf({ ...update, target: "WatchAccount", trigger, record: null, changes })) as { warnings: string[] };
+        expect(warnings).toEqual([expect.stringMatching(message)]);
+    });
+
     test("that are registered for every table have to be described with one", async () => {
         const { world } = connect((each) => {
-            withSteps(each);
             each.steps[0]!.sdkmessagefilterid = null;
             each.steps[1]!.sdkmessagefilterid = { primaryobjecttypecode: "none" };
         });
@@ -229,7 +244,6 @@ describe("steps", () => {
 
     test("with the same name are told apart by their ids", async () => {
         const { world } = connect((each) => {
-            withSteps(each);
             each.steps[1]!.name = UPDATE;
         });
         const ids = world.steps.map((each) => each.sdkmessageprocessingstepid);
@@ -249,14 +263,17 @@ describe("steps", () => {
         [{ trigger: "Update", target: "WatchAccount" }, /trigger must be an object/],
         [{ trigger: { message: "Update", table: "account" }, target: "WatchAccount" }, /stage must be one of PreValidation, PreOperation, PostOperation/],
         [{ trigger: { message: "Update", table: "accountx", stage: "PreOperation" }, target: "WatchAccount" }, /no table "accountx"/],
-        [{ trigger: { message: "Create", table: "account", stage: "PreOperation" }, target: "WatchAccount" }, /has no id yet/],
+        [
+            { trigger: { message: "Create", table: "account", stage: "PreOperation" }, target: "WatchAccount" },
+            /Leave out record\. To choose the id, name the id column of account in changes/,
+        ],
         [{ trigger: { message: "Update", stage: "PreOperation" }, target: "WatchAccount" }, /trigger needs table for Update/],
         [{ trigger: { message: "Updaet", stage: "PreOperation" }, target: "WatchAccount" }, /no message "Updaet"/],
         [{ changes: [{ name: "createdon", value: "2026-01-31T10:00:00Z" }] }, /"createdon" that can be set here/],
         [{ trigger: { message: "Update", table: "account", stage: "PreOperation", async: true }, target: "WatchAccount" }, /only a step in PostOperation/],
         [{ trigger: { message: "Assign", table: "account", stage: "PreOperation" }, target: "WatchAccount" }, /parameters of Assign in inputs/],
     ])("say what is wrong with %j", async (part, message) => {
-        const { world } = connect(withSteps);
+        const { world } = connect();
         expect(await errorOf({ ...update, ...part })).toMatch(message);
         expect(world.asked).toEqual([]);
     });
@@ -418,7 +435,7 @@ describe("run", () => {
     });
 
     test.each([
-        [{ target: "con_Nothing" }, /con_ApproveOpportunity, con_PlanVisit, Contoso.Sales.PlanVisitAgain/],
+        [{ target: "con_Nothing" }, /con_ApproveOpportunity, con_PlanVisit, .*: Update of account, Contoso.Sales.PlanVisitAgain/],
         [{ inputs: [] }, /required: Target/],
         [{ inputs: [{ name: "Target", value: "Contoso" }] }, /Target must be the complete id/],
         [{ inputs: [{ name: "target", value: FRAMEWORK }] }, /no input "target".*Target, Comment/],

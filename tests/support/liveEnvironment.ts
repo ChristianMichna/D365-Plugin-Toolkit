@@ -66,7 +66,13 @@ export async function createLiveEnvironment(url: string): Promise<LiveEnvironmen
     const send = async (method: string, path: string, body?: Record<string, unknown>) => {
         const response = await fetch(`${origin}/api/data/v9.2/${path}`, {
             method,
-            headers: { Authorization: `Bearer ${token}`, Accept: "application/json", "Content-Type": "application/json", "OData-Version": "4.0" },
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/json",
+                "Content-Type": "application/json",
+                "OData-Version": "4.0",
+                Prefer: 'odata.include-annotations="*"',
+            },
             ...(body && { body: JSON.stringify(body) }),
         });
         const text = await response.text();

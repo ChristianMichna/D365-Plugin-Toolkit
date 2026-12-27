@@ -17,12 +17,32 @@ interface FieldProps {
     problems: Record<string, InputProblem>;
     /** The definition of the Custom API names it. */
     isTableFixed?: boolean;
+    tables?: string[];
+    /** What an empty field stands for. */
+    empty?: string;
     describedBy: string;
     onChange: (input: TypedInput) => void;
 }
 
-function TableField({ label, table = "", onChange }: { label: string; table: string | undefined; onChange: (table: string) => void }) {
+interface TableFieldProps {
+    label: string;
+    table: string | undefined;
+    /** To choose from. Undefined where the user has to know it. */
+    tables?: string[];
+    onChange: (table: string) => void;
+}
+
+function TableField({ label, table = "", tables, onChange }: TableFieldProps) {
     const m = useMessages();
+    if (tables)
+        return (
+            <select className="field" aria-label={`${label}: ${m.form.pickTable}`} value={table} onChange={({ target }) => onChange(target.value)}>
+                <option value="">{m.form.pickTable}</option>
+                {tables.map((name) => (
+                    <option key={name}>{name}</option>
+                ))}
+            </select>
+        );
     return (
         <input
             className="field"
@@ -34,10 +54,10 @@ function TableField({ label, table = "", onChange }: { label: string; table: str
     );
 }
 
-function RecordInput({ client, input, label, isTableFixed, describedBy, onChange }: FieldProps) {
+function RecordInput({ client, input, label, isTableFixed, tables, describedBy, onChange }: FieldProps) {
     return (
         <div className="stack tight">
-            {!isTableFixed && <TableField label={label} table={input.table} onChange={(table) => onChange({ ...input, table, value: null })} />}
+            {!isTableFixed && <TableField label={label} table={input.table} tables={tables} onChange={(table) => onChange({ ...input, table, value: null })} />}
             <RecordField
                 client={client}
                 label={label}
@@ -78,6 +98,7 @@ function EntityInput({ client, input, label, place, problems, isTableFixed, desc
 export function InputField(props: FieldProps) {
     const m = useMessages();
     const { input, label, describedBy, onChange } = props;
+    const empty = props.empty ?? m.form.empty;
     const shared = { className: "field", "aria-label": label, "aria-describedby": describedBy };
     const set = (value: string) => onChange({ ...input, value });
     const value = input.value ?? "";
@@ -91,13 +112,21 @@ export function InputField(props: FieldProps) {
         case "Boolean":
             return (
                 <select {...shared} value={value} onChange={({ target }) => set(target.value)}>
-                    <option value="">{m.form.empty}</option>
+                    <option value="">{empty}</option>
                     <option value="true">{m.form.yes}</option>
                     <option value="false">{m.form.no}</option>
                 </select>
             );
         case "DateTime":
-            return <input {...shared} type="datetime-local" step={1} value={value} onChange={({ target }) => set(target.value)} />;
+            return (
+                <input
+                    {...shared}
+                    type={input.column?.behavior === "DateOnly" ? "date" : "datetime-local"}
+                    step={1}
+                    value={value}
+                    onChange={({ target }) => set(target.value)}
+                />
+            );
         case "StringArray":
             return (
                 <textarea
@@ -111,9 +140,9 @@ export function InputField(props: FieldProps) {
                 />
             );
         case "String":
-            return <textarea {...shared} rows={1} placeholder={m.form.empty} value={value} onChange={({ target }) => set(target.value)} />;
+            return <textarea {...shared} rows={1} placeholder={empty} value={value} onChange={({ target }) => set(target.value)} />;
         default:
-            return <input {...shared} placeholder={m.form.empty} value={value} onChange={({ target }) => set(target.value)} />;
+            return <input {...shared} placeholder={empty} value={value} onChange={({ target }) => set(target.value)} />;
     }
 }
 

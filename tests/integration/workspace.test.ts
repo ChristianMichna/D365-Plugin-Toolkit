@@ -21,6 +21,7 @@ async function openProject(change?: (world: FakeWorld) => void) {
     const opened = open(change);
     await opened.state().open();
     await opened.state().chooseFolder();
+    await vi.waitFor(() => expect(opened.state().callers.status).not.toBe("loading"));
     return opened;
 }
 
@@ -62,16 +63,18 @@ test("finds the plug-in project, its newest build and the Custom APIs that call 
     });
     // Neither the project of the tests nor a library without the SDK.
     expect(state().projects).toMatchObject({ value: [{ name: "Contoso.Sales" }] });
-    const { build, apis } = state();
-    if (build.status !== "ready" || apis.status !== "ready") throw new Error("not ready");
+    const { build, callers } = state();
+    if (build.status !== "ready" || callers.status !== "ready") throw new Error("not ready");
     expect(build.value).toMatchObject({ assembly: "Contoso.Sales", version: "1.5.0.0", dll: `${BIN}\\Debug\\net462\\Contoso.Sales.dll`, missing: [] });
     // Sent along without being asked, because the helper has named it.
     expect(build.value.dependencies).toEqual([`${BIN}\\Debug\\net462\\Contoso.Pricing.dll`]);
-    expect(targetsOf(build.value, apis.value).map((target) => [nameOf(target), target.api?.name])).toEqual([
+    expect(targetsOf(build.value, callers.value).map((target) => [nameOf(target), target.api?.name])).toEqual([
         ["ApproveOpportunity", "con_ApproveOpportunity"],
         ["PlanVisit", "con_PlanVisit"],
+        ["WatchAccount", undefined],
+        ["WatchAccount", undefined],
     ]);
-    expect(apis.value[0]?.fields).toEqual([
+    expect(callers.value.apis[0]?.fields).toEqual([
         { name: "Target", label: "Opportunity", type: "EntityReference", table: "opportunity", isOptional: false },
         { name: "Comment", label: "Comment", type: "String", table: null, isOptional: true },
     ]);
@@ -93,7 +96,7 @@ test("a Custom API of a table gets the record it is called for", async () => {
             .slice(1)
             .map((api) => ({ ...api, bindingtype: 1, boundentitylogicalname: "account", CustomAPIRequestParameters: [] }));
     });
-    expect(state().apis).toMatchObject({ value: [{ fields: [{ name: "Target", type: "EntityReference", table: "account" }] }] });
+    expect(state().callers).toMatchObject({ value: { apis: [{ fields: [{ name: "Target", type: "EntityReference", table: "account" }] }] } });
 });
 
 test("names the files a build lacks", async () => {
@@ -145,10 +148,54 @@ test("a build whose description comes late still gets its Custom APIs", async ()
         expect(state().build).toMatchObject({ status: "failed", reason: "timeLimit" });
         await vi.advanceTimersByTimeAsync(31_000);
         expect(state().build.status).toBe("ready");
-        expect(state().apis).toMatchObject({ status: "ready", value: [{ name: "con_ApproveOpportunity" }, { name: "con_PlanVisit" }] });
+        expect(state().callers).toMatchObject({ status: "ready", value: { apis: [{ name: "con_ApproveOpportunity" }, { name: "con_PlanVisit" }] } });
     } finally {
         vi.useRealTimers();
     }
+});
+
+test("an old answer about the steps does not take the place of a newer one", async () => {
+    const { host, state, world } = await openProject();
+    const getJson = host.client.getJson.bind(host.client);
+    let answerLate = () => {};
+    const held = new Promise<void>((resolve) => (answerLate = resolve));
+    host.client.getJson = async (url) => {
+        const answer = await getJson(url);
+        if (url.startsWith("sdkmessageprocessingsteps")) await held;
+        return answer;
+    };
+    const first = state().findCallers();
+    await Promise.resolve();
+    host.client.getJson = getJson;
+    world.steps[0]!.configuration = "Ring";
+    await state().findCallers();
+    answerLate();
+    await first;
+    expect(state().callers).toMatchObject({ value: { steps: [{ configuration: null }, { configuration: "Ring" }] } });
+});
+
+test("the known steps stay when the environment does not answer once", async () => {
+    const { host, state } = await openProject();
+    host.client.getJson = () => Promise.reject(new Error("503"));
+    await state().findCallers();
+    expect(state().callers).toMatchObject({ status: "ready", value: { steps: [{}, {}] } });
+});
+
+test("another look in the background leaves a failure in view until there is an answer", async () => {
+    const { host, state, world } = await openProject();
+    const getJson = host.client.getJson.bind(host.client);
+    await state().selectProject(null);
+    host.client.getJson = () => Promise.reject(new Error("503"));
+    await state().chooseFolder();
+    await vi.waitFor(() => expect(state().callers.status).toBe("failed"));
+    world.files.get(`${BIN}\\Debug\\net462\\Contoso.Sales.dll`)!.changedAt += 1000;
+    await state().refresh();
+    expect(state().callers.status).toBe("failed");
+    host.client.getJson = getJson;
+    const looking = state().findCallers(true);
+    expect(state().callers.status).toBe("failed");
+    await looking;
+    expect(state().callers.status).toBe("ready");
 });
 
 test("the time limit of a second try takes nothing away that the first one has brought", async () => {
@@ -167,7 +214,7 @@ test("the time limit of a second try takes nothing away that the first one has b
         void state().selectProject(state().project);
         for (const seconds of [6, 25, 10]) {
             await vi.advanceTimersByTimeAsync(seconds * 1_000);
-            expect([state().build.status, state().apis.status]).toEqual(["ready", "ready"]);
+            expect([state().build.status, state().callers.status]).toEqual(["ready", "ready"]);
         }
     } finally {
         vi.useRealTimers();
@@ -190,12 +237,12 @@ test("the Custom APIs of a project that was left do not reach the next one", asy
         if (answers.length === 0) await new Promise<void>((resolve) => answers.push(resolve));
         return answer;
     };
-    const slow = state().loadApis();
+    const slow = state().findCallers();
     await vi.waitFor(() => expect(answers).toHaveLength(1));
     await state().selectProject(null);
     answers[0]!();
     await slow;
-    expect(state().apis).toEqual({ status: "idle" });
+    expect(state().callers).toEqual({ status: "idle" });
 });
 
 test("changes nothing in an environment it was not opened for", async () => {

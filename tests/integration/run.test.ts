@@ -19,14 +19,14 @@ async function openRuns(change: (world: FakeWorld) => void = () => {}) {
     const workspace = createWorkspaceStore(host);
     await workspace.getState().open();
     await workspace.getState().chooseFolder();
-    await vi.waitFor(() => expect(workspace.getState().apis.status).toBe("ready"));
+    await vi.waitFor(() => expect(workspace.getState().callers.status).toBe("ready"));
     const store = createRunStore(host, workspace.getState());
-    const { build, apis } = workspace.getState();
-    if (build.status !== "ready" || apis.status !== "ready") throw new Error("not ready");
-    const target = targetsOf(build.value, apis.value)[0]!;
+    const { build, callers } = workspace.getState();
+    if (build.status !== "ready" || callers.status !== "ready") throw new Error("not ready");
+    const target = targetsOf(build.value, callers.value)[0]!;
     const input = (id: string): Input[] => [{ name: "Target", type: "EntityReference", table: "opportunity", value: id }];
     const start = async (id: string, keep = false) => {
-        await store.getState().start({ target, inputs: input(id), keep });
+        await store.getState().start({ target, inputs: input(id), record: null, keep });
         return store.getState().runs[0]!;
     };
     return { world, host, workspace, store, start };

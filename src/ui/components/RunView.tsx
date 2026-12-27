@@ -2,7 +2,9 @@
 import { useState } from "react";
 import type { Failure } from "../../app/loadable";
 import type { Run } from "../../app/runStore";
+import type { ChangedColumn } from "../../core/recording";
 import { nameOf } from "../../core/run";
+import type { PluginStep } from "../../core/steps";
 import { fileName } from "../file";
 import { useMessages } from "../i18n";
 import { CodeView } from "./CodeView";
@@ -11,10 +13,38 @@ import { FailureNote } from "./LoadState";
 import { Timeline } from "./Timeline";
 import { ValuesPanel } from "./ValuesPanel";
 
+function Values({ label, of }: { label: string; of: ChangedColumn[] }) {
+    const m = useMessages();
+    return (
+        <dl className="outputs" aria-label={label}>
+            {of.map(({ name, text }) => (
+                <div key={name}>
+                    <dt>{name}</dt>
+                    <dd>{text ?? m.step.removed}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+/** What a step before saving has made of the change. After it that has no effect any more, and other messages have no columns. */
+function TargetChange({ step, target }: { step: PluginStep; target: ChangedColumn[] }) {
+    const m = useMessages().step;
+    if (step.stage === "PostOperation" || !["Create", "Update"].includes(step.message)) return <p className="hint">{m.seeCalls}</p>;
+    if (!target.length) return <p className="hint">{m.sameTarget}</p>;
+    return (
+        <>
+            <p className="hint">{m.changedTarget}</p>
+            <Values label={m.changedTarget} of={target} />
+        </>
+    );
+}
+
 function Result({ run, onChange }: { run: Run; onChange: () => void }) {
     const m = useMessages();
     const { recording } = run;
-    const { crash, outputs, steps } = recording;
+    const { crash, outputs, target, steps } = recording;
+    const { step: trigger } = run.target;
     const step = crash && crash.origin.step !== null ? steps[crash.origin.step] : undefined;
     const isKept = run.keep && !crash;
     return (
@@ -34,19 +64,9 @@ function Result({ run, onChange }: { run: Run; onChange: () => void }) {
                         {m.result.reported} {crash.message}
                     </p>
                 )}
-                {!crash &&
-                    (outputs.length ? (
-                        <dl className="outputs" aria-label={m.result.outputs}>
-                            {outputs.map(({ name, text }) => (
-                                <div key={name}>
-                                    <dt>{name}</dt>
-                                    <dd>{text}</dd>
-                                </div>
-                            ))}
-                        </dl>
-                    ) : (
-                        <p className="hint">{m.result.noOutputs}</p>
-                    ))}
+                {!crash && trigger && <TargetChange step={trigger} target={target} />}
+                {!crash && outputs.length > 0 && <Values label={m.result.outputs} of={outputs} />}
+                {!crash && !outputs.length && !trigger && <p className="hint">{m.result.noOutputs}</p>}
             </div>
             <span className="pill">{m.ms(recording.durationMs)}</span>
             <span className={isKept ? "pill warn" : "pill good"}>
@@ -73,9 +93,10 @@ export function RunView({ run, failure, onChange }: Props) {
     const { steps, crash } = recording;
     const [view, setView] = useState<"code" | "timeline">(steps.length ? "code" : "timeline");
     const [step, setStep] = useState(() => {
-        // The first line that does something, and not in the base class that most projects have in front of their own code.
+        // The first line that does something, and neither the constructor nor the base class that most projects have in front of their own code.
         const first = steps.findIndex(
-            ({ method, file, line }) => method.startsWith(`${nameOf(run.target)}.`) && run.sources[file]?.lines[line - 1]?.trim() !== "{",
+            ({ method, file, line }) =>
+                method.startsWith(`${nameOf(run.target)}.`) && !method.endsWith(".ctor") && run.sources[file]?.lines[line - 1]?.trim() !== "{",
         );
         return crash?.origin.step ?? Math.max(first, 0);
     });

@@ -28,11 +28,17 @@ public class DemoTests
     }
 
     [Fact]
-    public void The_step_in_the_demo_is_what_the_helper_answers()
+    public void The_steps_in_the_demo_are_what_the_helper_answers()
     {
-        var request = StepTests.Run("Update", 20, StepTests.Change(("telephone1", "030 12 34")), StepTests.Before);
-        request.Step.Id = Sandbox.StepId.ToString();
-        Check("watchAccount.json", Written(new Sandbox().Record(request).Raw));
+        static void Step(string name, string message, Input target)
+        {
+            var request = StepTests.Run(message, 20, target, StepTests.Before);
+            request.Step.Id = Sandbox.StepId.ToString();
+            Check(name, Written(new Sandbox().Record(request).Raw));
+        }
+        Step("watchPhone.json", "Update", StepTests.Change(("telephone1", "030 12 34")));
+        Step("watchName.json", "Update", StepTests.Change(("name", "Northwind")));
+        Step("watchDelete.json", "Delete", new Input { Name = "Target", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() });
     }
 
     static void Check(string name, string answer)

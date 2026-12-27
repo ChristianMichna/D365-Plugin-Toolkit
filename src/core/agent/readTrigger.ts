@@ -1,10 +1,23 @@
 /** The step an AI describes for a class that is not registered, and the change it wants to make. */
+import { listensTo } from "../change";
 import { loadColumns } from "../columns";
 import type { Input } from "../helper";
 import { similarTo } from "../names";
 import type { DataverseClient } from "../ports";
 import { loadTable } from "../records";
-import { changesRecord, IMAGE_TYPES, loadMessage, missingImages, STAGES, targetOf, type PluginStep, type Stage, type StepImage } from "../steps";
+import {
+    changesRecord,
+    IMAGE_TYPES,
+    imagesOf,
+    lacksOf,
+    loadMessage,
+    namesRecord,
+    STAGES,
+    targetOf,
+    type PluginStep,
+    type Stage,
+    type StepImage,
+} from "../steps";
 import { idIn } from "../webApi";
 import { checkKeys, isObject, readInputs, type Json } from "./readInputs";
 
@@ -77,7 +90,8 @@ export async function readChange(client: DataverseClient, step: PluginStep, inpu
         throw new Error("This step is registered for every table. Name its class in target, and describe the step in trigger, with the table to run it for.");
     if (inputs !== undefined) throw new Error("A step on Create, Update or Delete takes record and changes in place of inputs.");
     const id = typeof record === "string" ? idIn(record) : null;
-    if (message === "Create" && record !== undefined) throw new Error("A new record has no id yet. Leave out record.");
+    if (message === "Create" && record !== undefined)
+        throw new Error(`Nothing is there yet that Create could change. Leave out record. To choose the id, name the id column of ${table} in changes.`);
     if (message !== "Create" && !id) throw new Error(`record must be the complete id of the record of ${table} that changes.`);
     if (message === "Delete") {
         if (changes !== undefined) throw new Error("Deleting a record changes no columns. Leave out changes.");
@@ -95,17 +109,24 @@ export async function readChange(client: DataverseClient, step: PluginStep, inpu
     return targetOf(message, table, id, readInputs(changes, columns, unknown));
 }
 
+/** In the Target of a new record from PreOperation on. */
+const SET_BY_DATAVERSE = ["ownerid", "owninguser", "owningbusinessunit", "statecode", "statuscode", "createdby", "createdon", "modifiedby", "modifiedon"];
+
 /** Why Dataverse would not call the step like this, or would do more than the run. */
 export function warningsOfStep(step: PluginStep, inputs: Input[]): string[] {
     const { message, filter, isActive, stage } = step;
-    const missing = missingImages(step, inputs).map(({ alias, moment }) => `${alias} (${moment})`);
+    const missing = imagesOf(step, namesRecord(inputs)).flatMap(({ alias, moment, isMissing }) => (isMissing ? [`${alias} (${moment})`] : []));
     const changed = inputs[0]?.items?.map(({ name }) => name) ?? [];
+    const gap = lacksOf(step);
+    const lacks = [
+        ...(gap === "system" ? SET_BY_DATAVERSE.filter((name) => !changed.includes(name)) : []),
+        ...(gap ? ["default values of other columns"] : []),
+    ];
     return [
         ...(isActive ? [] : ["This step is switched off in the environment. The run calls it all the same."]),
-        ...(message === "Update" && filter.length && !changed.some((name) => filter.includes(name))
-            ? [`Dataverse would not call this step for these changes. It only listens to ${filter.join(", ")}.`]
-            : []),
+        ...(!listensTo(step, changed) ? [`Dataverse would not call this step for these changes. It only listens to ${filter.join(", ")}.`] : []),
         ...(missing.length ? [`The run has no record from that moment for these images, so the plug-in does not get them: ${missing.join(", ")}.`] : []),
+        ...(lacks.length ? [`Unlike in Dataverse, the Target lacks ${lacks.join(", ")}. Code that reads them here is not wrong.`] : []),
         ...(stage === "PostOperation" && !changesRecord(step.message)
             ? [`The run does not carry out ${message} itself, so the plug-in finds the environment as it was before.`]
             : []),

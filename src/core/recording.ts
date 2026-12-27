@@ -36,7 +36,7 @@ interface Output {
 }
 
 /** What a step has made of a column of its target before saving. Without a text it has removed it. */
-interface ChangedColumn {
+export interface ChangedColumn {
     name: string;
     type: string | null;
     text: string | null;

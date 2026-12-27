@@ -2,6 +2,7 @@
 import { beforeAll, expect, test } from "vitest";
 import type { WorkspaceHost } from "../../src/app/workspaceStore";
 import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../src/core/build";
+import { loadValues } from "../../src/core/change";
 import { loadColumns } from "../../src/core/columns";
 import { loadCustomApis } from "../../src/core/customApis";
 import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
@@ -10,6 +11,7 @@ import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
 import { readSources, runTarget } from "../../src/core/run";
 import { loadMessage, loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
+import { idIn } from "../../src/core/webApi";
 
 export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files"> {
     /** Of the sample builds. */
@@ -26,13 +28,13 @@ export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): 
     return runTarget(host.files, host.actions, build, { className: "Contoso.Sales.PlanVisit", api: null, step: null }, inputs, keep);
 };
 
-/** Runs WatchAccount as a step that gets a new phone number. */
-export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage): Promise<Recording> {
+/** Runs WatchAccount as a step that gets a new phone number, of the account of the host or of a new one with this id. */
+export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage, newId?: string): Promise<Recording> {
     const step: PluginStep = {
         id: null,
         name: "Watch",
         className: "Contoso.Sales.WatchAccount",
-        message: "Update",
+        message: newId ? "Create" : "Update",
         table: "account",
         stage,
         isAsync: false,
@@ -42,7 +44,10 @@ export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage
         images: [stage === "PostOperation" ? { alias: "after", type: 1, columns: null } : { alias: "before", type: 0, columns: ["name", "telephone1"] }],
         isActive: true,
     };
-    const inputs = targetOf(step.message, "account", host.account.id, [{ name: "telephone1", type: "String", value: "030 12 34" }]);
+    const inputs = targetOf(step.message, "account", newId ? null : host.account.id, [
+        { name: "telephone1", type: "String", value: "030 12 34" },
+        ...(newId ? [{ name: "accountid", type: "Guid" as const, value: newId }] : []),
+    ]);
     return runTarget(host.files, host.actions, build, { className: step.className, api: null, step }, inputs, false);
 }
 
@@ -95,6 +100,22 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             ["EntityReference", null],
             ["Picklist", null],
         ]);
+        const ofContact = await loadColumns(host.client, "contact", false);
+        const kindOf = (wanted: string) => ofContact.flatMap(({ name, type, behavior }) => (name === wanted ? [type, behavior] : []));
+        expect(["birthdate", "lastonholdtime"].map(kindOf)).toEqual([
+            ["DateTime", "DateOnly"],
+            ["DateTime", undefined],
+        ]);
+    });
+
+    test("a record says what its columns hold", async () => {
+        const { id, name } = host.account;
+        const valueOf = await loadValues(host.client, "account", id);
+        const columns = new Map((await loadColumns(host.client, "account", false)).map((column) => [column.name, column]));
+        expect(["name", "primarycontactid"].map((column) => valueOf(columns.get(column)!))).toEqual([name, null]);
+        expect(valueOf(columns.get("statuscode")!)).toMatch(/^1 \(.+\)$/);
+        // The name, and not the id.
+        expect(idIn(valueOf(columns.get("ownerid")!) ?? "")).toBeNull();
     });
 
     test("a record is found by its name and by its id", async () => {

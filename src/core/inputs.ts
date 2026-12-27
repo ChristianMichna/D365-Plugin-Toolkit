@@ -7,9 +7,11 @@ import { idIn } from "./webApi";
 export interface TypedInput extends Input {
     recordName?: string;
     items?: TypedInput[];
+    /** What the metadata say, for a column of a known table. */
+    column?: Field;
 }
 
-export type InputProblem = "required" | "number" | "ambiguous" | "whole" | "id" | "date" | "table" | "name";
+export type InputProblem = "required" | "number" | "ambiguous" | "whole" | "id" | "date" | "table" | "name" | "columns";
 
 const WHOLE = /^-?\d+$/;
 const LARGEST = 2 ** 31;
@@ -43,7 +45,7 @@ export function problemOf({ type, value, table }: Input): InputProblem | null {
 }
 
 /** The value the way the helper reads it, whatever the language of the user is. */
-export function written({ type, value }: Input): string | null {
+export function written({ type, value, column }: TypedInput): string | null {
     const text = value?.trim() ?? "";
     switch (type) {
         case "Decimal":
@@ -51,7 +53,8 @@ export function written({ type, value }: Input): string | null {
         case "Money":
             return text.replace(",", ".");
         case "DateTime":
-            return new Date(text).toISOString();
+            // Dataverse keeps both kinds without a time zone. A day alone is one in UTC for JavaScript.
+            return new Date(column?.behavior === "TimeZoneIndependent" ? `${text}Z` : text).toISOString();
         case "Guid":
         case "EntityReference":
         case "Entity":

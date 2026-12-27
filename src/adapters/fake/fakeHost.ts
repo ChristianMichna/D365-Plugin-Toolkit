@@ -43,10 +43,15 @@ function createClient(world: FakeWorld): DataverseClient {
         if (set === "EntityDefinitions") return Object.keys(world.columns).map((LogicalName) => ({ LogicalName }));
         if (set === "sdkmessages") return world.messages;
         if (set === "sdkmessageprocessingsteps") return world.steps;
-        const [, table, lookups] =
-            /^EntityDefinitions\(LogicalName='(\w+)'\)\/Attributes(\/Microsoft\.Dynamics\.CRM\.LookupAttributeMetadata)?$/.exec(set) ?? [];
+        const [, table, kind] =
+            /^EntityDefinitions\(LogicalName='(\w+)'\)\/Attributes(?:\/Microsoft\.Dynamics\.CRM\.(Lookup|DateTime)AttributeMetadata)?$/.exec(set) ?? [];
         const columns = table === undefined ? [] : (world.columns[table] ?? []);
-        if (lookups) return columns.flatMap((LogicalName) => (world.lookups[LogicalName] ? [{ LogicalName, Targets: world.lookups[LogicalName] }] : []));
+        if (kind === "Lookup")
+            return columns.flatMap((LogicalName) => (world.lookups[LogicalName] ? [{ LogicalName, Targets: world.lookups[LogicalName] }] : []));
+        if (kind)
+            return columns
+                .filter((name) => world.types[name] === "DateTime")
+                .map((LogicalName) => ({ LogicalName, DateTimeBehavior: { Value: world.behaviors[LogicalName] ?? "UserLocal" } }));
         if (table !== undefined)
             return columns.map((LogicalName) => ({
                 LogicalName,
@@ -76,6 +81,14 @@ function createClient(world: FakeWorld): DataverseClient {
                 if (!table) throw new Error(`Could not find an entity with name ${name}: the entity with a name = '${name}' does not exist.`);
                 return select({ EntitySetName: table.set, PrimaryNameAttribute: table.name, PrimaryIdAttribute: table.key }, options.get("$select") ?? "");
             }
+            const [, set = "", id] = /^(\w+)\(([\w-]+)\)$/.exec(path) ?? [];
+            if (id) {
+                const { key, rows } = Object.values(world.tables).find((table) => table.set === set) ?? { key: "", rows: [] };
+                const row = rows.find((each) => each[key] === id);
+                if (!row) throw new Error(`${set} With Id = ${id} Does Not Exist`);
+                // As it is now. What changes later only another query knows.
+                return { ...row };
+            }
             const filter = options.get("$filter");
             const rows = rowsOf(path).filter((row) => !filter || matches(row, filter));
             const order = options.get("$orderby");
@@ -101,10 +114,13 @@ function answer(world: FakeWorld, request: HelperRequest): string {
     if (request.do === "names") return world.names;
     world.asked.push(request);
     const run = world.runs.find(
-        ({ className, record }) => className === request.className && (!record || request.inputs.some(({ value }) => value === record)),
+        ({ className, record, fits }) =>
+            className === request.className &&
+            (!record || request.inputs.some(({ value }) => value === record)) &&
+            (fits?.(request.message, request.inputs) ?? true),
     );
     if (!run) throw new Error("The demo has no recording for this input.");
-    return run.recording;
+    return run.adapt?.(run.recording, request.inputs) ?? run.recording;
 }
 
 function createActions(world: FakeWorld): DataverseActions {

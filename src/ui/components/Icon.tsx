@@ -12,6 +12,7 @@ const PATHS = {
     search: "M7 2.5a4.5 4.5 0 1 1 0 9a4.5 4.5 0 0 1 0-9M10.5 10.5L14 14",
     code: "M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5",
     folder: "M2 4h4.500l1.500 1.500H14V13H2z",
+    info: "M8 2a6 6 0 1 1 0 12a6 6 0 0 1 0-12M8 7.5v3.5M8 5v.1",
     chat: "M2.500 3h11v8H7l-3 2.500V11H2.500z",
 };
 export type IconName = keyof typeof PATHS;

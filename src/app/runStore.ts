@@ -1,10 +1,11 @@
 /** The runs of this window. They hold real data, so they are gone when the window closes. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { KnownBuild } from "../core/build";
-import { prepareInputs, type TypedInput } from "../core/inputs";
+import type { TypedInput } from "../core/inputs";
 import type { DataverseActions, ProjectFiles } from "../core/ports";
+import type { FoundRecord } from "../core/records";
 import type { Recording } from "../core/recording";
-import { readSources, runTarget, type Source, type Target } from "../core/run";
+import { prepare, readSources, runTarget, type Source, type Target } from "../core/run";
 import { loaded, type Failure } from "./loadable";
 import { RUN_LIMIT_MS } from "./within";
 
@@ -12,6 +13,8 @@ interface Order {
     target: Target;
     /** As the user has entered them. */
     inputs: TypedInput[];
+    /** The one whose change sets a step off. */
+    record: FoundRecord | null;
     /** The user wants to keep what the run writes. */
     keep: boolean;
 }
@@ -66,7 +69,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
                     actions,
                     build,
                     order.target,
-                    prepareInputs(order.inputs, order.target.api?.fields).inputs,
+                    prepare(order.target, order.inputs, order.record?.id ?? null).inputs,
                     order.keep,
                 );
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };

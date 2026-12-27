@@ -3,6 +3,7 @@ import type { Run } from "../../app/runStore";
 import type { WorkspaceState } from "../../app/workspaceStore";
 import type { KnownBuild } from "../../core/build";
 import { idOf, nameOf, type Target } from "../../core/run";
+import type { PluginStep } from "../../core/steps";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { LoadState } from "./LoadState";
@@ -21,7 +22,15 @@ interface Props {
 
 export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow }: Props) {
     const m = useMessages();
-    const { apis } = workspace;
+    const { callers } = workspace;
+    /** What tells a step from others that stand for the same change: the first of these that none of them shares. */
+    const differenceOf = (step: PluginStep): string | null => {
+        const steps = targets.flatMap((target) => target.step ?? []);
+        const twins = steps.filter((each) => nameOf(each) === nameOf(step) && (["message", "table", "stage"] as const).every((key) => each[key] === step[key]));
+        if (twins.length < 2) return null;
+        const facts = (of: PluginStep) => [of.filter.join(", ") || m.step.everyChange, of.className, of.name, of.id];
+        return facts(step).find((fact, index) => twins.filter((each) => facts(each)[index] === fact).length === 1) ?? null;
+    };
     const group = (title: string, of: Target[]) =>
         of.length > 0 && (
             <div className="stack tight" role="group" aria-label={title}>
@@ -30,7 +39,14 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                     <button key={idOf(target)} type="button" className="row" aria-pressed={target === selected} onClick={() => onSelect(target)}>
                         <span className="row-text">
                             <span>{nameOf(target)}</span>
-                            <span className="technical">{idOf(target)}</span>
+                            {target.step ? (
+                                <span className="secondary">
+                                    {m.step.on(target.step.message, target.step.table)}, {target.step.stage}
+                                </span>
+                            ) : (
+                                <span className="technical">{idOf(target)}</span>
+                            )}
+                            {target.step && <span className="secondary whole">{differenceOf(target.step)}</span>}
                         </span>
                     </button>
                 ))}
@@ -40,16 +56,20 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
         <nav className="panel side" aria-label={m.list.title}>
             {build.missing.length > 0 && <p className="notice">{m.list.missing(build.missing.join(", "))}</p>}
             {!targets.length && <p className="notice">{m.list.noClasses}</p>}
-            <LoadState of={apis} onRetry={() => void workspace.loadApis()} />
-            {(apis.status === "ready" || apis.status === "failed") && (
+            <LoadState of={callers} onRetry={() => void workspace.findCallers()} />
+            {(callers.status === "ready" || callers.status === "failed") && (
                 <>
                     {group(
                         m.list.customApis,
                         targets.filter(({ api }) => api),
                     )}
                     {group(
+                        m.list.steps,
+                        targets.filter(({ step }) => step),
+                    )}
+                    {group(
                         m.list.others,
-                        targets.filter(({ api }) => !api),
+                        targets.filter(({ api, step }) => !api && !step),
                     )}
                 </>
             )}
@@ -65,7 +85,10 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                                 <Icon name={crash ? "close" : "check"} />
                             </span>
                             <span className="row-text">
-                                <span>{nameOf(run.target)}</span>
+                                <span>
+                                    {nameOf(run.target)}
+                                    {run.target.step && `, ${run.target.step.message}`}
+                                </span>
                                 <span className="secondary">
                                     {crash ? m.list.crashed(step === null ? null : (steps[step]?.line ?? null)) : m.list.succeeded}
                                 </span>

@@ -1,7 +1,10 @@
 /** English, and the shape of every catalogue. */
+import type { DateBehavior } from "../../core/customApis";
 import type { Problem } from "../../core/errors";
 import type { InputType } from "../../core/helper";
 import type { InputProblem } from "../../core/inputs";
+import type { Stage } from "../../core/steps";
+import { shownMoment } from "./moment";
 
 const count = (number: number) => number.toLocaleString("en");
 
@@ -24,6 +27,13 @@ const inputProblems: Record<InputProblem, string> = {
     date: "Enter a date with a time.",
     table: "Enter the logical name of the table, like account.",
     name: "Give the input a name.",
+    columns: "Pick at least one column that changes.",
+};
+
+const when: Record<Stage, string> = {
+    PreValidation: "before saving (PreValidation)",
+    PreOperation: "before saving (PreOperation)",
+    PostOperation: "after saving (PostOperation)",
 };
 
 const types: Record<InputType, string> = {
@@ -89,6 +99,7 @@ export const en = {
     list: {
         title: "What to run",
         customApis: "Custom APIs",
+        steps: "Plug-in steps",
         others: "Other plug-in classes",
         noClasses: "This build has no plug-in class.",
         runs: "Runs",
@@ -100,7 +111,7 @@ export const en = {
     form: {
         title: (name: string) => `Run ${name}`,
         fromApi: (name: string) => `The inputs come from the Custom API ${name}.`,
-        own: "No Custom API in this environment calls this class, so you name the inputs yourself.",
+        own: "No Custom API and no step in this environment calls this class, so you name the inputs yourself.",
         noInputs: "It takes no inputs.",
         required: "required",
         optional: "optional",
@@ -111,6 +122,7 @@ export const en = {
         collection: "The tool cannot fill in lists of records yet. The code gets no value here.",
         id: "Id (empty for a new record)",
         table: "Table (logical name)",
+        pickTable: "Pick a table",
         addColumn: "Add column",
         addInput: "Add input",
         name: "Name",
@@ -129,6 +141,65 @@ export const en = {
         checkInputs: "Some inputs are not right yet.",
         failed: "The run did not start or has no recording.",
         mayHaveWritten: "If the code did run, its data may be in the environment now. Look there before you run it again.",
+    },
+    step: {
+        on: (message: string, table: string | null) => (table ? `${message} of ${table}` : message),
+        when,
+        atOnce: "synchronous",
+        later: "asynchronous",
+        everyTable:
+            "This step is registered for every table. The window cannot try it yet, because it does not know which table to take. An AI can do it through PPTB's MCP server.",
+        record: "Record",
+        changes: "Changed columns",
+        columns: "Columns of the new record",
+        isTarget: "The plug-in gets them as Target.",
+        emptiesHint: "An empty value empties the column.",
+        column: "Column",
+        pickColumn: "Pick a column",
+        listened: "This step listens to",
+        others: "Other columns",
+        all: "Columns",
+        searchColumn: "Search by name",
+        now: "Now in the environment",
+        next: "New value",
+        emptied: "Empty",
+        gets: "What your plug-in gets",
+        count: (number: number) => (number === 1 ? "1 column" : `${count(number)} columns`),
+        withOthers: (number: number) => `${number === 1 ? "1 column" : `${count(number)} columns`} of yours, plus columns of Dataverse`,
+        allColumns: "All columns",
+        registered: "Name",
+        listens: "Listens to",
+        everyChange: "Every change",
+        missing: "Missing",
+        missingImages: "Images are missing",
+        missingHint: "The trial has no record from that moment. Your plug-in does not find them.",
+        reference: "Reference to the record",
+        user: "User",
+        me: "You",
+        system: "SYSTEM, as in Dataverse",
+        otherUser: "The user of the step",
+        goodToKnow: "Good to know",
+        nothingStays: "Nothing is saved",
+        beforeSaving: "The run ends after your plug-in. You see how it has changed the Target.",
+        lacks: "The Target is not complete",
+        lacksHint: {
+            system: "Unlike in Dataverse, it lacks the owner, status, users, times and default values, unless you enter them.",
+            defaults: "Unlike in Dataverse, it lacks default values of other columns.",
+        },
+        beforeDelete: "The run ends after your plug-in, before the record would be deleted.",
+        afterSaving: "The tool makes the change first, so that your plug-in finds it in the environment. Afterwards everything is rolled back.",
+        operationMissing: (message: string) =>
+            `Name the parameters of ${message} yourself, such as Target. The tool does not carry out ${message}, so your plug-in finds the environment as it was before.`,
+        async: "It does not run later",
+        asyncHint: "Dataverse would call this step in the background. The trial runs it at once.",
+        alone: "Other steps do not run",
+        aloneHint: "Only this plug-in is tried, not the others that are registered for the same change.",
+        isOff: "This step is switched off in the environment. You can try it all the same.",
+        notCalled: (columns: string) => `Dataverse would not call this step for your change. It only listens to: ${columns}.`,
+        changedTarget: "The plug-in has changed the Target:",
+        sameTarget: "The plug-in has not changed the Target.",
+        seeCalls: "What the plug-in has read and written is in the timeline.",
+        removed: "(taken out)",
     },
     types,
     inputProblems,
@@ -188,6 +259,7 @@ export const en = {
         table: "Calls of this run",
     },
     ms: (number: number) => (number < 1000 ? `${number} ms` : `${(number / 1000).toFixed(1)} s`),
+    moment: (iso: string, behavior?: DateBehavior) => shownMoment("en", iso, behavior),
     time: (at: number) => new Date(at).toLocaleTimeString("en", { hour: "numeric", minute: "2-digit" }),
 };
 

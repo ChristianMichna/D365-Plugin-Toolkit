@@ -1,10 +1,10 @@
 /** Everything a run needs: the environment with the helper, and the build of a project. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { describeBuild, findBuild, findProjects, canBeCompleted, type KnownBuild, type Project } from "../core/build";
-import { loadCustomApis, type CustomApi } from "../core/customApis";
 import { isDev } from "../core/environment";
 import { installHelper, loadHelperState, removeHelper, type HelperState } from "../core/helper";
 import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../core/ports";
+import { loadCallers, type Callers } from "../core/run";
 import { failureOf, loaded, type Loadable } from "./loadable";
 import { QUERY_LIMIT_MS, RUN_LIMIT_MS } from "./within";
 
@@ -32,7 +32,7 @@ export interface WorkspaceState {
     projects: Loadable<Project[]>;
     project: Project | null;
     build: Loadable<KnownBuild>;
-    apis: Loadable<CustomApi[]>;
+    callers: Loadable<Callers>;
     /** Looks at the environment anew. */
     open: () => Promise<void>;
     checkHelper: () => Promise<void>;
@@ -42,12 +42,15 @@ export interface WorkspaceState {
     selectProject: (project: Project | null) => Promise<void>;
     /** Takes over what has been built since. Rejects when there is nothing to run now, and the build from before stays in view. */
     refresh: () => Promise<KnownBuild>;
-    loadApis: () => Promise<void>;
+    /** @param inBackground The user has not asked for it, so that nothing moves until there is an answer. */
+    findCallers: (inBackground?: boolean) => Promise<void>;
 }
 
 const FOLDER = "folder";
 
 export function createWorkspaceStore({ client, actions, files, localStore, loadEnvironment }: WorkspaceHost): StoreApi<WorkspaceState> {
+    /** How often the callers were asked for. Only the last answer counts. */
+    let asked = 0;
     return createStore<WorkspaceState>((set, get) => {
         /** Of the helper. What is there afterwards is up to the environment to say, also after an error. */
         const change = async (work: Promise<void>) => {
@@ -65,8 +68,8 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             const value = await describeBuild(files, actions, newest);
             if (get().project !== project) return value;
             set({ build: { status: "ready", value } });
-            // With a new build often comes a new Custom API.
-            void get().loadApis();
+            // With a new build often comes a new Custom API or step.
+            void get().findCallers(get().callers.status === "failed");
             return value;
         };
         return {
@@ -76,7 +79,7 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
             projects: { status: "idle" },
             project: null,
             build: { status: "idle" },
-            apis: { status: "idle" },
+            callers: { status: "idle" },
             async open() {
                 set({ place: { status: "loading" } });
                 const environment = await loaded(QUERY_LIMIT_MS, loadEnvironment());
@@ -101,7 +104,7 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                     if (!folder) return;
                     // Only a convenience for the next time.
                     void localStore.set(FOLDER, folder).catch(() => {});
-                    set({ projects: { status: "loading" }, project: null, build: { status: "idle" }, apis: { status: "idle" } });
+                    set({ projects: { status: "loading" }, project: null, build: { status: "idle" }, callers: { status: "idle" } });
                     const projects = await findProjects(files, folder);
                     set({ projects: { status: "ready", value: projects } });
                     const [only, ...others] = projects;
@@ -111,7 +114,7 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 }
             },
             async selectProject(project) {
-                set({ project, build: { status: project ? "loading" : "idle" }, apis: { status: "idle" } });
+                set({ project, build: { status: project ? "loading" : "idle" }, callers: { status: "idle" } });
                 if (!project) return;
                 const build = await loaded(QUERY_LIMIT_MS, readBuild(project));
                 // An answer that comes late can still make it ready, and an earlier try may have done so already.
@@ -122,13 +125,15 @@ export function createWorkspaceStore({ client, actions, files, localStore, loadE
                 if (!project) throw new Error("No project is open.");
                 return readBuild(project);
             },
-            async loadApis() {
-                const { build, project, apis: before } = get();
+            async findCallers(inBackground = false) {
+                const { build, project, callers: before } = get();
                 if (build.status !== "ready") return;
                 // The known ones stay in view until the new ones are there.
-                if (before.status !== "ready") set({ apis: { status: "loading" } });
-                const apis = await loaded(QUERY_LIMIT_MS, loadCustomApis(client, build.value.assembly));
-                if (get().project === project) set({ apis });
+                if (before.status !== "ready" && !inBackground) set({ callers: { status: "loading" } });
+                const turn = ++asked;
+                const callers = await loaded(QUERY_LIMIT_MS, loadCallers(client, build.value.assembly));
+                // Nor are they lost when the environment does not answer once.
+                if (turn === asked && get().project === project && (before.status !== "ready" || callers.status === "ready")) set({ callers });
             },
         };
     });

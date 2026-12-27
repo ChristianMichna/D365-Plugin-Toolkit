@@ -7,14 +7,15 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 ## State
 
-The tool runs the class behind a Custom API, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
+The tool runs the class behind a Custom API, a registered plug-in step, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
 every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself and read what
-happened. Next come the steps of plug-ins and saved test cases.
+happened. Next come catching a real call and saved test cases.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
-2. **Choose the folder** of your project. The tool finds the newest build and the Custom APIs that call it. It reads files only there, and writes none.
+2. **Choose the folder** of your project. The tool finds the newest build, and the Custom APIs and steps that call it. It reads files only there, and writes none.
 3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
+   For a step you pick a record and the columns that change. That is always a trial. The result shows what a step before saving has made of the `Target`.
 
 The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes.
 
@@ -35,12 +36,13 @@ The helper (`helper/`) is a small Custom API. It gets a build with the call and
 
 For a step on Create, Update or Delete, the helper plays the part of Dataverse: it takes the images from the record, and hands over `Target`, stage, user and
 configurations. Before a step in PostOperation it really makes the change, inside the transaction that is rolled back, so that the code finds it, and adds the
-owner, status, users and times that Dataverse sets to `Target`. Before that, these are missing, and default values of other columns always are. Other plug-ins
-stay out of that change, and your user needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). From PreOperation on, a step on
-Delete runs as SYSTEM like in Dataverse, or as the user it is registered for. The secure configuration is never in the request or the recording as a whole:
-there it says "(secure configuration)". A part of it that the plug-in takes out can still show, and one of less than four characters always does. A new record
-can use up a number of an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` cannot be run, because a list of records cannot be entered yet.
-For every other message the plug-in runs without the operation itself, with the parameters it is given.
+owner, status, users and times that Dataverse sets to `Target`. An Update already has user and time in PreOperation, except in elastic and virtual tables.
+Before a new record is saved, these are missing, and default values of its other columns always are. Other plug-ins stay out of that change, and your user
+needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). From PreOperation on, a step on Delete runs as SYSTEM like in
+Dataverse, or as the user it is registered for. The secure configuration is never in the request or the recording as a whole: there it says "(secure
+configuration)". A part of it that the plug-in takes out can still show, and one of less than four characters always does. A new record can use up a number of
+an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` cannot be run, because a list of records cannot be entered yet. For every other message
+the plug-in runs without the operation itself, with the parameters it is given.
 
 What it cannot do: roll back a call of another service or what the code writes to an elastic or virtual table (Dataverse has no transaction there, and the helper
 refuses to make the change of a step in one), and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a

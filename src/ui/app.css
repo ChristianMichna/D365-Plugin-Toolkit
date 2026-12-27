@@ -309,6 +309,11 @@ textarea.field {
     display: block;
 }
 
+.row-text > .whole {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+
 .plain {
     display: flex;
     flex-direction: column;
@@ -522,6 +527,81 @@ textarea.field {
     grid-template-columns: minmax(100px, 1fr) minmax(120px, 1fr) minmax(0, 2fr) auto;
     gap: 8px;
     align-items: start;
+}
+
+.changes {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.changes th {
+    padding: 0 8px 6px 0;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+}
+
+.changes th:last-child {
+    width: 38px;
+}
+
+.changes td {
+    padding: 4px 8px 4px 0;
+    vertical-align: top;
+}
+
+.changes td:last-child {
+    padding-right: 0;
+}
+
+.changes .before {
+    padding-top: 13px;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.before div {
+    max-height: 60px;
+    overflow: auto;
+}
+
+.facts {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.facts > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.facts dt {
+    color: var(--text-secondary);
+}
+
+.facts dd {
+    font-weight: 600;
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.note {
+    display: flex;
+    gap: 10px;
+}
+
+.note .icon {
+    margin-top: 2px;
+    color: var(--accent-text);
+}
+
+.note > span {
+    display: flex;
+    flex-direction: column;
 }
 
 /* A run */
