@@ -75,6 +75,10 @@ export interface Source {
     isNewer: boolean;
 }
 
+/** The names of those that were written after the build. */
+export const newerFiles = (sources: Record<string, Source>): string[] =>
+    Object.entries(sources).flatMap(([path, { isNewer }]) => (isNewer ? [path.replace(/.*[\\/]/, "")] : []));
+
 /** The files a run went through. One the tool cannot read is missing: it lies outside the folder, or on the computer that has built it. */
 export async function readSources(files: FileReader, { steps }: Recording, builtAt: number): Promise<Record<string, Source>> {
     const paths = [...new Set(steps.map(({ file }) => file))];

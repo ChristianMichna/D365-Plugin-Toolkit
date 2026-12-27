@@ -7,7 +7,7 @@ import type { TypedInput } from "../core/inputs";
 import type { DataverseActions, ProjectFiles } from "../core/ports";
 import type { FoundRecord } from "../core/records";
 import type { Recording } from "../core/recording";
-import { idOf, prepare, readSources, runTarget, type Source, type Target } from "../core/run";
+import { idOf, newerFiles, prepare, readSources, runTarget, type Source, type Target } from "../core/run";
 import { loaded, type Failure, type Loadable } from "./loadable";
 import { RUN_LIMIT_MS } from "./within";
 
@@ -31,11 +31,13 @@ export interface Run extends Order {
 
 /** What became of the last try to run something. */
 export interface Attempt {
-    /** Of the build. Null when there is no recording. */
+    /** Of the build. Null when there was none to run. */
     builtAt: number | null;
     run: number | null;
     outcome: Outcome | null;
     failure: Failure | null;
+    /** The files the run went through that were written after the build. */
+    newer: string[];
 }
 
 export interface RunState {
@@ -86,24 +88,28 @@ const MOST_RUNS = 20;
 
 export function createRunStore({ files, actions }: { files: ProjectFiles; actions: DataverseActions }, workspace: Workspace): StoreApi<RunState> {
     let last = 0;
+    /** Every test case needs its last run and the one before, to compare them. */
+    let most = MOST_RUNS;
     return createStore<RunState>((set, get) => {
         const run = async (order: Order): Promise<Loadable<Run>> => {
             set({ current: order });
+            let builtAt: number | null = null;
             const work = async (): Promise<Run> => {
                 const build = await workspace.refresh();
+                builtAt = build.builtAt;
                 const at = Date.now();
                 const recording = await runTarget(files, actions, build, order.target, sent(order), order.keep);
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
             };
             const done = await loaded(RUN_LIMIT_MS, work());
-            const { attempts, runs } = get();
+            const { attempts, runs, shown } = get();
             const attempt: Attempt =
                 done.status === "ready"
-                    ? { builtAt: done.value.build.builtAt, run: done.value.id, outcome: outcomeOf(done.value.recording), failure: null }
-                    : { builtAt: null, run: null, outcome: null, failure: done as Extract<typeof done, { status: "failed" }> };
+                    ? { builtAt, run: done.value.id, outcome: outcomeOf(done.value.recording), failure: null, newer: newerFiles(done.value.sources) }
+                    : { builtAt, run: null, outcome: null, failure: done as Extract<typeof done, { status: "failed" }>, newer: [] };
             set({
                 attempts: { ...attempts, [keyOf(order)]: attempt },
-                ...(done.status === "ready" && { runs: [done.value, ...runs].slice(0, MOST_RUNS) }),
+                ...(done.status === "ready" && { runs: [done.value, ...runs].filter(({ id }, index) => index < most || id === shown) }),
             });
             return done;
         };
@@ -126,6 +132,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             },
             async startAll(orders) {
                 if (get().current) return;
+                most = Math.max(MOST_RUNS, 2 * orders.length);
                 let hasFailed = false;
                 for (const order of orders) hasFailed = (await run({ ...order, keep: false })).status === "failed" || hasFailed;
                 set({ current: null });

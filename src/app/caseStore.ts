@@ -1,6 +1,6 @@
 /** The test cases of the build that is open. The user saves them, and they stay on this computer. */
 import { createStore, type StoreApi } from "zustand/vanilla";
-import { changeCases, loadCases, type Outcome, type TestCase } from "../core/cases";
+import { changeCases, loadCases, type TestCase } from "../core/cases";
 import type { LocalStore } from "../core/ports";
 import { failureOf, type Failure, type Loadable } from "./loadable";
 import type { WorkspaceState } from "./workspaceStore";
@@ -13,7 +13,7 @@ export interface CaseState {
     load: () => Promise<void>;
     /** False when that did not work. */
     save: (testCase: Omit<TestCase, "id">) => Promise<boolean>;
-    expect: (id: string, expected: Outcome) => Promise<boolean>;
+    update: (id: string, changed: Partial<Omit<TestCase, "id">>) => Promise<boolean>;
     remove: (id: string) => Promise<boolean>;
 }
 
@@ -47,7 +47,7 @@ export function createCaseStore(localStore: LocalStore, workspace: StoreApi<Work
                 if (owner()?.assembly === of.assembly) set({ cases });
             },
             save: (testCase) => change((cases) => [...cases, { ...testCase, id: crypto.randomUUID() }]),
-            expect: (id, expected) => change((cases) => cases.map((each) => (each.id === id ? { ...each, expected } : each))),
+            update: (id, changed) => change((cases) => cases.map((each) => (each.id === id ? { ...each, ...changed } : each))),
             remove: (id) => change((cases) => cases.filter((each) => each.id !== id)),
         };
     });

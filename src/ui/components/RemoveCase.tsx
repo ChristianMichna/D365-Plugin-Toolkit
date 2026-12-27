@@ -1,0 +1,22 @@
+/** Deletes a test case. It cannot be undone, so it takes a second click. */
+import { useState } from "react";
+import { useMessages } from "../i18n";
+import { Icon } from "./Icon";
+
+export function RemoveCase({ name, onRemove }: { name: string; onRemove: () => void }) {
+    const { cases: m } = useMessages();
+    const [isAsked, setAsked] = useState(false);
+    const label = isAsked ? m.removeNow : m.remove;
+    return (
+        <button
+            type="button"
+            className="button"
+            aria-label={`${label}: ${name}`}
+            onBlur={() => setAsked(false)}
+            onClick={() => (isAsked ? onRemove() : setAsked(true))}
+        >
+            <Icon name="trash" />
+            {label}
+        </button>
+    );
+}

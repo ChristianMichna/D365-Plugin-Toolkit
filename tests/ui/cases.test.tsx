@@ -1,7 +1,7 @@
 /** Test cases: inputs that are saved, and run again with every new build. */
 import { screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
-import { correct } from "../../src/adapters/fake/demoWorld";
+import { correct, ROOT } from "../../src/adapters/fake/demoWorld";
 import { openProject, result } from "../support/openWindow";
 
 type Opened = Awaited<ReturnType<typeof openProject>>;
@@ -43,7 +43,7 @@ test("runs all saved cases again with a new build, and says which ones still com
 
     for (const run of world.runs) run.recording = run.recording.replaceAll('"type":"int","text":"2"', '"type":"int","text":"3"');
     await click("Alle starten");
-    await waitFor(() => expect(rowOf("Umsatz über dem Limit")).toHaveTextContent(/^Umsatz über dem LimitNicht wie erwartet: ApprovalCount = 3/));
+    await waitFor(() => expect(rowOf("Umsatz über dem Limit")).toHaveTextContent(/^Umsatz über dem LimitNicht wie erwartet: ApprovalCount = 3 statt 2$/));
     await click(/^Umsatz über dem Limit/);
     expect(screen.getByRole("heading", { name: "ApproveOpportunity starten" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Target: Service contract" })).toBeVisible();
@@ -51,6 +51,15 @@ test("runs all saved cases again with a new build, and says which ones still com
     expect(result()).toHaveTextContent("ApprovalCount3");
     await click("Ab jetzt dieses Ergebnis erwarten");
     await waitFor(() => expect(rowOf("Umsatz über dem Limit")).toHaveTextContent("Wie erwartet"));
+
+    // What the code writes counts as well.
+    for (const run of world.runs) run.recording = run.recording.replaceAll("Approval 1: ", "Release 1: ");
+    await click("Alle starten");
+    await waitFor(() =>
+        expect(rowOf("Umsatz über dem Limit")).toHaveTextContent(
+            'Nicht wie erwartet: Create task: subject: "Release 1: Service contract" statt subject: "Approval 1: Service contract"',
+        ),
+    );
 });
 
 test("keeps the cases on the computer, for this environment only", async () => {
@@ -66,8 +75,8 @@ test("keeps the cases on the computer, for this environment only", async () => {
     await opened.click(/^Vertrag/);
     expect(screen.getByRole("button", { name: "Target: Service contract" })).toBeVisible();
 
-    await opened.click("Löschen");
-    await opened.click("Endgültig löschen");
+    await opened.click("Löschen: Vertrag");
+    await opened.click("Endgültig löschen: Vertrag");
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Vertrag/ })).toBeNull());
 });
 
@@ -94,25 +103,75 @@ test("expects a refusal when the user wants that, and what a step makes of its T
     expect(screen.getByRole("checkbox", { name: /telephone1 = "04077"/ })).toBeChecked();
 });
 
-test("says when a case cannot run any more or was not saved", async () => {
+test("a case whose inputs do not fit any more can be corrected, and one without a target deleted", async () => {
     const opened = await openProject();
-    await opened.pickRecord("Target", "Service contract");
-    await save(opened, "Vertrag");
-    const { world, host, click } = opened;
-    world.customApis[0]!.CustomAPIRequestParameters[1]!.isoptional = false;
-    window.dispatchEvent(new Event("focus"));
-    await waitFor(() => expect(rowOf("Vertrag")).toHaveTextContent(/Eingaben passen nicht mehr/));
-    world.customApis.shift();
-    window.dispatchEvent(new Event("focus"));
-    await waitFor(() => expect(rowOf("Vertrag")).toHaveTextContent("Was er startet, gibt es nicht mehr."));
+    const { world, click, user, pickRecord } = opened;
+    await pickRecord("Target", "Service contract");
+    await user.type(screen.getByRole("textbox", { name: "Comment" }), "rush");
+    await save(opened, "Eilig");
+    const lookAgain = () => window.dispatchEvent(new Event("focus"));
+
+    // Its value would silently be left out.
+    world.customApis[0]!.CustomAPIRequestParameters[1]!.uniquename = "Remark";
+    lookAgain();
+    await waitFor(() => expect(rowOf("Eilig")).toHaveTextContent(/Eingaben passen nicht mehr/));
     await click("Alle starten");
     expect(world.asked).toHaveLength(0);
+    await click(/^Eilig/);
+    await user.type(screen.getByRole("textbox", { name: "Remark" }), "rush");
+    expect(box().getByText("Testfall „Eilig“, mit anderen Eingaben")).toBeVisible();
+    await click("Diese Eingaben darin speichern");
+    await waitFor(() => expect(rowOf("Eilig")).toHaveTextContent("Mit diesem Build noch nicht gelaufen"));
+
+    // It finds the class again under another Custom API.
+    world.customApis[0]!.uniquename = "con_Approve";
+    lookAgain();
+    await screen.findByText("con_Approve");
+    await click("Alle starten");
+    await waitFor(() => expect(rowOf("Eilig")).toHaveTextContent("Wie erwartet"));
+    expect(world.asked).toMatchObject([{ message: "con_Approve", inputs: [{ name: "Target" }, { name: "Remark", value: "rush" }] }]);
+
+    world.classes["Contoso.Sales"]!.shift();
+    correct(world);
+    lookAgain();
+    expect(await list().findByText("Was er startet, gibt es nicht mehr.")).toBeVisible();
+    await click("Löschen: Eilig");
+    await click("Endgültig löschen: Eilig");
+    await waitFor(() => expect(list().queryByText("Eilig")).toBeNull());
+});
+
+test("warns when the code is newer than the build, and keeps the name when a case was not saved", async () => {
+    const opened = await openProject();
+    const { world, host, click, user, pickRecord, start } = opened;
+    await start("Service contract");
+    await save(opened, "Vertrag");
+    world.files.get(`${ROOT}\\Sales\\ApproveOpportunity.cs`)!.changedAt = Date.now();
+    await click("Alle starten");
+    expect(await list().findByText(/^Der Code wurde nach diesem Build geändert \(ApproveOpportunity\.cs\)/)).toBeVisible();
 
     host.localStore.set = () => Promise.reject(new Error("Disk full"));
     await click(/^PlanVisit/);
-    await opened.pickRecord("Account", "Contoso ?6f");
+    await pickRecord("Account", "Contoso ?6f");
     await click("Als Testfall speichern");
-    await opened.user.type(screen.getByRole("textbox", { name: "Name des Testfalls" }), "Besuch{Enter}");
+    await user.type(screen.getByRole("textbox", { name: "Name des Testfalls" }), "Vertrag");
+    expect(screen.getByText("Es gibt schon einen Testfall mit diesem Namen.")).toBeVisible();
+    await user.type(screen.getByRole("textbox", { name: "Name des Testfalls" }), " 2{Enter}");
     expect(await screen.findByText("Disk full")).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Name des Testfalls" })).toHaveValue("Besuch");
+    expect(screen.getByRole("textbox", { name: "Name des Testfalls" })).toHaveValue("Vertrag 2");
+});
+
+test("ids of new records and dates may be others in every run", async () => {
+    const opened = await openProject();
+    const { world, click, pickRecord } = opened;
+    await click(/^PlanVisit/);
+    await pickRecord("Account", "Contoso ?6f");
+    await click("Probelauf starten");
+    await screen.findByRole("status");
+    await click("Als Testfall speichern");
+    expect(screen.getByRole("checkbox", { name: /Visit = task der neue Datensatz, Open = 0, 1 × Create task/ })).toBeChecked();
+    await opened.user.type(screen.getByRole("textbox", { name: "Name des Testfalls" }), "Besuch{Enter}");
+    for (const run of world.runs) run.recording = run.recording.replaceAll("c0a80000-", "c0a80009-").replaceAll("2027-01-08 UTC", "2027-02-01 09:30:00 UTC");
+    await click("Alle starten");
+    await waitFor(() => expect(list().getByText("1 von 1 wie erwartet")).toBeVisible());
+    expect(world.asked).toHaveLength(2);
 });

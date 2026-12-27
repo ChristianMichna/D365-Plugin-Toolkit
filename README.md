@@ -18,7 +18,7 @@ happened and compare two runs. Inputs can be saved as test cases and run again a
    "Compare with earlier run" then puts both runs next to each other: what has changed in the code, what came of it, and the line after which they went different ways.
    For a step you pick a record and the columns that change. That is always a trial. The result shows what a step before saving has made of the `Target`.
 4. **Save test cases.** "Save as test case" keeps the inputs, and the result if you want it to be the same every time: the outputs, the changes of the `Target` and
-   the calls that write. "Run all" tries them with the newest build, always as trials, and says which ones do not come out as expected.
+   what the code writes in the environment. The ids of new records, dates and the order of the calls do not count. "Run all" tries them with the newest build, always as trials, and says which ones do not come out as expected.
 
 The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes. Test cases stay in
 the settings of PPTB on your computer, one list for each environment and project, with the values you have entered and the results you expect.

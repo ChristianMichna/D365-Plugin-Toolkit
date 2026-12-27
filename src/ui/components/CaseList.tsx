@@ -1,14 +1,15 @@
 /** The saved test cases, and what became of each with the build as it is now. */
 import type { CaseState } from "../../app/caseStore";
-import { tellOutcome, type KnownCase } from "../cases";
+import { tellDifferences, type KnownCase } from "../cases";
 import { useMessages, type Messages } from "../i18n";
 import { Icon } from "./Icon";
 import { LoadState } from "./LoadState";
+import { RemoveCase } from "./RemoveCase";
 
 interface Props {
     store: CaseState;
     cases: KnownCase[];
-    /** The one with the inputs in view. */
+    /** The one in view. */
     selected: KnownCase | null;
     isRunning: boolean;
     onOpen: (known: KnownCase) => void;
@@ -18,48 +19,59 @@ interface Props {
 function tell({ state }: KnownCase, m: Messages): string {
     if (state.kind === "failed") return state.failure.reason === "error" ? state.failure.message : m.problems[state.failure.reason];
     if (state.kind === "expected") return m.cases.asExpected;
-    if (state.kind === "other") return m.cases.other(tellOutcome(state.outcome, m));
+    if (state.kind === "other") return m.cases.other(tellDifferences(state.differences, m));
     return m.cases[state.kind];
+}
+
+function Case({ known }: { known: KnownCase }) {
+    const m = useMessages();
+    const { kind } = known.state;
+    const mark = kind === "expected" ? "good" : kind === "open" ? "" : "bad";
+    return (
+        <>
+            <span className={`mark ${mark}`}>
+                <Icon name={mark === "good" ? "check" : mark ? "close" : "save"} />
+            </span>
+            <span className="row-text">
+                <span>{known.testCase.name}</span>
+                <span className="secondary whole">{tell(known, m)}</span>
+            </span>
+        </>
+    );
 }
 
 export function CaseList({ store, cases, selected, isRunning, onOpen, onRunAll }: Props) {
     const m = useMessages();
-    const done = cases.filter(({ state }) => state.kind !== "open");
+    const isDone = cases.every(({ state }) => state.kind !== "open");
     const good = cases.filter(({ state }) => state.kind === "expected");
+    const newer = [...new Set(cases.flatMap((known) => known.newer))];
     return (
         <div className="stack tight" role="group" aria-label={m.cases.title}>
             <h2 className="label">{m.cases.title}</h2>
             <LoadState of={store.cases} onRetry={() => void store.load()} />
             {store.cases.status === "ready" && !cases.length && <p className="hint">{m.cases.none}</p>}
-            {cases.map((known) => {
-                const { testCase, state } = known;
-                const mark = state.kind === "expected" ? "good" : state.kind === "open" ? "" : "bad";
-                return (
-                    <button
-                        key={testCase.id}
-                        type="button"
-                        className="row"
-                        aria-pressed={known === selected}
-                        disabled={state.kind === "gone"}
-                        onClick={() => onOpen(known)}
-                    >
-                        <span className={`mark ${mark}`}>
-                            <Icon name={mark === "good" ? "check" : mark ? "close" : "save"} />
-                        </span>
-                        <span className="row-text">
-                            <span>{testCase.name}</span>
-                            <span className="secondary whole">{tell(known, m)}</span>
-                        </span>
+            {newer.length > 0 && <p className="notice">{m.cases.isNewer(newer.join(", "))}</p>}
+            {cases.map((known) =>
+                known.order ? (
+                    <button key={known.testCase.id} type="button" className="row" aria-pressed={known === selected} onClick={() => onOpen(known)}>
+                        <Case known={known} />
                     </button>
-                );
-            })}
+                ) : (
+                    <div key={known.testCase.id} className="case-gone">
+                        <div className="line">
+                            <Case known={known} />
+                        </div>
+                        {known.state.kind === "gone" && <RemoveCase name={known.testCase.name} onRemove={() => void store.remove(known.testCase.id)} />}
+                    </div>
+                ),
+            )}
             {cases.length > 0 && (
                 <div className="case-foot">
                     <button type="button" className="button" disabled={isRunning} onClick={onRunAll}>
                         <Icon name="play" />
                         {isRunning ? m.cases.running : m.cases.runAll}
                     </button>
-                    {done.length === cases.length && <span className="secondary">{m.cases.passed(good.length, cases.length)}</span>}
+                    {isDone && <span className="secondary">{m.cases.passed(good.length, cases.length)}</span>}
                 </div>
             )}
         </div>

@@ -461,6 +461,14 @@ textarea.field {
     overflow-wrap: anywhere;
 }
 
+.case-gone {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 6px 10px;
+}
+
 .case-foot {
     display: flex;
     flex-wrap: wrap;

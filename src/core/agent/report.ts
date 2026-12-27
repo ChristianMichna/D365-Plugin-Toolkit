@@ -1,5 +1,5 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
-import { isExpected, outcomeOf, type Outcome } from "../cases";
+import { differencesOf, outcomeOf, type Fact, type Outcome } from "../cases";
 import { compareRuns, type ComparedRun, type Comparison } from "../compare";
 import { isSameText, type ChangedLine } from "../matching";
 import { shortName } from "../paths";
@@ -112,28 +112,6 @@ export function summaryOf(run: AgentRun) {
         caught: caught.slice(0, MOST_TRACES).map(({ step, type, message }) => ({ ...placeOf(run, step), type, message: cut(message, SHORT) })),
         steps: steps.length,
     });
-}
-
-/** How a test case ended. What was expected is only of interest when something else came of it. */
-export function caseReport(run: AgentRun, expected: Outcome | null) {
-    const { crash } = run.recording;
-    const outcome = outcomeOf(run.recording);
-    const isAsExpected = isExpected(expected, outcome);
-    const tell = ({ error, values, calls }: Outcome) =>
-        compact({
-            error: cutOrNull(error, LONG),
-            values: Object.fromEntries(values.map(({ name, text }) => [name, cutOrNull(text, SHORT)])),
-            calls,
-        });
-    return {
-        run: run.id,
-        result: isAsExpected ? "asExpected" : "otherResult",
-        ...(!isAsExpected && {
-            expected: expected ? tell(expected) : "no error",
-            got: tell(outcome),
-            ...(crash && { errorAt: placeOf(run, crash.origin.step) }),
-        }),
-    };
 }
 
 /** The names in the code that the environment does not have. */
@@ -258,6 +236,29 @@ function differences(before: NamedText[], after: NamedText[], plain: Comparison[
         const type = was?.type && is?.type && was.type !== is.type ? { before: was.type, after: is.type } : null;
         return other || type ? [compact({ name, type, ...other })] : [];
     });
+}
+
+/** How a test case ended, and what is not as expected. @param known Warnings the answer already has. */
+export function caseReport(run: AgentRun, expected: Outcome | null, known: string[]) {
+    const { crash } = run.recording;
+    const found = differencesOf(expected, outcomeOf(run.recording));
+    const textOf = (fact: Fact | null) => fact && (fact.text ?? "(removed)");
+    const differences = found.slice(0, MOST_OTHERS).map(({ kind, expected, got }) => {
+        const { before, after } = others(textOf(expected), textOf(got)) ?? {};
+        const type = expected?.type !== got?.type && expected && got ? { expected: expected.type, got: got.type } : null;
+        const none = kind === "error" ? "no error" : "(missing)";
+        return compact({ [kind]: (expected ?? got)?.name || null, type, expected: expected ? before : none, got: got ? after : none });
+    });
+    return {
+        run: run.id,
+        result: found.length ? "otherResult" : "asExpected",
+        ...compact({
+            warnings: run.warnings.filter((each) => !known.includes(each)),
+            differences,
+            moreDifferences: found.length - differences.length || null,
+            errorAt: found.length && crash ? placeOf(run, crash.origin.step) : null,
+        }),
+    };
 }
 
 /** The calls that only one of the runs has made, and those of both that asked or got something else. */

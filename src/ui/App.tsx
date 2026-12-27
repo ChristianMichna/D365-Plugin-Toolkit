@@ -4,7 +4,7 @@ import { bindToEnvironment } from "../app/boundHost";
 import { createCaseStore } from "../app/caseStore";
 import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
-import { outcomeOf } from "../core/cases";
+import { caseTarget, outcomeOf } from "../core/cases";
 import { isForEveryTable } from "../core/change";
 import { idOf, prepare, targetsOf, type Target } from "../core/run";
 import { knownCases, type KnownCase } from "./cases";
@@ -72,8 +72,8 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
     const cases = useStore(stores.cases);
     const [selected, setSelected] = useState<Target | null>(null);
     const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-    /** How often a test case was opened, which fills the form anew. */
-    const [opened, setOpened] = useState(0);
+    /** The test case the user has opened last, and how often one was opened, which fills the form anew. */
+    const [opened, setOpened] = useState<{ id: string | null; count: number }>({ id: null, count: 0 });
     const [isSetup, setSetup] = useState(false);
     const m = useMessages();
 
@@ -115,44 +115,48 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
 
     /** With the step or the Custom API as it is now. */
     const again = (run: Run) => void runs.start({ ...run, target: targets.find((each) => keyOf(each) === keyOf(run.target)) ?? run.target });
-    const known = cases.cases.status === "ready" && build ? knownCases(cases.cases.value, targets, runs.attempts, build.builtAt) : [];
+    const known =
+        cases.cases.status === "ready" && build
+            ? knownCases(cases.cases.value, targets, workspace.callers.status === "ready", runs.attempts, build.builtAt)
+            : [];
     /** What the form or the run in view would send. */
     const order = shown ?? (target && draft && { target, ...draft });
     const key = order && orderKey(order);
-    const knownCase = known.find((each) => each.key === key) ?? null;
+    const sameCase = known.find((each) => each.key === key && each.order?.isFit);
+    const openedCase = known.find((each) => each.testCase.id === opened.id && order && each.order && keyOf(each.order.target) === keyOf(order.target));
     const attempt = runs.attempts[key ?? ""];
     const outcome = shown ? outcomeOf(shown.recording) : attempt?.builtAt === build?.builtAt ? (attempt?.outcome ?? null) : null;
+    const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);
     const canBeSaved =
         order !== null &&
         !(order.target.step && isForEveryTable(order.target.step)) &&
         !Object.keys(prepare(order.target, order.inputs, order.record?.id ?? null).problems).length;
-    const lastRun = shown ? null : ofProject.find(({ id }) => id === attempt?.run);
-    const caseBox = order && canBeSaved && cases.cases.status === "ready" && (
+    const caseBox = order && cases.cases.status === "ready" && (
         <CaseBox
             key={key}
             store={cases}
-            order={{ target: idOf(order.target), className: order.target.className, inputs: order.inputs, record: order.record }}
+            order={canBeSaved ? { of: caseTarget(order.target), inputs: order.inputs, record: order.record } : null}
             outcome={outcome}
-            known={knownCase}
+            known={sameCase ?? openedCase ?? null}
+            isChanged={!sameCase}
             names={known.map(({ testCase }) => testCase.name)}
             onShowRun={outcome && lastRun ? () => runs.show(lastRun.id) : null}
         />
     );
+    const runAll = () =>
+        void runs.startAll(
+            known.flatMap(({ order, testCase }) => (order?.isFit ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [])),
+        );
+    const select = (each: Target) => {
+        setSelected(each);
+        setOpened({ ...opened, id: null });
+        runs.show(null);
+    };
     const openCase = ({ testCase, order }: KnownCase) => {
         if (!order) return;
         setDrafts({ ...drafts, [keyOf(order.target)]: { inputs: order.typed, record: testCase.record, keep: false } });
-        setOpened(opened + 1);
         select(order.target);
-    };
-    const runAll = () => {
-        const orders = known.flatMap(({ order, testCase }) =>
-            order && !Object.keys(order.problems).length ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [],
-        );
-        void runs.startAll(orders);
-    };
-    const select = (each: Target) => {
-        setSelected(each);
-        runs.show(null);
+        setOpened({ id: testCase.id, count: opened.count + 1 });
     };
     return (
         <div className="app">
@@ -175,10 +179,20 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                         runs={ofProject}
                         shown={[shown, compared].flatMap((run) => run ?? [])}
                         onSelect={select}
-                        onShow={(run) => runs.show(run.id)}
+                        onShow={(run) => {
+                            setOpened({ ...opened, id: null });
+                            runs.show(run.id);
+                        }}
                     >
                         {areCallersKnown && (
-                            <CaseList store={cases} cases={known} selected={knownCase} isRunning={runs.current !== null} onOpen={openCase} onRunAll={runAll} />
+                            <CaseList
+                                store={cases}
+                                cases={known}
+                                selected={sameCase ?? openedCase ?? null}
+                                isRunning={runs.current !== null}
+                                onOpen={openCase}
+                                onRunAll={runAll}
+                            />
                         )}
                     </SideList>
                     {shown && compared ? (
@@ -201,6 +215,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             onChange={() => {
                                 setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs: shown.inputs, record: shown.record, keep: shown.keep } });
                                 select(shown.target);
+                                setOpened(opened);
                             }}
                         />
                     ) : (
@@ -210,7 +225,7 @@ function Workbench({ host, locale, onLocale, onMoved }: Props) {
                             <>
                                 <main className="run">
                                     <RunForm
-                                        key={`${keyOf(target)} ${opened}`}
+                                        key={`${keyOf(target)} ${opened.count}`}
                                         target={target}
                                         environment={environment?.name ?? ""}
                                         draft={draft}

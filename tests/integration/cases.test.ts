@@ -1,4 +1,6 @@
 /** The test cases of the user, run by an AI. The window saves them (tests/ui/cases.test.tsx). */
+import { utimesSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { correct } from "../../src/adapters/fake/demoWorld";
 import { changeCases, type TestCase } from "../../src/core/cases";
@@ -12,13 +14,21 @@ const CONTOSO = { id: "contoso", address: "https://contoso.example", name: "Cont
 const approve = (name: string, value: string, expected: TestCase["expected"] = null): TestCase => ({
     id: name,
     name,
-    target: "con_ApproveOpportunity",
-    className: "Contoso.Sales.ApproveOpportunity",
+    of: { id: "con_ApproveOpportunity", className: "Contoso.Sales.ApproveOpportunity", step: null },
     inputs: [{ name: "Target", type: "EntityReference", table: "opportunity", value }],
     record: null,
     expected,
 });
-const twoSteps = { error: null, values: [{ name: "ApprovalCount", text: "2" }], calls: ["Create task", "Create task"] };
+const task = (subject: string) => ({
+    name: "Create task",
+    type: null,
+    text: `task\n  subject: "${subject}"\n  regardingobjectid: opportunity ${SERVICE}`,
+});
+const twoSteps = {
+    error: null,
+    values: [{ name: "ApprovalCount", type: "int", text: "2" }],
+    calls: [task("Approval 2: Service contract"), task("Approval 1: Service contract")],
+};
 
 const save = (store: LocalStore, cases: TestCase[]) => changeCases(store, CONTOSO, "Contoso.Sales", () => cases);
 
@@ -29,7 +39,7 @@ test("tells which cases come out as expected, before and after a correction", as
     await save(localStore, [
         approve("over the limit", SERVICE, twoSteps),
         approve("no revenue", FRAMEWORK),
-        { ...approve("gone", SERVICE), target: "con_Old" },
+        { ...approve("gone", SERVICE), of: { id: "con_Old", className: "Contoso.Sales.Old", step: null } },
     ]);
     expect(await resultOf({ action: "test" })).toMatchObject({
         project: "Contoso.Sales",
@@ -42,8 +52,7 @@ test("tells which cases come out as expected, before and after a correction", as
                 case: "no revenue",
                 run: 2,
                 result: "otherResult",
-                expected: "no error",
-                got: { error: expect.any(String) as string },
+                differences: [{ expected: "no error", got: expect.stringContaining("Object reference") as string }],
                 errorAt: { line: 16 },
             },
             { case: "gone", result: "notRun", why: expect.stringContaining("not there any more") as string },
@@ -60,17 +69,52 @@ test("tells which cases come out as expected, before and after a correction", as
 
 test("shows what is different from the expected result", async () => {
     const { localStore } = connect();
-    const expected = { ...twoSteps, values: [{ name: "ApprovalCount", text: "1" }], calls: ["Create task"] };
-    await save(localStore, [approve("over the limit", SERVICE, expected)]);
-    expect(await resultOf({ action: "test" })).toMatchObject({
+    const expected = {
+        error: null,
+        // An OptionSetValue has the same text as a number.
+        values: [
+            { name: "ApprovalCount", type: "OptionSetValue", text: "2" },
+            { name: "Approver", type: "string", text: '"Anna"' },
+        ],
+        calls: [task("Approval 1: Service contract"), task("Approval 2: Somebody else")],
+    };
+    await save(localStore, [approve("over the limit", SERVICE, expected), approve("another", SERVICE)]);
+    expect(await resultOf({ action: "test", target: "over the limit" })).toMatchObject({
+        asExpected: 0,
         cases: [
             {
-                result: "otherResult",
-                expected: { values: { ApprovalCount: "1" }, calls: ["Create task"] },
-                got: { values: { ApprovalCount: "2" }, calls: ["Create task", "Create task"] },
+                differences: [
+                    { value: "ApprovalCount", type: { expected: "OptionSetValue", got: "int" } },
+                    { value: "Approver", expected: '"Anna"', got: "(missing)" },
+                    {
+                        call: "Create task",
+                        expected: expect.stringContaining("Approval 2: Somebody else") as string,
+                        got: expect.stringContaining("Approval 2: Service contract") as string,
+                    },
+                ],
             },
         ],
     });
+    expect(await errorOf({ action: "test", target: "none" })).toMatch(/over the limit, another/);
+});
+
+test("warns of results that come from old code", async () => {
+    const { localStore, folder } = connect();
+    await save(localStore, [approve("over the limit", SERVICE)]);
+    const later = Date.now() / 1000 + 60;
+    utimesSync(join(folder, "Sales", "PluginBase.cs"), later, later);
+    expect(await resultOf({ action: "test" })).toMatchObject({ warnings: [expect.stringContaining("PluginBase.cs") as string] });
+});
+
+test("keeps the runs of all cases, however many there are", async () => {
+    const { localStore } = connect();
+    const names = Array.from({ length: 25 }, (_, index) => `case ${index}`);
+    await save(
+        localStore,
+        names.map((name) => approve(name, SERVICE)),
+    );
+    const { cases } = (await resultOf({ action: "test" })) as { cases: Array<{ run: number }> };
+    expect(await resultOf({ action: "recording", run: cases[0]!.run })).toHaveProperty("shown");
 });
 
 test("says that only the user can save cases", async () => {
