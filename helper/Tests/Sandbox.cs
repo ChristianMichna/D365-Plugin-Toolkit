@@ -42,6 +42,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     /// <summary>The users the helper and the plug-in have asked for a service of. Null is the system.</summary>
     public List<Guid?> Users { get; } = [];
     public static readonly Guid Caller = new("11111111-0000-4000-8000-000000000002");
+    public static readonly Guid TheSystem = new("11111111-0000-4000-8000-000000000003");
     public string? TableType { get; set; } = "Standard";
     /// <summary>Where the rows of a virtual table come from.</summary>
     public Guid? DataProvider { get; set; }
@@ -143,6 +144,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
             typeof(EntityMetadata).GetProperty("PrimaryIdAttribute")!.SetValue(table, name + "id");
             return new RetrieveEntityResponse { ["EntityMetadata"] = table };
         }
+        if (request.RequestName == "WhoAmI") return new OrganizationResponse { ["UserId"] = Users.Last() ?? TheSystem };
         // Only what the helper saves itself comes in as a request, for the user who makes the change.
         Assert.Equal(Caller, Users.Last());
         Saved.Add($"{request.RequestName} {request["BypassBusinessLogicExecution"]}");
@@ -157,7 +159,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
             return new UpdateResponse();
         }
         Assert.NotEqual(Guid.Empty, target.Id);
-        rows.Add(new(target.LogicalName, target.Id) { Attributes = [.. target.Attributes, new("ownerid", Known(Caller)), new("creditonhold", false)] });
+        rows.Add(new(target.LogicalName, target.Id) { Attributes = [.. target.Attributes], ["ownerid"] = Known(Caller), ["creditonhold"] = false });
         return new CreateResponse { ["id"] = target.Id };
     }
 

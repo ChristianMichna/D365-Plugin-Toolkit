@@ -24,7 +24,7 @@ namespace PluginToolkit
                 Step = new StepRun(request.Step, inputs, real.UserId, factory);
                 MessageName = request.Step.Message;
                 PrimaryEntityName = Step.Table ?? "none";
-                ParentContext = stage < 20 ? null : Operation();
+                ParentContext = stage < StepRun.InTransaction ? null : Operation();
                 return;
             }
             MessageName = request.Message;
@@ -37,7 +37,7 @@ namespace PluginToolkit
         RunContext Operation()
         {
             var operation = (RunContext)MemberwiseClone();
-            operation.stage = 30;
+            operation.stage = StepRun.Saving;
             return operation;
         }
 
@@ -66,7 +66,7 @@ namespace PluginToolkit
         public Guid CorrelationId => real.CorrelationId;
         public bool IsExecutingOffline => real.IsExecutingOffline;
         public bool IsOfflinePlayback => real.IsOfflinePlayback;
-        public bool IsInTransaction => Step == null ? real.IsInTransaction : Stage >= 20 && Mode == 0;
+        public bool IsInTransaction => Step == null ? real.IsInTransaction : Stage >= StepRun.InTransaction && Mode == 0;
         public Guid OperationId => real.OperationId;
         public DateTime OperationCreatedOn => real.OperationCreatedOn;
 

@@ -115,6 +115,9 @@ public class StepTests
         var given = sandbox.Record(Run(message, 40, target, After)).Values("WatchAccount.Run", "target").First();
         Assert.Contains($"{column}: systemuser {Sandbox.Caller}", given);
         Assert.DoesNotContain("Anna Berger", given);
+        // What the change itself sets stays, even where Dataverse has saved something else.
+        target.Items.Add(new Input { Name = column, Type = "String", Value = "mine" });
+        Assert.Contains($"{column}: \"mine\"", sandbox.Record(Run(message, 40, target, After)).Values("WatchAccount.Run", "target").First());
         // A change does not hand over an owner that stays.
         Assert.Equal(message == "Create", given.Contains("ownerid"));
         // What the table fills in by itself is only known to Dataverse.
@@ -200,6 +203,32 @@ public class StepTests
         sandbox.Record(request);
         // The table and the images, the change, then the plug-in, which asks for the service of an empty id.
         Assert.Equal([null, Sandbox.Caller, other], sandbox.Users);
+    }
+
+    [Fact]
+    public void In_the_transaction_a_delete_runs_as_the_system()
+    {
+        var reference = new Input { Name = "Target", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() };
+        Guid? UserOf(int stage, string? stepUser = null)
+        {
+            var sandbox = new Sandbox();
+            var request = Run("Delete", stage, reference, Before);
+            request.Step.UserId = stepUser!;
+            sandbox.Record(request);
+            return sandbox.Users.Last();
+        }
+        Assert.Equal((Sandbox.Caller, Sandbox.TheSystem, Sandbox.TheSystem), (UserOf(10), UserOf(20), UserOf(40)));
+        Assert.Equal(Sandbox.Opportunity, UserOf(40, Sandbox.Opportunity.ToString()));
+    }
+
+    [Fact]
+    public void An_image_has_the_id_column_when_it_is_registered_with_it_or_with_every_column()
+    {
+        foreach (var columns in new List<string>?[] { null, ["telephone1", "accountid"] })
+        {
+            var run = new Sandbox().Record(Run("Update", 40, Change(("telephone1", "1")), new Image { Alias = "after", Type = 1, Columns = columns! }));
+            Assert.Contains($"accountid: {Sandbox.Account}", run.Values("WatchAccount.Run", "account").Single());
+        }
     }
 
     [Theory]

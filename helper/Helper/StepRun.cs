@@ -14,8 +14,8 @@ namespace PluginToolkit
     /// </summary>
     sealed class StepRun
     {
-        const int InTransaction = 20;
-        const int AfterSaving = 40;
+        /// <summary>The stages of Dataverse. In between, it saves.</summary>
+        public const int InTransaction = 20, Saving = 30, AfterSaving = 40;
         /// <summary>What Dataverse fills in by itself in every table that has the column.</summary>
         static readonly string[] FilledAlways = { "modifiedby", "modifiedon" };
         static readonly string[] FilledAtFirst = { "createdby", "createdon", "ownerid", "owningbusinessunit", "owninguser", "statecode", "statuscode" };
@@ -31,7 +31,7 @@ namespace PluginToolkit
         public string Table { get; }
         string RecordTable => (target as Entity)?.LogicalName ?? (target as EntityReference)?.LogicalName;
         public Guid Record { get; private set; }
-        public Guid UserId { get; }
+        public Guid UserId { get; private set; }
         public EntityImageCollection Before { get; } = new EntityImageCollection();
         public EntityImageCollection After { get; } = new EntityImageCollection();
         bool IsBeforeSaving => Step.Stage < AfterSaving;
@@ -54,6 +54,8 @@ namespace PluginToolkit
             if (RecordTable != null && RecordTable != Table) throw new InvalidPluginExecutionException("The step is for " + Table + ", but the record is one of " + RecordTable + ".");
             // Images show every column, whatever the user may see.
             var system = factory.CreateOrganizationService(null);
+            // Dataverse deletes as the system. Who asked for it is only in InitiatingUserId.
+            if (Step.Message == "Delete" && Step.Stage >= InTransaction && string.IsNullOrEmpty(Step.UserId)) UserId = (Guid)system.Execute(new OrganizationRequest("WhoAmI"))["UserId"];
             var table = Table == null ? null : ((RetrieveEntityResponse)system.Execute(new RetrieveEntityRequest { LogicalName = Table, EntityFilters = EntityFilters.Entity })).EntityMetadata;
             var record = target as Entity;
             if (Record != Guid.Empty) Take(system, table, Before, image => image.Type != 1);
