@@ -470,7 +470,7 @@ export const de: Messages = {
             },
             test: {
                 short: "Führt deine Testfälle aus",
-                text: "Die, die du in diesem Fenster gespeichert hast. Nennt die, bei denen jetzt etwas anderes herauskommt. Was run nicht zurückrollt, bleibt auch hier.",
+                text: "Die, die du in diesem Fenster gespeichert hast. Nennt die, bei denen jetzt etwas anderes herauskommt. Nicht zurückgerollt wird dasselbe wie bei „run“.",
                 ask: ["Führ meine Testfälle aus. Kommt noch überall das Erwartete heraus?"],
             },
         },
