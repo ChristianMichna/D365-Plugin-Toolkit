@@ -7,7 +7,7 @@
         <AssemblyOriginatorKeyFile>../../Helper/PluginToolkit.snk</AssemblyOriginatorKeyFile>
     </PropertyGroup>
     <ItemGroup>
-        <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.56" />
+        <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.60" />
         <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
         <Reference Include="System.Runtime.Caching" />
         <Reference Include="System.Runtime.Serialization" />
