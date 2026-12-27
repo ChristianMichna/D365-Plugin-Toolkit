@@ -46,11 +46,13 @@ test("keeps data only after the user has confirmed it, and never by running agai
     await click("Eingaben ändern");
     expect(screen.getByRole("button", { name: "Ausführen und Daten behalten" })).toBeDisabled();
     // The same inputs again are a trial, and the button says so.
-    await user.click(within(screen.getByRole("group", { name: "Läufe" })).getByRole("button"));
+    const kept = () => within(screen.getByRole("group", { name: "Läufe" })).getAllByRole("button", { name: /Daten behalten/ });
+    await user.click(kept()[0]!);
     expect(screen.queryByRole("button", { name: "Erneut starten" })).toBeNull();
     await click("Probelauf starten");
     expect(await screen.findByText("Alles zurückgerollt")).toBeVisible();
     expect(world.asked).toMatchObject([{ keep: true }, { keep: false }]);
+    expect(kept()).toHaveLength(1);
 });
 
 test("a class without a Custom API gets inputs of the user, records with columns too", async () => {

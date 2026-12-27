@@ -79,7 +79,7 @@ export const de: Messages = {
         runs: "Läufe",
         noRuns: "Noch kein Lauf.",
         crashed: (line) => (line === null ? "Fehlgeschlagen" : `Absturz in Zeile ${line}`),
-        succeeded: "Erfolgreich",
+        succeeded: (isKept) => (isKept ? "Erfolgreich, Daten behalten" : "Erfolgreich"),
         missing: (files) => `Dem Build fehlen Dateien, die nicht neben ihm liegen: ${files}. Code, der sie braucht, schlägt fehl.`,
     },
     form: {
