@@ -28,13 +28,13 @@ export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): 
     return runTarget(host.files, host.actions, build, { className: "Contoso.Sales.PlanVisit", api: null, step: null }, inputs, keep);
 };
 
-/** Runs WatchAccount as a step that gets a new phone number. */
-export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage): Promise<Recording> {
+/** Runs WatchAccount as a step that gets a new phone number, of the account of the host or of a new one with this id. */
+export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage, newId?: string): Promise<Recording> {
     const step: PluginStep = {
         id: null,
         name: "Watch",
         className: "Contoso.Sales.WatchAccount",
-        message: "Update",
+        message: newId ? "Create" : "Update",
         table: "account",
         stage,
         isAsync: false,
@@ -44,7 +44,10 @@ export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage
         images: [stage === "PostOperation" ? { alias: "after", type: 1, columns: null } : { alias: "before", type: 0, columns: ["name", "telephone1"] }],
         isActive: true,
     };
-    const inputs = targetOf(step.message, "account", host.account.id, [{ name: "telephone1", type: "String", value: "030 12 34" }]);
+    const inputs = targetOf(step.message, "account", newId ? null : host.account.id, [
+        { name: "telephone1", type: "String", value: "030 12 34" },
+        ...(newId ? [{ name: "accountid", type: "Guid" as const, value: newId }] : []),
+    ]);
     return runTarget(host.files, host.actions, build, { className: step.className, api: null, step }, inputs, false);
 }
 

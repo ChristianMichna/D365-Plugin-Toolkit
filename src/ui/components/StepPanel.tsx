@@ -14,9 +14,9 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
     const images = imagesOf(step, isChange || namesRecord(named));
     const missing = images.filter(({ isMissing }) => isMissing);
     const countOf = (columns: string[] | null) => (columns ? m.count(columns.length) : m.allColumns);
-    const inputs = isChange
-        ? [["Target", message === "Delete" ? m.reference : m.count(named.length)] as const]
-        : named.map(({ name, type }) => [name, types[type]] as const);
+    // Dataverse fills in the target from the moment it opens the transaction, the id of a known record also before that.
+    const columns = message === "Create" && stage === "PreValidation" ? m.count(named.length) : m.withOthers(named.length);
+    const inputs = isChange ? [["Target", message === "Delete" ? m.reference : columns] as const] : named.map(({ name, type }) => [name, types[type]] as const);
     const facts = [
         [m.registered, step.name],
         ["Message", message],
@@ -26,11 +26,9 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
         ...images.map(({ alias, moment, columns, isMissing }) => [`${moment} "${alias}"`, isMissing ? m.missing : countOf(columns)] as const),
         [m.user, runsAsSystem(step) ? m.system : userId ? m.otherUser : m.me],
     ] as const;
+    const beforeSaving = message === "Create" ? m.beforeCreate : message === "Delete" ? m.beforeDelete : m.beforeSaving;
     const notes: Array<[string, string]> = [
-        [
-            m.nothingStays,
-            !isChange ? m.operationMissing(message) : stage === "PostOperation" ? m.afterSaving : message === "Delete" ? m.beforeDelete : m.beforeSaving,
-        ],
+        [m.nothingStays, !isChange ? m.operationMissing(message) : stage === "PostOperation" ? m.afterSaving : beforeSaving],
         ...(missing.length ? [[m.missingImages, m.missingHint] as [string, string]] : []),
         ...(isAsync ? [[m.async, m.asyncHint] as [string, string]] : []),
         [m.alone, m.aloneHint],

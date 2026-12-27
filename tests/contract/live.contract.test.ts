@@ -1,4 +1,5 @@
 /** The same against a real Dev environment: DATAVERSE_URL=https://org.crm4.dynamics.com npm run test:contract:live. Leaves nothing there. */
+import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,6 +62,15 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
                 const account = await live.client.getJson(`accounts(${host.account.id})?$select=telephone1`);
                 expect(account).toMatchObject({ telephone1: "030 99" });
                 expect(await visits()).toHaveLength(0);
+            });
+
+            test("a new record has the id the user has chosen, and is gone after the trial", async () => {
+                const id = randomUUID();
+                const { crash, outputs, calls } = await watchAccount(host, await openBuild(host), "PostOperation", id);
+                expect(crash).toBeNull();
+                expect(outputs).toMatchObject([{ name: "id", text: id }]);
+                expect(calls[0]!.request).toContain(`regardingobjectid: account ${id}`);
+                expect(await live.client.getJson(`accounts?$select=name&$filter=accountid eq ${id}`)).toMatchObject({ value: [] });
             });
 
             test("a build that lacks a file says so, also after a run that had it", async () => {

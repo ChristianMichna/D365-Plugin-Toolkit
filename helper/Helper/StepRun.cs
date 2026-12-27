@@ -61,8 +61,9 @@ namespace PluginToolkit
             var record = target as Entity;
             if (Record != Guid.Empty) Take(system, table, Before, image => image.Type != 1);
             var isNew = Step.Message == "Create" && record != null;
-            // Dataverse chooses the id before the first step, and puts it into the columns when the transaction begins.
-            if (isNew && Record == Guid.Empty) Record = record.Id = Guid.NewGuid();
+            // Dataverse chooses an id before the first step where the change has none, and puts it into the columns when the transaction begins.
+            if (isNew && Record == Guid.Empty)
+                Record = record.Id = record.Attributes.TryGetValue(table.PrimaryIdAttribute, out var chosen) && chosen is Guid id ? id : Guid.NewGuid();
             if (record != null && table != null && Record != Guid.Empty && !(isNew && Step.Stage < InTransaction)) record[table.PrimaryIdAttribute] = Record;
             if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
             {

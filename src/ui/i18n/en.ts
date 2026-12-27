@@ -165,6 +165,7 @@ export const en = {
         emptied: "Empty",
         gets: "What your plug-in gets",
         count: (number: number) => (number === 1 ? "1 column" : `${count(number)} columns`),
+        withOthers: (number: number) => `${number === 1 ? "1 column" : `${count(number)} columns`} of yours, plus columns of Dataverse`,
         allColumns: "All columns",
         registered: "Name",
         listens: "Listens to",
@@ -180,6 +181,8 @@ export const en = {
         goodToKnow: "Good to know",
         nothingStays: "Nothing is saved",
         beforeSaving: "The run ends after your plug-in. You see how it has changed the Target.",
+        beforeCreate:
+            "The run ends after your plug-in. You see how it has changed the Target. Unlike in Dataverse, the Target still lacks the owner, status, users, times and default values.",
         beforeDelete: "The run ends after your plug-in, before the record would be deleted.",
         afterSaving: "The tool makes the change first, so that your plug-in finds it in the environment. Afterwards everything is rolled back.",
         operationMissing: (message: string) =>

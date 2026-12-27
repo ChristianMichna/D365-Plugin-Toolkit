@@ -15,7 +15,7 @@ happened. Next come catching a real call and saved test cases.
    and nothing of it stays.
 2. **Choose the folder** of your project. The tool finds the newest build, and the Custom APIs and steps that call it. It reads files only there, and writes none.
 3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
-   For a step you pick a record and the columns that change. That is always a trial, and the result shows what the step has made of the `Target`.
+   For a step you pick a record and the columns that change. That is always a trial. The result shows what a step before saving has made of the `Target`.
 
 The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes.
 

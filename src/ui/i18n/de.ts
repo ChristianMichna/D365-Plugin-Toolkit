@@ -128,6 +128,7 @@ export const de: Messages = {
         emptied: "Leer",
         gets: "Was dein Plugin bekommt",
         count: (number) => (number === 1 ? "1 Spalte" : `${count(number)} Spalten`),
+        withOthers: (number) => `${number === 1 ? "1 Spalte" : `${count(number)} Spalten`} von dir, dazu Spalten von Dataverse`,
         allColumns: "Alle Spalten",
         registered: "Name",
         listens: "Hört auf",
@@ -143,6 +144,8 @@ export const de: Messages = {
         goodToKnow: "Gut zu wissen",
         nothingStays: "Gespeichert wird nichts",
         beforeSaving: "Nach deinem Plugin endet der Lauf. Du siehst, wie es das Target verändert hat.",
+        beforeCreate:
+            "Nach deinem Plugin endet der Lauf. Du siehst, wie es das Target verändert hat. Anders als in Dataverse fehlen im Target noch Besitzer, Status, Benutzer, Zeiten und Standardwerte.",
         beforeDelete: "Nach deinem Plugin endet der Lauf, bevor der Datensatz gelöscht würde.",
         afterSaving: "Das Tool macht die Änderung vorher, damit dein Plugin sie in der Umgebung findet. Danach wird alles zurückgerollt.",
         operationMissing: (message) =>

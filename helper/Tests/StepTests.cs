@@ -104,6 +104,23 @@ public class StepTests
     }
 
     [Theory]
+    [InlineData(10)]
+    [InlineData(20)]
+    [InlineData(40)]
+    public void A_new_record_has_the_id_the_user_has_chosen(int stage)
+    {
+        var chosen = Guid.NewGuid().ToString();
+        var target = Change(("telephone1", "1"));
+        target.Value = null!;
+        target.Items.Add(new Input { Name = "accountid", Type = "Guid", Value = chosen });
+        var sandbox = new Sandbox();
+        var run = sandbox.Record(Run("Create", stage, target, After));
+        Assert.StartsWith($"account {chosen}\n", run.Values("WatchAccount.Run", "target").First());
+        Assert.Contains($"accountid: {chosen}", run.Values("WatchAccount.Run", "target").First());
+        if (stage == 40) Assert.Equal((chosen, chosen), (run.Output("id"), ((EntityReference)sandbox.Created.Single()["regardingobjectid"]).Id.ToString()));
+    }
+
+    [Theory]
     [InlineData("Update", "modifiedby")]
     [InlineData("Create", "ownerid")]
     public void After_saving_the_target_has_what_Dataverse_has_filled_in_and_names_no_user(string message, string column)

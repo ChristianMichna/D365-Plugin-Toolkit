@@ -29,7 +29,7 @@ test("tries a change of a record and shows what the plug-in makes of it", async 
     await pickColumn(1, "telephone1");
     expect(await screen.findByRole("cell", { name: "030 99" })).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "telephone1" }), "040 7 7");
-    expect(gets().getByText("1 Spalte")).toBeVisible();
+    expect(gets().getByText("Target").nextElementSibling).toHaveTextContent("1 Spalte von dir, dazu Spalten von Dataverse");
     await click("Probelauf starten");
     expect(await screen.findByText("Das Plugin hat das Target verändert:")).toBeVisible();
     expect(result()).toHaveTextContent('telephone1"04077"');
@@ -132,8 +132,6 @@ test("a new record has no id, and a deleted one no new values", async () => {
     expect(await screen.findByText("Was das Plugin gelesen und geschrieben hat, steht in der Zeitachse.")).toBeVisible();
     await click(/^WatchAccount\s*Delete/);
     expect(screen.queryByRole("button", { name: /^Spalte 1/ })).toBeNull();
-    // Dataverse deletes as the system.
-    expect(gets().getByText("SYSTEM, wie in Dataverse")).toBeVisible();
     await pickRecord("Datensatz", "Fabrikam");
     await click("Probelauf starten");
     expect(await screen.findByRole("heading", { name: /^Absturz in Zeile/ })).toBeVisible();
@@ -141,6 +139,31 @@ test("a new record has no id, and a deleted one no new values", async () => {
         { message: "Create", inputs: [{ type: "Entity", value: null, items: [{ name: "name", value: "Neu" }] }] },
         { message: "Delete", inputs: [{ type: "EntityReference", table: "account" }] },
     ]);
+});
+
+test.each([
+    ["Delete", 10, null, "Du"],
+    ["Delete", 20, null, "SYSTEM, wie in Dataverse"],
+    ["Delete", 40, null, "SYSTEM, wie in Dataverse"],
+    ["Delete", 40, "11111111-0000-4000-8000-000000000001", "Der Benutzer des Steps"],
+    ["Create", 20, null, "Du"],
+])("a step on %s in stage %i for the user %s runs as: %s", async (message, stage, user, expected) => {
+    const { click } = await openStep((world) => {
+        Object.assign(world.steps[1]!, { sdkmessageid: { name: message }, stage, _impersonatinguserid_value: user });
+    });
+    await click(new RegExp(`^WatchAccount\\s*${message}`));
+    expect(gets().getByText("Benutzer").nextElementSibling).toHaveTextContent(expected);
+});
+
+test("says what the target of a new record lacks before it is saved", async () => {
+    const { click } = await openStep((world) => {
+        world.steps[1]!.sdkmessageid = { name: "Create" };
+        world.steps[1]!.stage = 10;
+    });
+    await click(/^WatchAccount\s*Create/);
+    expect(gets().getByText(/fehlen im Target noch Besitzer, Status, Benutzer, Zeiten und Standardwerte/)).toBeVisible();
+    // Dataverse adds nothing yet that the tool could hand over.
+    expect(gets().getByText("Target").nextElementSibling).toHaveTextContent(/^0 Spalten$/);
 });
 
 test("a step on another message gets inputs of the user", async () => {
