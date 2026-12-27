@@ -284,6 +284,8 @@ export function demoWorld() {
         notes: [] as Array<Record<string, string>>,
         /** Dataverse takes its time to log a call. */
         logsAfterMs: 0,
+        /** The environment forbids files like the notes of the helper. */
+        refusesNotes: false,
         messages: ["Assign", "Create", "Delete", "SetState", "Update"].map((name) => ({ name })),
         /** Columns no later change can set. */
         onlyForNew: ["accountid", "createdby", "createdon", "modifiedby", "modifiedon", "versionnumber"],

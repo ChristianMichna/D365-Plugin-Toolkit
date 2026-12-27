@@ -133,6 +133,7 @@ function answer(world: FakeWorld, request: HelperRequest): string {
     if (request.do === "listen") {
         const like = world.steps.find(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === request.step.id);
         if (!like) throw new Error("There is no such step.");
+        if (world.refusesNotes) throw new Error("The attachment is not a valid file type.");
         const plugintypeid = { typename: "PluginToolkit.Listen", assemblyname: "PluginToolkit.Helper" };
         world.steps.push({ ...like, sdkmessageprocessingstepid: request.listener, configuration: request.step.id, enablepluginprofiler: false, plugintypeid });
         return "{}";

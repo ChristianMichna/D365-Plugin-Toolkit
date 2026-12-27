@@ -267,7 +267,9 @@ test("says when the settings of the environment are not back, and tries again", 
     const acceptAgain = refuseChanges(host);
     await click("Nicht mehr warten");
     const note = await screen.findByRole("alert", undefined, SOON);
-    expect(note).toHaveTextContent("Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.");
+    expect(note).toHaveTextContent(
+        "Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet, oder der Step des Tools und seine Notizen sind noch da.",
+    );
     acceptAgain();
     await click("Erneut versuchen");
     await screen.findByRole("button", { name: "Wieder warten" });

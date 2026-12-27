@@ -9,8 +9,9 @@ import { loadTables } from "../../src/core/tables";
 import { loadCustomApis } from "../../src/core/customApis";
 import { startDebugging, type Stop } from "../../src/core/debug";
 import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
-import { isNoteOf } from "../../src/core/listening";
+import { isNoteOf, LISTENER } from "../../src/core/listening";
 import { checkNames } from "../../src/core/names";
+import { hasSameValues } from "../../src/core/recordedCall";
 import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
 import { readSources, runTarget, type Target } from "../../src/core/run";
@@ -28,7 +29,7 @@ export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" |
     /** Registers a step whose plug-in refuses every change, for accounts with an image for the phone number. `click` tries to change one, and leaves nothing behind. */
     refusingStep: (message: "Create" | "Update", stage: Stage, table?: "task") => Promise<{ id: string; click: () => Promise<unknown> }>;
     /** The same for a changed account, but its plug-in lets every change through. An asynchronous one runs after saving. */
-    quietStep: (isAsync?: boolean) => Promise<{ id: string; click: () => Promise<unknown> }>;
+    quietStep: (isAsync?: boolean, column?: "telephone1" | "fax") => Promise<{ id: string; click: () => Promise<unknown> }>;
 }
 
 const visitOf = ({ account }: ContractHost, build: KnownBuild) => {
@@ -93,16 +94,16 @@ export async function openBuild({ files, actions, folder }: ContractHost): Promi
 const ADDRESS = "https://contract.example";
 
 /** @param isHeard Only one that was there before Dataverse has logged it. The log then has the same one. */
-async function waitForCall({ client }: ContractHost, step: string, listener: string, isHeard: boolean, click: () => Promise<unknown>): Promise<RealCall> {
-    const heard = new Set<string>();
+async function waitForCall({ client }: ContractHost, step: string, listener: string, isHeard: boolean, click: () => Promise<unknown>) {
+    const heard = new Map<string, RealCall>();
     // Not every server of Dataverse knows the step and the settings at once, and a row can take half a minute.
     for (let tries = 0; tries < 60; tries++) {
         await click().catch(() => {});
         const { calls } = await loadRealCalls(client, step, listener);
         const logged = (await loadRealCalls(client, step)).calls;
         const call = logged.find(({ id }) => !isHeard || heard.has(id));
-        if (call) return call;
-        for (const { id } of calls) if (!logged.some((each) => each.id === id)) heard.add(id);
+        if (call) return { call, heard: heard.get(call.id) };
+        for (const each of calls) if (!each.isLogged) heard.set(each.id, each);
         await new Promise((resolve) => setTimeout(resolve, 1000));
     }
     throw new Error("Dataverse has not recorded a call.");
@@ -129,9 +130,9 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
         const step = (await loadSteps(client, host.assembly)).find((each) => each.id === id)!;
         let call: RealCall;
         try {
-            await startCapture(host, ADDRESS, id, listener);
+            expect(await startCapture(host, ADDRESS, id, listener)).toBe(true);
             expect(await states()).toEqual({ setting: 2, isMarked: true, isListening: true, hasNotes: false });
-            call = await waitForCall(host, id, listener, !isRefused, click);
+            ({ call } = await waitForCall(host, id, listener, !isRefused, click));
             // A refused change takes the note with it.
             expect((await states()).hasNotes).toBe(!isRefused);
         } finally {
@@ -339,17 +340,23 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         expect(target).toContainEqual({ name: "description", type: "string", text: expect.stringMatching(/^"Phone was \+?[\d ]+"$/) as string });
     });
 
-    test("an asynchronous call is the same in the note of the helper and in the log", { timeout: 150_000 }, async () => {
-        const { id, click } = await host.quietStep(true);
-        try {
-            const listener = crypto.randomUUID();
-            await startCapture(host, ADDRESS, id, listener);
-            expect(await waitForCall(host, id, listener, true, click)).toMatchObject({ message: "Update", table: "account", error: null });
-        } finally {
-            await endCapture(host, ADDRESS);
-            await host.actions.remove("sdkmessageprocessingstep", id);
-        }
-    });
+    test.each([false, true])(
+        "a call has the same values in the note of the helper and in the log (asynchronous: %s)",
+        { timeout: 150_000 },
+        async (isAsync) => {
+            const { id, click } = await host.quietStep(isAsync, "fax");
+            try {
+                const listener = crypto.randomUUID();
+                await startCapture(host, ADDRESS, id, listener);
+                const { call, heard } = await waitForCall(host, id, listener, true, click);
+                expect(call).toMatchObject({ message: "Update", table: "account", error: null });
+                expect(hasSameValues(call.recorded, heard!.recorded)).toBe(true);
+            } finally {
+                await endCapture(host, ADDRESS);
+                await host.actions.remove("sdkmessageprocessingstep", id);
+            }
+        },
+    );
 
     // After all the others, because Dataverse runs a step for a while after it is gone, and this one refuses every new task.
     test("a call that a trial sets off is logged, but is no real one", { timeout: 150_000 }, async () => {
@@ -374,8 +381,26 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         }
     });
 
-    test("the helper leaves nothing behind", async () => {
-        await removeHelper(host.client, host.actions);
+    test("the helper leaves nothing behind, not even while a window waits", { timeout: 150_000 }, async () => {
+        const { id, click } = await host.quietStep();
+        const rowsOf = async (url: string) => ((await host.client.getJson(url)) as { value: unknown[] }).value;
+        const notes = () => rowsOf(`annotations?$select=annotationid&$filter=${encodeURIComponent("startswith(subject,'plugkit_call ')")}`);
+        const listening = () => rowsOf(`sdkmessageprocessingsteps?$select=name&$filter=${encodeURIComponent(`plugintypeid/typename eq '${LISTENER}'`)}`);
+        try {
+            await startCapture(host, ADDRESS, id, crypto.randomUUID());
+            for (let tries = 0; tries < 60 && !(await notes()).length; tries++) {
+                await click();
+                await new Promise((resolve) => setTimeout(resolve, 1000));
+            }
+            expect(await notes()).not.toEqual([]);
+            expect(await listening()).not.toEqual([]);
+            // Its plug-in would otherwise go with the helper.
+            await host.actions.remove("sdkmessageprocessingstep", id);
+            await removeHelper(host.client, host.actions);
+            expect([await notes(), await listening()]).toEqual([[], []]);
+        } finally {
+            await endCapture(host, ADDRESS);
+        }
         expect(await loadHelperState(host.client)).toEqual({ kind: "missing" });
         expect(await loadCustomApis(host.client, "PluginToolkit.Helper")).toEqual([]);
     });

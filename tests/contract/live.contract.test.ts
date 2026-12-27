@@ -35,7 +35,14 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
 
     const notes = new Map<string, unknown>();
 
-    const registerStep = async (className: string, message: "Create" | "Update", stage: keyof typeof STAGES, table?: "task", isAsync = false) => {
+    const registerStep = async (
+        className: string,
+        message: "Create" | "Update",
+        stage: keyof typeof STAGES,
+        table?: "task",
+        isAsync = false,
+        column = "telephone1",
+    ) => {
         const first = async (url: string) => ((await live.client.getJson(url)) as { value: Array<Record<string, string>> }).value[0]!;
         const { plugintypeid } = await first(`plugintypes?$select=plugintypeid&$filter=typename eq '${className}'`);
         const { sdkmessageid } = await first(`sdkmessages?$select=sdkmessageid&$filter=name eq '${message}'`);
@@ -47,7 +54,7 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
             mode: isAsync ? 1 : 0,
             rank: 1,
             supporteddeployment: 0,
-            ...(message === "Update" && { filteringattributes: "telephone1" }),
+            ...(message === "Update" && { filteringattributes: column }),
             "plugintypeid@odata.bind": `/plugintypes(${plugintypeid})`,
             "sdkmessageid@odata.bind": `/sdkmessages(${sdkmessageid})`,
             "sdkmessagefilterid@odata.bind": `/sdkmessagefilters(${sdkmessagefilterid})`,
@@ -68,16 +75,16 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
             id,
             click: async () => {
                 if (message === "Create") return live.actions.remove("account", await live.create("accounts", { name, telephone1 }));
-                await live.actions.update("account", host.account.id, { telephone1 });
-                return live.actions.update("account", host.account.id, { telephone1: "030 99" });
+                await live.actions.update("account", host.account.id, { [column]: telephone1 });
+                return live.actions.update("account", host.account.id, { [column]: "030 99" });
             },
         };
     };
 
     /** The Custom API refuses everything that is no call of it, and the plug-in that listens does nothing without a configuration. */
     const refusingStep: ContractHost["refusingStep"] = (message, stage, table) => registerStep("PluginToolkit.RunApi", message, stage, table);
-    const quietStep: ContractHost["quietStep"] = (isAsync) =>
-        registerStep("PluginToolkit.Listen", "Update", isAsync ? "PostOperation" : "PreOperation", undefined, isAsync);
+    const quietStep: ContractHost["quietStep"] = (isAsync, column) =>
+        registerStep("PluginToolkit.Listen", "Update", isAsync ? "PostOperation" : "PreOperation", undefined, isAsync, column);
 
     toolContract(
         async () => {

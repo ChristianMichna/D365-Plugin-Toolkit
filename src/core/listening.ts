@@ -21,6 +21,8 @@ export async function endListening(client: DataverseClient, actions: DataverseAc
     ))
         await actions.remove("sdkmessageprocessingstep", id);
     const notes = { select: ["annotationid"], filter: listener ? isNoteOf(listener) : `startswith(subject,'${SUBJECT}')` };
-    const found = await getRows<{ annotationid: string }>(client, collectionUrl("annotations", notes));
-    await atOnce(AT_ONCE, found, ({ annotationid }) => actions.remove("annotation", annotationid));
+    const load = () => getRows<{ annotationid: string }>(client, collectionUrl("annotations", notes));
+    // An answer holds 5,000 rows at most.
+    for (let found = await load(); found.length; found = await load())
+        await atOnce(AT_ONCE, found, ({ annotationid }) => actions.remove("annotation", annotationid));
 }

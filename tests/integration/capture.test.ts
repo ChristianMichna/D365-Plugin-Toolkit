@@ -113,6 +113,52 @@ test("a call comes again when another plug-in has changed its values after the h
     expect(store.getState().calls).toMatchObject({ value: [{ recorded: world.log[0]!.profile }] });
 });
 
+test("the log has the last word, also when the note of the helper comes after it", async () => {
+    vi.useFakeTimers();
+    const { world, store, isWaiting, came } = await openCapture();
+    void store.getState().wait();
+    await isWaiting();
+    click(world, STEP, null, { changedTo: "+49301234" });
+    const heard = world.notes.splice(0);
+    await vi.advanceTimersByTimeAsync(1000);
+    world.notes.push(...heard);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(came).toEqual([null]);
+    expect(store.getState().calls).toMatchObject({ value: [{ recorded: world.log[0]!.profile }] });
+});
+
+test("an environment that refuses the notes of the helper still has its log", async () => {
+    vi.useFakeTimers();
+    const { world, store, isWaiting, came } = await openCapture((world) => Object.assign(world, { refusesNotes: true, logsAfterMs: 20_000 }));
+    void store.getState().wait();
+    await isWaiting();
+    expect(store.getState().isListening).toBe(false);
+    click(world, STEP);
+    await vi.advanceTimersByTimeAsync(21_000);
+    expect(came).toEqual([null]);
+});
+
+test("the settings are back although a note cannot be deleted, and the next try deletes it", async () => {
+    vi.useFakeTimers();
+    const { world, host, store, settings, listening, isWaiting } = await openCapture();
+    const done = store.getState().wait();
+    await isWaiting();
+    click(world, STEP);
+    const { remove } = host.actions;
+    host.actions.remove = (table, id) => (table === "annotation" ? Promise.reject(new Error("You may not delete notes.")) : remove(table, id));
+    store.getState().stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    await done;
+    expect(settings()).toEqual({ log: 0, isMarked: false });
+    expect(store.getState()).toMatchObject({ isClean: false, leftOn: { message: "You may not delete notes." } });
+    host.actions.remove = remove;
+    const restored = store.getState().restore();
+    await vi.advanceTimersByTimeAsync(5000);
+    await restored;
+    expect(listening()).toEqual({ steps: 0, notes: 0 });
+    expect(store.getState()).toMatchObject({ isClean: true, leftOn: null });
+});
+
 test("waits again after an answer that did not come", async () => {
     const { host, store, isWaiting, settings } = await openCapture();
     const getJson = host.client.getJson.bind(host.client);

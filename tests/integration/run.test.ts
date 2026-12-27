@@ -131,7 +131,7 @@ test("real calls run one after the other, and only one the user waits for shows 
     const { world, store, start } = await openRuns();
     const { target } = await start(WORKING);
     const call = (id: string) => ({
-        ...{ id, at: 0, message: "", table: null, save: "", depth: 1, error: null },
+        ...{ id, at: 0, message: "", table: null, save: "", depth: 1, error: null, isLogged: true },
         recorded: writtenCall("con_ApproveOpportunity", [{ value: WORKING }]),
     });
     let wanted = Infinity;

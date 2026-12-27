@@ -1,8 +1,8 @@
 /** Waits for real calls of a step. Dataverse only records while the user waits, because that is a setting of the whole environment. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import { checkCapture, endCapture, loadRealCalls, newestFirst, startCapture, type RealCall } from "../core/capture";
-import { failureOf, loaded, type Failure, type Loadable } from "./loadable";
 import { hasSameValues } from "../core/recordedCall";
+import { failureOf, loaded, type Failure, type Loadable } from "./loadable";
 import { QUERY_LIMIT_MS, within } from "./within";
 import type { WorkspaceHost, WorkspaceState } from "./workspaceStore";
 
@@ -13,6 +13,8 @@ export interface CaptureState {
     calls: Loadable<RealCall[]>;
     /** Whether Dataverse records, or the way there and back. */
     phase: "off" | "starting" | "waiting" | "ending";
+    /** The helper listens along, so that a call is there within seconds. */
+    isListening: boolean;
     /** Nothing of this tool is on in the environment, as far as its notes on this computer say. */
     isClean: boolean;
     /** Nobody has set the step off for so long that the tool does not wait any more. */
@@ -70,12 +72,13 @@ export function createCaptureStore(
         /** @returns The calls that were not there before, or with other values, the oldest first. */
         const look = async (step: string, wait: string | null): Promise<RealCall[]> => {
             const own = known;
-            const { rows, calls } = await within(QUERY_LIMIT_MS, loadRealCalls(host.client, step, wait, own));
+            const { rows, calls: found } = await within(QUERY_LIMIT_MS, loadRealCalls(host.client, step, wait, own));
             for (const row of rows) own.add(row);
             if (own !== known) return [];
             const { calls: before } = get();
             const old = before.status === "ready" ? before.value : [];
-            // What the log says of a call comes later than the note of the helper.
+            // The log has the last word, also when the note of the helper comes after it.
+            const calls = found.filter(({ id, isLogged }) => isLogged || !old.some((call) => call.id === id && call.isLogged));
             const kept = old.filter(({ id }) => !calls.some((call) => call.id === id));
             if (calls.length || before.status !== "ready") set({ calls: { status: "ready", value: newestFirst([...calls, ...kept]) } });
             return calls.filter(({ id, recorded }) => !old.some((call) => call.id === id && hasSameValues(call.recorded, recorded))).reverse();
@@ -95,12 +98,12 @@ export function createCaptureStore(
             await (listed ?? look(step, null));
             listed = null;
             if (get().phase !== "starting") return;
-            await within(
+            const isListening = await within(
                 QUERY_LIMIT_MS,
                 inTurn(() => startCapture(host, address(), step, wait)),
             );
             // That has put back whatever was left before.
-            set({ leftOn: null });
+            set({ leftOn: null, isListening });
             if (get().phase === "starting") set({ phase: "waiting" });
             for (let failures = 0, checked = 0; get().phase === "waiting";) {
                 try {
@@ -123,6 +126,7 @@ export function createCaptureStore(
             step: null,
             calls: { status: "idle" },
             phase: "off",
+            isListening: false,
             isClean: false,
             isOver: false,
             failure: null,

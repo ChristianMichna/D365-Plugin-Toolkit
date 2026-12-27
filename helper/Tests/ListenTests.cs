@@ -69,6 +69,8 @@ public class ListenTests
         sandbox.Listen(Start(sandbox), Heard());
         var note = sandbox.Row("annotation");
         Assert.Equal("plugkit_call " + Listener, note["subject"]);
+        // The window reads and deletes it as the user who waits.
+        Assert.Equal(Sandbox.Caller, note.GetAttributeValue<EntityReference>("ownerid").Id);
         var heard = new Sandbox().Record(RealCallTests.Run(Convert.FromBase64String((string)note["documentbody"])));
         var recorded = new Sandbox().Record(RealCallTests.Run(RealCallTests.Update));
         Assert.Null(heard.Error);
@@ -88,9 +90,25 @@ public class ListenTests
         Start(sandbox);
         sandbox.Listen("2026-12-27T10:00:00Z " + configuration.Split(' ', 2)[1], Heard());
         var large = Heard();
-        ((Entity)large.InputParameters["Target"])["description"] = new string('x', 3_000_000);
+        ((Entity)large.InputParameters["Target"])["description"] = new string('x', 4_000_000);
         sandbox.Listen(configuration, large);
         sandbox.Listen("", Heard());
         Assert.DoesNotContain(sandbox.Rows, row => row.LogicalName == "annotation");
+        // Whoever administrates the environment can allow less.
+        sandbox.Row("organization")["maxuploadfilesize"] = 1000;
+        sandbox.Rows.Remove(Listening(sandbox));
+        sandbox.Listen(Start(sandbox), Heard());
+        Assert.DoesNotContain(sandbox.Rows, row => row.LogicalName == "annotation");
+    }
+
+    [Fact]
+    public void It_does_not_listen_where_a_note_would_be_refused_because_that_would_end_the_change_of_the_user()
+    {
+        var sandbox = WithStep();
+        sandbox.RefusesNotes = true;
+        var (rolledBack, text) = sandbox.Send(new Request { Do = "listen", Step = new Step { Id = Sandbox.StepId.ToString() }, Listener = Listener.ToString() });
+        Assert.True(rolledBack);
+        Assert.Contains("not a valid file type", text);
+        Assert.DoesNotContain(sandbox.Rows, row => row.Id == Listener);
     }
 }

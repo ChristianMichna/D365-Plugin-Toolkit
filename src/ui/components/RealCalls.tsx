@@ -37,7 +37,7 @@ function tell(run: Run | undefined, attempt: Attempt | undefined, m: Messages): 
 
 export function RealCalls({ step, environment, capture, attemptOf, runs, call, onCall }: Props) {
     const m = useMessages();
-    const { calls, phase, isOver, failure, open, wait, stop } = capture;
+    const { calls, phase, isListening, isOver, failure, open, wait, stop } = capture;
     const { id, isActive } = step;
     const saves = calls.status === "ready" ? bySave(calls.value) : [];
     const isWaiting = phase === "waiting" || phase === "starting";
@@ -50,7 +50,7 @@ export function RealCalls({ step, environment, capture, attemptOf, runs, call, o
                         {phase === "starting" ? m.calls.starting : phase === "waiting" ? m.calls.waiting : phase === "ending" ? m.calls.ending : m.calls.off}
                     </strong>
                 </div>
-                {isWaiting && <p className="hint">{m.calls.hint(m.step.on(step.message, step.table))}</p>}
+                {phase === "waiting" && <p className="hint">{m.calls.hint(m.step.on(step.message, step.table), isListening)}</p>}
                 {!isActive && <p className="notice">{m.calls.isOff}</p>}
                 {isOver && <p className="notice">{m.calls.isOver}</p>}
                 {failure && <FailureNote of={failure} title={m.capture.failed} />}

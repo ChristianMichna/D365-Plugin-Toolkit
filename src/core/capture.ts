@@ -21,6 +21,8 @@ export interface RealCall {
     depth: number;
     /** What the registered plug-in has ended with. Null when it went well. */
     error: string | null;
+    /** Whether it comes out of the log, which has the last word. */
+    isLogged: boolean;
     /** The context of the plug-in as Dataverse writes it down. Only the helper can read it. */
     recorded: string;
 }
@@ -73,11 +75,12 @@ const loadNote = async ({ localStore }: Host, address: string) => (await localSt
 
 /** Whoever has changed the setting in between has the last word, and the user may have deleted the step. */
 async function putBack({ client, actions }: Host, { step, isMarked, organization, setting, listener }: Note): Promise<void> {
-    if (listener) await endListening(client, actions, listener);
     if (setting !== ALL && (await loadSetting(client)).plugintracelogsetting === ALL)
         await actions.update("organization", organization, { plugintracelogsetting: setting });
     const now = await loadStep(client, step);
     if (now?.enablepluginprofiler && !isMarked) await actions.update("sdkmessageprocessingstep", step, { enablepluginprofiler: false });
+    // Last, because nothing that goes wrong with a note may leave the settings of the whole environment on.
+    if (listener) await endListening(client, actions, listener);
 }
 
 /** Rejects when somebody has ended the wait: another window of the tool, or whoever has changed the settings of the environment or the step. */
@@ -90,8 +93,12 @@ export async function checkCapture(host: Host, address: string, id: string): Pro
     if (!step.enablepluginprofiler) throw new ProblemError("endedElsewhere", "The calls of the step are not recorded any more.");
 }
 
-/** From now on the calls of the step are recorded. @param id Of this wait, and of the step that listens. */
-export async function startCapture(host: Host, address: string, step: string, id: string): Promise<void> {
+/**
+ * From now on the calls of the step are recorded.
+ * @param id Of this wait, and of the step that listens.
+ * @returns Whether the helper listens along. Some environments refuse its notes, and only have the log.
+ */
+export async function startCapture(host: Host, address: string, step: string, id: string): Promise<boolean> {
     const { client, actions, localStore } = host;
     await endCapture(host, address);
     const row = await loadStep(client, step);
@@ -102,10 +109,14 @@ export async function startCapture(host: Host, address: string, step: string, id
     const note: Note = { id, at: Date.now(), isSettled: false, step, isMarked: row.enablepluginprofiler, organization, setting, listener: id };
     // First the note, because the window can close at any time.
     await localStore.set(keyOf(address), note);
+    let isListening: boolean;
     try {
         if (!note.isMarked) await actions.update("sdkmessageprocessingstep", step, { enablepluginprofiler: true });
         if (setting !== ALL) await actions.update("organization", organization, { plugintracelogsetting: ALL });
-        await askHelper(actions, { do: "listen", step: { id: step }, listener: id });
+        isListening = await askHelper(actions, { do: "listen", step: { id: step }, listener: id }).then(
+            () => true,
+            () => false,
+        );
     } finally {
         // A window that has ended the wait meanwhile did not see all of the changes.
         const now = await loadNote(host, address);
@@ -116,6 +127,7 @@ export async function startCapture(host: Host, address: string, step: string, id
         }
     }
     await checkCapture(host, address, id);
+    return isListening;
 }
 
 /**
@@ -145,6 +157,7 @@ type Row = Record<string, string | null>;
 
 /** Where calls are written down. */
 interface Source {
+    isLog: boolean;
     set: string;
     key: string;
     filter: string;
@@ -155,6 +168,7 @@ interface Source {
 
 /** What Dataverse logs of the step. It takes up to half a minute, but has the refused calls as well. Others are logged without being recorded. */
 const inLog = (step: string): Source => ({
+    isLog: true,
     set: "plugintracelogs",
     key: "plugintracelogid",
     filter: `pluginstepid eq ${step} and profile ne null`,
@@ -165,6 +179,7 @@ const inLog = (step: string): Source => ({
 
 /** The notes of the helper are there at once, but not of a refused call: Dataverse takes them back together. */
 const inNotes = (listener: string): Source => ({
+    isLog: false,
     set: "annotations",
     key: "annotationid",
     filter: isNoteOf(listener),
@@ -205,7 +220,7 @@ export async function loadRealCalls(
         const recorded = row[source.recorded] ?? "";
         if (isOfTrial(recorded)) continue;
         const { at, error } = source.factsOf(row);
-        const call = { ...readCall(recorded), at: Date.parse(at), error, recorded };
+        const call = { ...readCall(recorded), at: Date.parse(at), error, isLogged: source.isLog, recorded };
         calls.set(call.id, call);
     }
     return { rows: found.flat().map(({ source, row }) => row[source.key] ?? ""), calls: newestFirst([...calls.values()]) };

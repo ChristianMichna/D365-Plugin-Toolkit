@@ -160,8 +160,8 @@ export const en = {
         waiting: "Waiting for a click in D365",
         ending: "Putting the settings back …",
         off: "Not waiting",
-        hint: (what: string) =>
-            `Now do it in the app: ${what}. The call comes up here by itself after a second or two, and runs with your local code. When D365 refuses to save, it takes up to half a minute.`,
+        hint: (what: string, isListening: boolean) =>
+            `Now do it in the app: ${what}. The call comes up here by itself, and runs with your local code. ${isListening ? "That takes a second or two, and up to half a minute when D365 refuses to save." : "In this environment that takes up to half a minute."}`,
         isOff: "This step is switched off in the environment, so nothing in the app sets it off.",
         isOver: "No call came within ten minutes, so the tool has stopped waiting.",
         wait: "Wait again",
@@ -295,7 +295,7 @@ export const en = {
     },
     capture: {
         failed: "The tool cannot wait for a call.",
-        leftOn: "The plug-in trace log of the environment may still be on.",
+        leftOn: "The plug-in trace log of the environment may still be on, or the step of the tool and its notes may still be there.",
         leftBehind: (environment: string) =>
             `This window has got another connection before the settings were back. The plug-in trace log of "${environment}" stays on until you open the tool for that environment again, as a Dev connection.`,
         with: (time: string) => `With the real call of ${time}`,

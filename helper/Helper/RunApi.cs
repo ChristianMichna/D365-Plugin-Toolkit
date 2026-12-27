@@ -36,8 +36,7 @@ namespace PluginToolkit
             if (request.Do == "context") return Wire.Write(new Answer { Response = SdkText.Write(Calls.Known((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)))) });
             if (request.Do == "listen")
             {
-                var user = ((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext))).UserId;
-                Listen.Start(Guid.Parse(request.Step.Id), Guid.Parse(request.Listener), ((IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory))).CreateOrganizationService(user));
+                Listen.Start(Guid.Parse(request.Step.Id), Guid.Parse(request.Listener), services);
                 return Wire.Write(new Answer());
             }
             if (request.Do == "calls")
