@@ -1,4 +1,5 @@
 /** The program on the computer of the user (helper/Local) in memory. It goes through a recording of the demo, and stops where the real one would. */
+import { messageOf } from "../../core/errors";
 import type { HelperRequest } from "../../core/helper";
 import type { StartLocalProgram } from "../../core/ports";
 import type { RawRecording } from "../../core/recording";
@@ -47,6 +48,15 @@ export function createFakeLocal(world: FakeWorld, record: (request: RunRequest) 
                 if (event[0] === "e") {
                     methods.set(event[1], event[2]);
                     open = [event[1], ...open];
+                }
+                if (event[0] === "c") {
+                    try {
+                        await environment({ request: pack({ helper: world.helper, do: "calls" }) });
+                    } catch (error) {
+                        // The real one also comes back with what it has until then.
+                        const soFar = { ...recording, outputs: [], target: [], events: recording.events.slice(0, index) };
+                        return { recording: pack({ ...soFar, error: { type: "PluginToolkit.RunEndedException", message: messageOf(error), at: -1 } }) };
+                    }
                 }
                 if (event[0] !== "l") continue;
                 const [, frame, line] = event;

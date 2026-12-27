@@ -32,6 +32,9 @@ are in the memory of this program for as long as it runs. The recording says "(s
 - **Nothing your code writes stays, and therefore writes happen more than once.** Dataverse rolls back after every single call. Each new call brings all earlier writes of the run along, in one
   transaction, so that the code finds them. Other plug-ins on these tables run again each time, and what cannot be rolled back happens again: numbers of autonumber
   columns, calls of other services by those plug-ins, and what those plug-ins or Custom APIs write to elastic and virtual tables. That stays, as after any call that Dataverse rolls back.
+- **A run is always one transaction.** Many writes that Dataverse refuses end it, such as a `Delete` of a record that is not there: after that Dataverse finds nothing
+  of what the code has saved, and refuses to save more, also when the code catches the error. A plug-in in a transaction meets the same in Dataverse. Asynchronous steps
+  and those in PreValidation can run there without one, and then their earlier writes stay and later ones work.
 - Records the code creates keep their id during the run, whether with a Create or an Upsert. Those that Dataverse creates for other messages, such as `QualifyLead`, get a new id with each
   call, and so do those of an Upsert in a batch that does not return its responses, and new related records inside an Upsert.
 - The code itself cannot create, change, delete or connect rows of elastic and virtual tables, because Dataverse takes nothing back there. The run ends with a message that says so.

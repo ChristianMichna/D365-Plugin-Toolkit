@@ -84,8 +84,10 @@ export function startDebugging(
             const started = startLocal({
                 environment({ request }) {
                     const answer = sendToHelper(actions, request);
-                    // The program only passes on the words. What the tool knows about the error would be lost.
-                    answer.catch(reject);
+                    // The program only passes on the words, so what the tool knows about an error would be lost. After any other it still brings its recording.
+                    answer.catch((error: unknown) => {
+                        if (error instanceof ProblemError) reject(error);
+                    });
                     return answer.then((answer) => ({ answer }));
                 },
                 stopped: (at) => void Promise.resolve(at).then(readStop).then(onStop).catch(reject),

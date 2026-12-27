@@ -73,7 +73,7 @@ namespace PluginToolkit
             given = Columns(target as Entity);
         }
 
-        /// <summary>A query, because a failed Retrieve could end the transaction.</summary>
+        /// <summary>A query, because for a Retrieve a record that is not there is an error.</summary>
         bool Exists(IOrganizationService system, EntityMetadata table)
         {
             var query = new QueryExpression(Table);

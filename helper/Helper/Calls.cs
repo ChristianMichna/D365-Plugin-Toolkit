@@ -27,9 +27,12 @@ namespace PluginToolkit
                 var request = (OrganizationRequest)SdkText.Read(calls[at].Request);
                 try
                 {
-                    foreach (var table in IsReading(request) ? Enumerable.Empty<string>() : Tables(request).Where(known.Add))
+                    foreach (var table in IsReading(request) ? Enumerable.Empty<string>() : Tables(request).Except(known).ToList())
+                    {
                         if (!StepRun.IsStandard(StepRun.Describe(factory.CreateOrganizationService(null), table)))
                             return new Answer { End = table + " is an elastic or virtual table. Dataverse cannot take back a change there, so a run on your computer does not make one." };
+                        known.Add(table);
+                    }
                     response = factory.CreateOrganizationService(user == null ? (Guid?)null : Guid.Parse(user)).Execute(request);
                     if (calls[at].Refused) return new Answer { End = "The environment has changed during the run. It now does a call that it refused before." };
                 }

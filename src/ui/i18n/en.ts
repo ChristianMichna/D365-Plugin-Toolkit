@@ -23,7 +23,7 @@ const problems: Record<Problem, string> = {
     endedElsewhere: "Another window of this tool or somebody else has turned the recording off, so this window does not wait any more.",
     unsettled: "Another window of this tool was just turning the recording on. Look again in five minutes.",
     noRuntime:
-        "Your computer has no fitting .NET runtime of version 8 or later (x64 or ARM64, like your Windows). Install it from Microsoft (dotnet.microsoft.com) and restart PPTB.",
+        "Your computer has no fitting .NET runtime of version 8 or later (x64 or ARM64, like your computer). Install it from Microsoft (dotnet.microsoft.com) and restart PPTB.",
     notApproved: "PPTB has not started the program because it was not allowed to. Start again and agree. Without the program, you can still use trial runs.",
     noDownload: "PPTB could not get the program from nuget.org. Check your internet connection or the proxy.",
     noSdk: "The SDK of Microsoft is not next to your build, and the code needs it on your computer. Build the project so that it ends up in the output folder:",

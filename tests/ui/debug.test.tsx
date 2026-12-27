@@ -236,7 +236,30 @@ test("a program that PPTB could not end is ended before the next run", async () 
     expect(host.localPrograms()).toBe(1);
 });
 
-test("a helper that is still being updated is named, not the words of the program", async () => {
+test("a connection that is lost in the middle leaves what was recorded until then", async () => {
+    const { click, host } = await openWithRecord();
+    await click(START);
+    await stopped(9);
+    vi.spyOn(host.actions, "execute").mockRejectedValue(new Error("The connection is gone"));
+    await click(/^Weiter/);
+    expect(await within(result()).findByText(/The connection is gone/)).toBeVisible();
+    expect(currentLine()).not.toBe("");
+    expect(within(screen.getByRole("group", { name: "Läufe" })).getAllByRole("button")).toHaveLength(1);
+});
+
+test.each([
+    ["RUNTIME_NOT_FOUND", /passende \.NET-Laufzeit/],
+    ["ARCHITECTURE_MISMATCH", /passende \.NET-Laufzeit/],
+    ["ARCHITECTURE_UNSUPPORTED", /passende \.NET-Laufzeit/],
+    ["ALREADY_STARTED", /nicht beenden/],
+])("says in words of the user that PPTB answers %s", async (code, words) => {
+    const { click, world } = await openWithRecord();
+    refuse(world, code);
+    await click(START);
+    expect(await screen.findByText(words)).toBeVisible();
+});
+
+test("an answer without the data the tool needs is named, not the words of the program", async () => {
     const { click, host } = await openWithRecord();
     await click(START);
     await stopped(9);

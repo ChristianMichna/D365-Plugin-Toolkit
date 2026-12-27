@@ -68,8 +68,8 @@ to see, and how to check that it was built from this repository. In short:
   these tables therefore run several times**, and numbers of autonumber columns are used up.
 - The ids Dataverse gives to the records of other messages, such as `QualifyLead`, change with every call.
 - It runs under modern .NET with the time zone of your computer, not under the .NET Framework. Code that only works there needs the normal run.
-- After a write that Dataverse refuses it behaves like there: many of them end the transaction, and then Dataverse finds nothing of what the code has saved and
-  refuses to save more, also when the code catches the error.
+- Many writes that Dataverse refuses end its transaction, such as a `Delete` of a record that is not there. After that Dataverse finds nothing of what the code has
+  saved and refuses to save more, also when the code catches the error. A run with breakpoints does the same.
 - Your code cannot write to elastic and virtual tables, because nothing could be taken back there. The run then ends and says so.
 
 An AI cannot start such a run: PPTB starts programs only for a window.
@@ -93,6 +93,9 @@ helper makes the change of the call again, with your user, except when a new rec
 `UpdateMultiple`, run without the operation itself. Only the window can record and run real calls, not an AI, and they cannot be saved as test cases.
 
 ### Limits
+
+Every run is one transaction, also for an asynchronous step or one in PreValidation. Dataverse can run those without one, and then a write that is refused takes no earlier
+one back.
 
 What it cannot do: roll back a call of another service or what the code writes to an elastic or virtual table (Dataverse has no transaction there, and the helper
 refuses to make the change of a step in one), and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a

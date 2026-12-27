@@ -108,6 +108,25 @@ namespace Contoso.Sales
         }
     }
 
+    /// <summary>Goes on after Dataverse has refused to delete something.</summary>
+    public class Stubborn : PluginBase
+    {
+        protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
+        {
+            var call = service.Create(new Entity("task") { ["subject"] = "Call" });
+            var refused = 0;
+            foreach (var next in new Action[]
+            {
+                () => service.Delete("task", Guid.NewGuid()),
+                () => service.Retrieve("task", call, new ColumnSet("subject")),
+                () => service.Create(new Entity("task") { ["subject"] = "Another call" }),
+            })
+                try { next(); }
+                catch (FaultException<OrganizationServiceFault>) { refused++; }
+            trace.Trace("{0} refused", refused);
+        }
+    }
+
     /// <summary>Works on another thread and waits for it.</summary>
     public class Parallel : PluginBase
     {
