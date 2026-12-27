@@ -4,7 +4,7 @@ import { bindToEnvironment } from "../app/boundHost";
 import { createCaptureStore, type CaptureState } from "../app/captureStore";
 import { createCaseStore } from "../app/caseStore";
 import { createDebugStore } from "../app/debugStore";
-import { createRunStore, earlierRuns, isOfTarget, keyOf as orderKey, type Attempt, type Run } from "../app/runStore";
+import { createRunStore, earlierRuns, isOfTarget, isSameInput, keyOf as orderKey, type Attempt, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import type { KnownBuild } from "../core/build";
 import type { RealCall } from "../core/capture";
@@ -188,6 +188,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const ofTarget = target ? runsOf(target) : [];
     const shown = ofTarget.find(({ id }) => id === runs.shown) ?? null;
     const earlier = shown ? earlierRuns(ofTarget, shown) : [];
+    /** The same with the build before. What a correction has done shows between the two. */
+    const before = shown && (earlier.find((run) => isSameInput(run, shown) && run.build.builtAt !== shown.build.builtAt) ?? null);
     const compared = earlier.find(({ id }) => id === runs.comparedWith) ?? null;
     const isDebugShown = isDebugInView && debug.phase !== "off";
 
@@ -400,6 +402,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                                     run={shown}
                                     isStale={!isSame && !followed}
                                     isNewBuild={earlier[0] !== undefined && earlier[0].build.builtAt !== shown?.build.builtAt}
+                                    before={before}
+                                    onCompare={(run) => shown && runs.show(shown.id, run.id)}
                                     isBeforeEnded={debug.ended !== null && idOf(debug.ended.target) === idOf(target) && debug.ended.at > (shown?.at ?? 0)}
                                     isRunning={runs.current !== null}
                                     isDebugged={isDebugShown}

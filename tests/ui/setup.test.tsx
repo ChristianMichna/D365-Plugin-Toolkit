@@ -6,13 +6,17 @@ import { openProject, openWindow, result } from "../support/openWindow";
 const BIN = "C:\\Source\\Contoso\\Sales\\bin\\Debug\\net462";
 
 test("leads from an empty environment to the first form", async () => {
-    const { click, world } = openWindow();
+    const { click, user, world } = openWindow();
     expect(await screen.findByRole("button", { name: "Ordner wählen" })).toBeDisabled();
     await click("Helfer installieren");
     expect(await screen.findByText("Installiert")).toBeVisible();
     expect(world.helper).toBe(HELPER_VERSION);
     await click("Ordner wählen");
     // The list stands open, so that nobody takes the first class for the one they came for.
+    await screen.findByRole("group", { name: "Was läuft" });
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("group", { name: "Was läuft" })).toBeNull();
+    await click("ApproveOpportunity");
     await click(/^CleanPhone/);
     expect(screen.getByRole("heading", { name: "CleanPhone" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Contoso\.Sales\.dll gebaut \d\d:\d\d/ })).toBeVisible();

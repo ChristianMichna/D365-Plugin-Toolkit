@@ -35,17 +35,23 @@ function ClassMenu({ targets, selected, isAsking, isKnown, lastRunOf, onSelect }
     const [isOpen, setOpen] = useState(isAsking);
     const menu = useRef<HTMLDivElement>(null);
     const opener = useRef<HTMLButtonElement>(null);
-    const close = () => {
-        setOpen(false);
-        opener.current?.focus();
-    };
     useEffect(() => {
         if (!isOpen) return;
         const onPointerDown = ({ target }: PointerEvent) => {
             if (target instanceof Node && !menu.current?.contains(target)) setOpen(false);
         };
+        // On the document, because the list is open at first without the focus.
+        const onKeyDown = ({ key }: KeyboardEvent) => {
+            if (key !== "Escape") return;
+            setOpen(false);
+            opener.current?.focus();
+        };
         document.addEventListener("pointerdown", onPointerDown);
-        return () => document.removeEventListener("pointerdown", onPointerDown);
+        document.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.removeEventListener("pointerdown", onPointerDown);
+            document.removeEventListener("keydown", onKeyDown);
+        };
     }, [isOpen]);
     const outcomeOf = (target: Target) => {
         const crash = lastRunOf(target)?.recording.crash;
@@ -68,7 +74,8 @@ function ClassMenu({ targets, selected, isAsking, isKnown, lastRunOf, onSelect }
                             aria-pressed={target === selected}
                             onClick={() => {
                                 onSelect(target);
-                                close();
+                                setOpen(false);
+                                opener.current?.focus();
                             }}
                         >
                             <span className="row-text">
@@ -83,13 +90,7 @@ function ClassMenu({ targets, selected, isAsking, isKnown, lastRunOf, onSelect }
             </div>
         );
     return (
-        <div
-            ref={menu}
-            className="menu"
-            onKeyDown={(event) => {
-                if (event.key === "Escape" && isOpen) close();
-            }}
-        >
+        <div ref={menu} className="menu">
             <h1>
                 <button ref={opener} type="button" className="button large" aria-expanded={isOpen} title={m.list.choose} onClick={() => setOpen(!isOpen)}>
                     <span className="name">{nameOf(selected)}</span>

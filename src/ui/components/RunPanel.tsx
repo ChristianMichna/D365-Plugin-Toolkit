@@ -160,6 +160,9 @@ interface FinishedProps {
     isBeforeEnded: boolean;
     /** The run before had another build. */
     isNewBuild: boolean;
+    /** With the same inputs and the build before. */
+    before: Run | null;
+    onCompare: (before: Run) => void;
     /** The next one is on its way. */
     isRunning: boolean;
     debug: DebugState;
@@ -167,7 +170,7 @@ interface FinishedProps {
     children: ReactNode;
 }
 
-function Finished({ run, isStale, isBeforeEnded, isNewBuild, isRunning, debug, actions, children }: FinishedProps) {
+function Finished({ run, isStale, isBeforeEnded, isNewBuild, before, onCompare, isRunning, debug, actions, children }: FinishedProps) {
     const m = useMessages();
     const { recording, sources, target, keep, stops, call, build } = run;
     const { crash, steps, durationMs } = recording;
@@ -206,6 +209,11 @@ function Finished({ run, isStale, isBeforeEnded, isNewBuild, isRunning, debug, a
                             {isNewBuild && `. ${m.result.newBuild(m.time(build.builtAt))}`}
                             {stops !== null && `. ${m.debug.wasLocal(stops)}`}
                         </p>
+                        {before && (
+                            <button type="button" className="link" onClick={() => onCompare(before)}>
+                                {m.result.compare(m.time(before.build.builtAt))}
+                            </button>
+                        )}
                     </Outcome>
                     {children}
                 </>
@@ -351,6 +359,9 @@ interface Props {
     isStale: boolean;
     /** The run before had another build. */
     isNewBuild: boolean;
+    /** With the same inputs and the build before. */
+    before: Run | null;
+    onCompare: (before: Run) => void;
     /** The user has ended a run after the one in view. */
     isBeforeEnded: boolean;
     /** Something is on its way to the environment. */
@@ -375,6 +386,8 @@ export function RunPanel({
     run,
     isStale,
     isNewBuild,
+    before,
+    onCompare,
     isBeforeEnded,
     isRunning,
     isDebugged,
@@ -407,6 +420,8 @@ export function RunPanel({
                             run={run}
                             isStale={isStale}
                             isNewBuild={isNewBuild}
+                            before={before}
+                            onCompare={onCompare}
                             isBeforeEnded={isBeforeEnded}
                             isRunning={isRunning}
                             debug={debug}

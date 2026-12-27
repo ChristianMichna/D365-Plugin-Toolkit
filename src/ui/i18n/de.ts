@@ -304,6 +304,7 @@ export const de: Messages = {
     result: {
         none: "Noch nicht gelaufen",
         noneHint: "Klick links neben eine Zeile, um dort anzuhalten.",
+        compare: (time) => `Mit dem Build von ${time} vergleichen`,
         newBuild: (time) => `Erster Lauf mit dem Build von ${time}`,
         isStale: "Die Eingaben sind geändert. Zu sehen ist noch der Lauf davor.",
         keeps: "Dieser Lauf ändert Daten dauerhaft",

@@ -11,14 +11,14 @@ const cells = (row: string) => {
 const lines = (name: string) => within(screen.getByRole("list", { name })).getAllByRole("listitem");
 
 test("shows what a correction has changed, from the code to the result", async () => {
-    const { start, run, compare, click, world } = await openProject();
+    const { start, run, click, world } = await openProject();
     await start("Framework 2027");
     expect(screen.queryByRole("button", { name: "Vergleichen" })).toBeNull();
     expect(result().queryByText(/Erster Lauf mit dem Build/)).toBeNull();
     correct(world);
     await run();
     expect(result().getByText(/Erster Lauf mit dem Build von \d\d:\d\d/)).toBeVisible();
-    await compare();
+    await click(/^Mit dem Build von \d\d:\d\d vergleichen/);
     expect(screen.getByRole("heading", { name: "Der Lauf stürzt nicht mehr ab" })).toBeVisible();
     expect(screen.getByText(/Gleiche Eingaben, Builds von/)).toBeVisible();
     expect(cells("Ergebnis")).toEqual([expect.stringMatching(/^Absturz in Zeile 16/), "Ohne Fehler durchgelaufen"]);
