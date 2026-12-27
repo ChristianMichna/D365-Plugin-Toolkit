@@ -15,12 +15,8 @@ let folder = "";
 
 const onDisk = (path: string) => join(folder, path.slice(ROOT.length).replaceAll("\\", "/"));
 
-/** Connects the demo company, with its project in a folder of its own. */
-export function connect(change: (world: FakeWorld) => void = () => {}): { world: FakeWorld; folder: string } {
-    folder = mkdtempSync(join(tmpdir(), "plugkit-"));
-    const world = demoWorld();
-    world.helper = HELPER_VERSION;
-    change(world);
+/** Writes the project where the tool looks for it, and names its files as they are called there. */
+export function toDisk(world: FakeWorld) {
     for (const [path, { text, changedAt }] of world.files) {
         mkdirSync(dirname(onDisk(path)), { recursive: true });
         writeFileSync(onDisk(path), text);
@@ -29,6 +25,15 @@ export function connect(change: (world: FakeWorld) => void = () => {}): { world:
     const moved = (answer: string) => answer.replace(/C:(?:\\\\\w+)+\\\\(?=\w+\.cs)/g, `${folder}/Sales/`);
     world.names = moved(world.names);
     for (const run of world.runs) run.recording = moved(run.recording);
+}
+
+/** Connects the demo company, with its project in a folder of its own. */
+export function connect(change: (world: FakeWorld) => void = () => {}): { world: FakeWorld; folder: string } {
+    folder = mkdtempSync(join(tmpdir(), "plugkit-"));
+    const world = demoWorld();
+    world.helper = HELPER_VERSION;
+    change(world);
+    toDisk(world);
     const { client, actions } = createFakeHost(world);
     const { id, name, stage } = world.environment;
     Object.assign(globalThis, {

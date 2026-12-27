@@ -16,7 +16,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     /// <summary>Where Dataverse looks for early-bound classes.</summary>
     public Assembly? ProxyTypesAssembly { get; set; }
 
-    static readonly string Build = Path.Combine(Here(), "../Samples/Sales/bin/{0}/net462/");
+    static readonly string Build = Path.Combine(Here(), "../Samples/{1}/bin/{0}/net462/");
     public static readonly Guid Opportunity = new("6f1c2a40-0000-4000-8000-000000009be2");
 
     public static readonly Guid Account = new("6f1c2a40-0000-4000-8000-00000000acc0");
@@ -55,7 +55,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return this;
     }
 
-    public static string File(string name, string configuration = "Debug") => Convert.ToBase64String(System.IO.File.ReadAllBytes(Path.Combine(string.Format(Build, configuration), name)));
+    public static string File(string name, string configuration = "Debug", string project = "Sales") => Convert.ToBase64String(System.IO.File.ReadAllBytes(Path.Combine(string.Format(Build, configuration, project), name)));
 
     public static Request Run(string className, params Input[] inputs) => new()
     {

@@ -1,11 +1,13 @@
 /** A small company with one plug-in project, for `npm run dev` and the tests. The recordings are real ones, see helper/Tests/DemoTests.cs. */
 import type { Input } from "../../core/helper";
 import approve from "../../../helper/Samples/Sales/ApproveOpportunity.cs?raw";
+import corrected from "../../../helper/Samples/Corrected/ApproveOpportunity.cs?raw";
 import planVisit from "../../../helper/Samples/Sales/PlanVisit.cs?raw";
 import watchAccountCode from "../../../helper/Samples/Sales/WatchAccount.cs?raw";
 import pluginBase from "../../../helper/Samples/Sales/PluginBase.cs?raw";
 import project from "../../../helper/Samples/Sales/Contoso.Sales.csproj?raw";
 import approveRecording from "./demo/approve.json?raw";
+import approveCorrected from "./demo/approveCorrected.json?raw";
 import approveCrash from "./demo/approveCrash.json?raw";
 import names from "./demo/names.json?raw";
 import planVisitRecording from "./demo/planVisit.json?raw";
@@ -268,3 +270,11 @@ export function demoWorld() {
 }
 
 export type FakeWorld = ReturnType<typeof demoWorld>;
+
+/** The user corrects the line at which ApproveOpportunity fails, and builds again. */
+export function correct({ files, runs }: FakeWorld) {
+    const now = Date.now();
+    files.set(`${ROOT}\\Sales\\ApproveOpportunity.cs`, { text: corrected, changedAt: now - 1000 });
+    for (const [path, file] of files) if (path.startsWith(`${BIN}\\Contoso.Sales.`)) file.changedAt = now;
+    for (const run of runs) if (run.className.endsWith("ApproveOpportunity") && run.record === FRAMEWORK) run.recording = approveCorrected;
+}

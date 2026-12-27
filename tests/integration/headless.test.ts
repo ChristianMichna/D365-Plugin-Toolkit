@@ -2,9 +2,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import type { FakeWorld } from "../../src/adapters/fake/demoWorld";
+import { correct, type FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { INPUT_TYPES } from "../../src/core/helper";
-import { call, connect, disconnect, errorOf, logs, resultOf } from "../support/agent";
+import { call, connect, disconnect, errorOf, logs, resultOf, toDisk } from "../support/agent";
 
 const FRAMEWORK = "6f1c2a40-0000-4000-8000-000000009be2";
 const SERVICE = "6f1c2a40-0000-4000-8000-000000009be3";
@@ -472,6 +472,74 @@ describe("run", () => {
         expect(await errorOf({ ...approve(FRAMEWORK), target: "ApproveOpportunity" })).toMatch(/con_ApproveAgain, con_ApproveOpportunity/);
         await resultOf({ ...approve(FRAMEWORK), target: "con_ApproveAgain" });
         expect(world.asked).toMatchObject([{ message: "con_ApproveAgain" }]);
+    });
+});
+
+describe("compare", () => {
+    test("tells what a correction has changed, from the code to the result", async () => {
+        const { world } = connect();
+        const { run: before } = (await resultOf(approve(FRAMEWORK))) as { run: number };
+        // Another record in between is not what the correction is compared with.
+        await resultOf(approve(SERVICE));
+        correct(world);
+        toDisk(world);
+        const { run: after } = (await resultOf(approve(FRAMEWORK))) as { run: number };
+        const result = await resultOf({ action: "compare" });
+        expect(result).toMatchObject({
+            before: { run: before, outcome: "failed", error: expect.stringMatching(/^System\.NullReferenceException: Object/) as string },
+            after: { run: after, outcome: "completed" },
+            code: [
+                {
+                    file: "Sales/ApproveOpportunity.cs",
+                    changed: [
+                        expect.stringMatching(/^- 16: .*value\.Value > limit/) as string,
+                        expect.stringMatching(/^\+ 16: .*\(value\?\.Value \?\? 0\) > limit/) as string,
+                    ],
+                },
+            ],
+            parting: {
+                before: { line: 16, variables: { value: "null" }, throws: expect.stringMatching(/^System\.NullReferenceException/) as string },
+                after: { line: 16, variables: { value: "null" }, set: { steps: "1" }, next: { line: 18 } },
+            },
+            outputs: [{ name: "ApprovalCount", after: "1" }],
+            calls: [{ does: "Create task", before: 0, after: 1 }],
+        });
+        expect(result).not.toHaveProperty("inputs");
+        expect(result).not.toHaveProperty("firstOtherValues");
+        expect(result).not.toHaveProperty("warnings");
+    });
+
+    test("tells what another record makes of the same code", async () => {
+        connect();
+        const { run: before } = (await resultOf(approve(FRAMEWORK))) as { run: number };
+        await resultOf(approve(SERVICE));
+        const result = await resultOf({ action: "compare", before });
+        expect(result).toMatchObject({
+            inputs: { before: expect.stringContaining(FRAMEWORK) as string, after: expect.stringContaining(SERVICE) as string },
+            firstOtherValues: expect.arrayContaining([
+                { name: "value", step: expect.any(Number) as number, file: "Sales/ApproveOpportunity.cs", line: 14, before: "null", after: "80000" },
+            ]) as object[],
+        });
+        expect(result).not.toHaveProperty("code");
+    });
+
+    test("says that nothing is different", async () => {
+        connect();
+        await resultOf(approve(SERVICE));
+        await resultOf(approve(SERVICE));
+        const { before, after, ...others } = (await resultOf({ action: "compare" })) as { before: object; after: object };
+        expect([before, after]).toMatchObject([{ outcome: "completed" }, { outcome: "completed" }]);
+        expect(others).toEqual({ sameWay: true });
+    });
+
+    test("needs two runs of the same target", async () => {
+        connect();
+        await resultOf(approve(FRAMEWORK));
+        const { run } = (await resultOf({ action: "run", target: "con_PlanVisit", inputs: [{ name: "Account", value: CONTOSO }] })) as { run: number };
+        expect(await errorOf({ action: "compare" })).toMatch(new RegExp(`no earlier run of the same target as run ${run}`));
+        expect(await errorOf({ action: "compare", before: run - 1 })).toMatch(/con_ApproveOpportunity.*con_PlanVisit/);
+        expect(await errorOf({ action: "compare", before: run })).toMatch(/same run/);
+        expect(await errorOf({ action: "compare", before: 9999 })).toMatch(/These runs can be read/);
     });
 });
 
