@@ -12,7 +12,7 @@
         <Reference Include="System.Runtime.Caching" />
         <Reference Include="System.Runtime.Serialization" />
         <Reference Include="System.ServiceModel" />
-        <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+        <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
         <ProjectReference Include="../Pricing/Contoso.Pricing.csproj" />
     </ItemGroup>
 </Project>
