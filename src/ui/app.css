@@ -502,6 +502,82 @@ textarea.field {
     gap: 20px;
     padding: 24px;
     overflow: auto;
+    counter-reset: part;
+}
+
+/* One of the questions of a form, with its number in front. */
+.part {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-left: 36px;
+}
+
+.part > h2 {
+    line-height: 24px;
+}
+
+.part > h2::before {
+    position: absolute;
+    left: 0;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent-surface);
+    color: var(--accent-text);
+    font-size: 12px;
+    content: counter(part) / "";
+    counter-increment: part;
+}
+
+.part > .button {
+    align-self: flex-start;
+}
+
+/* A record, with the way to it beside it. */
+.picked {
+    align-items: flex-start;
+}
+
+.picked > .button {
+    height: 38px;
+}
+
+.picked > .failure {
+    flex-basis: 100%;
+}
+
+.trigger {
+    display: grid;
+    grid-template-columns: 1fr 1.4fr 1.6fr;
+    align-items: start;
+    gap: 12px;
+}
+
+.columns {
+    gap: 0;
+}
+
+.columns .row {
+    align-items: baseline;
+    justify-content: space-between;
+    font-weight: 400;
+}
+
+.columns .row > * {
+    flex: 0 1 auto;
+    min-width: 40%;
+    overflow-wrap: anywhere;
+}
+
+.columns .shown {
+    max-height: 60px;
+    overflow: auto;
+    font-weight: 600;
+    text-align: right;
 }
 
 .form > * {

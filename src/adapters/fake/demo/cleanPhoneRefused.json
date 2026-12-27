@@ -1,0 +1,35 @@
+{
+"durationMs": 13,
+"outputs": [],
+"target": [],
+"error": {"type":"Microsoft.Xrm.Sdk.InvalidPluginExecutionException","message":"0900 / 123-45 costs extra, please enter another number.","at":22},
+"methods": [
+{"name":"CleanPhone.Execute","file":"C:\\Source\\Contoso\\Sales\\CleanPhone.cs","lines":[11,12,13,14,15,17,18,19,20,22,23]},
+{"name":"CleanPhone.Clean","file":"C:\\Source\\Contoso\\Sales\\CleanPhone.cs","lines":[26,27,28,29]}
+],
+"events": [
+["e",1,0],
+["v",1,"provider","IServiceProvider","IServiceProvider"],
+["l",1,11,0],
+["l",1,12,1],
+["v",1,"context","IPluginExecutionContext","message: Update\nstage: 20\ndepth: 1\ninputs:\n  Target: account 6f1c2a40-0000-4000-8000-00000000acc0\n    telephone1: \"0900 / 123-45\"\n    accountid: 6f1c2a40-0000-4000-8000-00000000acc0"],
+["l",1,13,2],
+["v",1,"target","Entity","account 6f1c2a40-0000-4000-8000-00000000acc0\n  telephone1: \"0900 / 123-45\"\n  accountid: 6f1c2a40-0000-4000-8000-00000000acc0"],
+["l",1,14,3],
+["v",1,"entered","string","\"0900 / 123-45\""],
+["l",1,15,4],
+["l",1,17,5],
+["e",2,1],
+["v",2,"entered","string","\"0900 / 123-45\""],
+["l",2,26,6],
+["l",2,27,7],
+["v",2,"digits","string","\"090012345\""],
+["l",2,28,8],
+["l",2,29,9],
+["v",1,"cleaned","string","\"+4990012345\""],
+["l",1,18,10],
+["l",1,19,11],
+["l",1,20,12],
+["x",1,"Microsoft.Xrm.Sdk.InvalidPluginExecutionException","0900 / 123-45 costs extra, please enter another number."]
+]
+}

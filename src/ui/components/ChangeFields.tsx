@@ -1,17 +1,17 @@
 /** Asks for the change that sets a step off: the record and its new values. */
-import { useEffect, useId, useState } from "react";
-import { useStore } from "zustand";
-import { createChangeStore } from "../../app/changeStore";
-import type { ChangeStep } from "../../core/change";
+import { useId } from "react";
+import type { ChangeStep, RecordValues } from "../../core/change";
 import type { Field } from "../../core/customApis";
 import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
-import { newInput, type Draft } from "../draft";
+import { asInput, newInput, type Draft } from "../draft";
 import { useMessages } from "../i18n";
+import type { Query } from "../query";
 import { ColumnField } from "./ColumnField";
 import { Icon } from "./Icon";
 import { InputField, ProblemNote } from "./InputFields";
 import { LoadState } from "./LoadState";
+import { OpenRecord, type OpenRecordPage } from "./OpenRecord";
 import { RecordField } from "./RecordField";
 
 interface Props {
@@ -19,7 +19,12 @@ interface Props {
     step: ChangeStep;
     draft: Draft;
     problems: Record<string, InputProblem>;
+    /** Those the change can set. */
+    columns: Query<Field[]>;
+    /** Of the record. */
+    values: Query<RecordValues>;
     onDraft: (draft: Draft) => void;
+    onOpenRecord: OpenRecordPage;
 }
 
 interface RowProps extends Pick<Props, "client" | "problems"> {
@@ -48,7 +53,7 @@ function ChangeRow({ client, index, input, columns, filter, before, problems, on
                     filter={filter}
                     picked={input.name}
                     describedBy={id}
-                    onPick={(column) => onChange({ name: column.name, type: column.type, value: null, column, ...(column.table && { table: column.table }) })}
+                    onPick={(column) => onChange(asInput(column))}
                 />
             </td>
             {before !== null && (
@@ -82,32 +87,27 @@ function ChangeRow({ client, index, input, columns, filter, before, problems, on
     );
 }
 
-export function ChangeFields({ client, step, draft, problems, onDraft }: Props) {
+export function ChangeFields({
+    client,
+    step,
+    draft,
+    problems,
+    columns: { answer: columns, askAgain },
+    values: { answer: values },
+    onDraft,
+    onOpenRecord,
+}: Props) {
     const m = useMessages();
     const ids = { record: useId(), columns: useId() };
-    const [store] = useState(() => createChangeStore(client, step));
-    const { columns, values, findColumns, readRecord } = useStore(store);
     const { inputs, record } = draft;
     const hasRecord = step.message !== "Create";
     const hasColumns = step.message !== "Delete";
-    useEffect(() => {
-        if (hasColumns) void findColumns();
-    }, [hasColumns, findColumns]);
-    useEffect(() => {
-        if (!hasRecord || !hasColumns) return;
-        const read = () => void readRecord(record?.id ?? null);
-        read();
-        // Somebody may have changed it in another window.
-        window.addEventListener("focus", read);
-        return () => window.removeEventListener("focus", read);
-    }, [hasRecord, hasColumns, readRecord, record?.id]);
-
     const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });
     const rows = inputs.length ? inputs : [newInput()];
     const known = columns.status === "ready" ? columns.value : [];
     const before = ({ column: field }: TypedInput) => {
         if (values.status !== "ready" || !field) return "";
-        const value = values.value(field);
+        const value = values.value.of(field);
         if (value === null) return m.form.empty;
         if (field.type === "DateTime") return m.moment(value, field.behavior);
         return field.type === "Boolean" ? (value === "true" ? m.form.yes : m.form.no) : value;
@@ -115,31 +115,31 @@ export function ChangeFields({ client, step, draft, problems, onDraft }: Props) 
     return (
         <>
             {hasRecord && (
-                <div className="stack tight">
-                    <span>
-                        <strong>{m.step.record}</strong> <span className="hint">{step.table}</span>
-                    </span>
-                    <RecordField
-                        client={client}
-                        label={m.step.record}
-                        table={step.table}
-                        picked={record}
-                        describedBy={ids.record}
-                        onPick={(picked) => onDraft({ ...draft, record: picked })}
-                    />
+                <section className="part">
+                    <h2>{step.message === "Delete" ? m.step.whichDeleted : m.step.which}</h2>
+                    <div className="line wrap picked">
+                        <div className="space">
+                            <RecordField
+                                client={client}
+                                label={m.step.record}
+                                table={step.table}
+                                picked={record}
+                                describedBy={ids.record}
+                                onPick={(picked) => onDraft({ ...draft, record: picked })}
+                            />
+                        </div>
+                        {record && <OpenRecord key={record.id} table={step.table} id={record.id} onOpen={onOpenRecord} />}
+                    </div>
                     <ProblemNote id={ids.record} of={problems.record} />
-                </div>
+                </section>
             )}
             {hasColumns && (
-                <div className="stack tight">
-                    <span>
-                        <strong>{hasRecord ? m.step.changes : m.step.columns}</strong>{" "}
-                        <span className="hint">
-                            {m.step.isTarget} {hasRecord && m.step.emptiesHint}
-                        </span>
-                    </span>
-                    <LoadState of={columns} onRetry={() => void findColumns()} />
-                    <LoadState of={values} onRetry={() => void readRecord(record?.id ?? null)} />
+                <section className="part">
+                    <h2>{hasRecord ? m.step.changes : m.step.columns}</h2>
+                    <p className="hint">
+                        {m.step.isTarget} {hasRecord && m.step.emptiesHint}
+                    </p>
+                    <LoadState of={columns} onRetry={askAgain} />
                     {columns.status === "ready" && (
                         <>
                             <table className="changes" aria-describedby={ids.columns}>
@@ -176,7 +176,7 @@ export function ChangeFields({ client, step, draft, problems, onDraft }: Props) 
                             </button>
                         </>
                     )}
-                </div>
+                </section>
             )}
         </>
     );

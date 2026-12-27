@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 import { demoWorld } from "../../src/adapters/fake/demoWorld";
 import { createFakeHost } from "../../src/adapters/fake/fakeHost";
 import { createPptbDataverseClient } from "../../src/adapters/pptb/pptbHost";
-import { createChangeStore } from "../../src/app/changeStore";
+import { createQueryStore } from "../../src/app/queryStore";
 import { loadSteps } from "../../src/core/steps";
-import { isChangeStep, prepareChange } from "../../src/core/change";
+import { isChangeStep, loadValues, prepareChange } from "../../src/core/change";
 
 const CONTOSO = "6f1c2a40-0000-4000-8000-00000000acc0";
 const FABRIKAM = "6f1c2a40-0000-4000-8000-00000000acc1";
@@ -15,12 +15,12 @@ async function openChange() {
     const { client } = createFakeHost(world);
     const step = (await loadSteps(client, "Contoso.Sales")).find(({ message }) => message === "Update")!;
     if (!isChangeStep(step)) throw new Error("no change");
-    const store = createChangeStore(client, step);
+    const store = createQueryStore((id: string) => loadValues(client, step.table, id));
     const phone = () => {
-        const { values } = store.getState();
-        return values.status === "ready" ? values.value(PHONE) : values.status;
+        const { answer } = store.getState();
+        return answer.status === "ready" ? answer.value.of(PHONE) : answer.status;
     };
-    return { world, client, step, phone, read: store.getState().readRecord };
+    return { world, client, step, phone, read: store.getState().ask };
 }
 
 test("a late answer about one record does not show as the values of the next", async () => {

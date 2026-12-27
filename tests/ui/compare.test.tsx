@@ -367,11 +367,10 @@ test("says of a long run how far it is compared, and that changed lines are not"
 });
 
 test("compares what a step has made of its Target, and says when the step itself has changed", async () => {
-    const { click, pickRecord, user, world } = await openProject();
+    const { click, pickRecord, pickColumn, user, world } = await openProject();
     await click(/^WatchAccount\s*Update/);
     await pickRecord("Datensatz", "Contoso ?6f");
-    await click(/^Spalte 1: /);
-    await click(/^telephone1/);
+    await pickColumn(1, "telephone1");
     await user.type(await screen.findByRole("textbox", { name: "telephone1" }), "040 1");
     await click("Probelauf starten");
     await click("Eingaben ändern");

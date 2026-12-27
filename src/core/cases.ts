@@ -5,7 +5,7 @@ import type { Outcome } from "./outcome";
 import type { Environment, LocalStore } from "./ports";
 import type { FoundRecord } from "./records";
 import { idOf, prepare, type Target } from "./run";
-import type { PluginStep } from "./steps";
+import { describeStep, type Trigger } from "./steps";
 
 export interface TestCase {
     id: string;
@@ -24,7 +24,7 @@ interface CaseTarget {
     /** See `idOf`. */
     id: string;
     className: string;
-    step: Pick<PluginStep, "message" | "table" | "stage"> | null;
+    step: Trigger | null;
 }
 
 export const caseTarget = (target: Target): CaseTarget => ({
@@ -37,7 +37,11 @@ function findTarget(of: CaseTarget, targets: Target[]): Target | undefined {
     // Another message or table would make something else of the inputs.
     const alike = targets.filter(({ step }) => step?.message === of.step?.message && step?.table === of.step?.table);
     const anew = alike.filter(({ className, step }) => className === of.className && step?.stage === of.step?.stage);
-    return alike.find((target) => idOf(target) === of.id) ?? (anew.length === 1 ? anew[0] : undefined);
+    const found = alike.find((target) => idOf(target) === of.id) ?? (anew.length === 1 ? anew[0] : undefined);
+    if (found || !of.step || of.id !== of.className) return found;
+    // It was saved before the class had a step, and there still is none.
+    const own = targets.find((target) => idOf(target) === of.id);
+    return own && { ...own, step: describeStep(of.className, of.step) };
 }
 
 export interface CaseOrder {

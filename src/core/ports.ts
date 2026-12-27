@@ -38,6 +38,9 @@ export interface LocalStore {
 /** Puts a text into the clipboard of the user. */
 export type CopyText = (text: string) => Promise<void>;
 
+/** Opens a page of the environment in the browser of the user, where they are signed in. */
+export type OpenPage = (url: string) => Promise<void>;
+
 export interface Environment {
     /** Another one for every connection and address. */
     id: string;

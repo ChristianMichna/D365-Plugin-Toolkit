@@ -89,7 +89,7 @@ test("keeps the cases on the computer, for this environment only", async () => {
 
 test("expects a refusal when the user wants that, and what a step makes of its Target", async () => {
     const opened = await openProject();
-    const { click, user, pickRecord, start } = opened;
+    const { click, user, pickRecord, pickColumn, start } = opened;
     await start("Framework 2027");
     await click("Als Testfall speichern");
     await user.click(screen.getByRole("checkbox", { name: /Dieses Ergebnis jedes Mal erwarten: der Fehler/ }));
@@ -100,9 +100,7 @@ test("expects a refusal when the user wants that, and what a step makes of its T
     await pickRecord("Datensatz", "Contoso ?6f");
     // Without a change there is nothing to run.
     expect(screen.queryByRole("region", { name: "Testfall" })).toBeNull();
-    await click(/^Spalte 1: /);
-    await user.type(screen.getByRole("searchbox"), "telephone1");
-    await click(/^telephone1/);
+    await pickColumn(1, "telephone1");
     await user.type(await screen.findByRole("textbox", { name: "telephone1" }), "040 7 7");
     await click("Probelauf starten");
     await screen.findByRole("status");
@@ -228,12 +226,10 @@ test("a try without a build says so until there is one", async () => {
 
 test("a result no longer counts when the step was registered in another way since", async () => {
     const opened = await openProject();
-    const { world, click, user, pickRecord } = opened;
+    const { world, click, user, pickRecord, pickColumn } = opened;
     await click(/^WatchAccountUpdate/);
     await pickRecord("Datensatz", "Contoso ?6f");
-    await click(/^Spalte 1: /);
-    await user.type(screen.getByRole("searchbox"), "telephone1");
-    await click(/^telephone1/);
+    await pickColumn(1, "telephone1");
     await user.type(await screen.findByRole("textbox", { name: "telephone1" }), "040 7 7");
     await save(opened, "Telefon");
     await click("Alle starten");

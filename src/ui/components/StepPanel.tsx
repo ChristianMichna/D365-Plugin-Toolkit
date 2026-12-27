@@ -20,9 +20,9 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
     const inputs = isChange ? [["Target", message === "Delete" ? m.reference : columns] as const] : named.map(({ name, type }) => [name, types[type]] as const);
     const imageFacts = images.map(({ alias, moment, columns, isMissing }) => [`${moment} "${alias}"`, isMissing ? m.missing : countOf(columns)] as const);
     const facts = [
-        [m.registered, step.name],
+        ...(step.id === null ? [] : [[m.registered, step.name] as const]),
         ["Message", message],
-        ...(message === "Update" ? [[m.listens, step.filter.join(", ") || m.everyChange] as const] : []),
+        ...(message === "Update" && step.id !== null ? [[m.listens, step.filter.join(", ") || m.everyChange] as const] : []),
         ["Stage", `${STAGES[stage]}, ${stage}`],
         ...(isReal ? [] : [...inputs, ...imageFacts, [m.user, runsAsSystem(step) ? m.system : userId ? m.otherUser : m.me] as const]),
     ] as const;
@@ -40,7 +40,7 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
         [m.alone, m.aloneHint],
     ];
     return (
-        <aside className="panel values" aria-label={m.gets}>
+        <>
             <section className="stack">
                 <h2>{m.gets}</h2>
                 <dl className="facts">
@@ -65,6 +65,6 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
                     </div>
                 ))}
             </section>
-        </aside>
+        </>
     );
 }

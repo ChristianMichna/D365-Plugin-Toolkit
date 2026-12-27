@@ -1,0 +1,24 @@
+{
+"durationMs": 7,
+"outputs": [],
+"target": [],
+"error": null,
+"methods": [
+{"name":"CleanPhone.Execute","file":"C:\\Source\\Contoso\\Sales\\CleanPhone.cs","lines":[11,12,13,14,15,17,18,19,20,22,23]}
+],
+"events": [
+["e",1,0],
+["v",1,"provider","IServiceProvider","IServiceProvider"],
+["l",1,11,0],
+["l",1,12,1],
+["v",1,"context","IPluginExecutionContext","message: Update\nstage: 20\ndepth: 1\ninputs:\n  Target: account 6f1c2a40-0000-4000-8000-00000000acc0\n    name: \"Northwind\"\n    accountid: 6f1c2a40-0000-4000-8000-00000000acc0"],
+["l",1,13,2],
+["v",1,"target","Entity","account 6f1c2a40-0000-4000-8000-00000000acc0\n  name: \"Northwind\"\n  accountid: 6f1c2a40-0000-4000-8000-00000000acc0"],
+["l",1,14,3],
+["v",1,"entered","string","null"],
+["l",1,15,4],
+["l",1,15,5],
+["v",1,"cleaned","string","null"],
+["l",1,23,6]
+]
+}

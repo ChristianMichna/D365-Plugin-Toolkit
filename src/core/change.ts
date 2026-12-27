@@ -25,7 +25,8 @@ export const listensTo = ({ message, filter }: PluginStep, columns: string[]): b
 /** A column without a value is emptied, which is a change like every other. Problems also stand under "record" and "columns". */
 export function prepareChange({ message, table }: ChangeStep, record: string | null, columns: TypedInput[]): Prepared {
     const problems: Prepared["problems"] = {};
-    const named = columns.flatMap((column, index) => {
+    // Deleting changes no columns, and what is new has no id. Something may still be there from another message.
+    const named = (message === "Delete" ? [] : columns).flatMap((column, index) => {
         if (!column.name) return [];
         const { name, type } = column;
         const of = column.table?.trim();
@@ -38,23 +39,36 @@ export function prepareChange({ message, table }: ChangeStep, record: string | n
     });
     if (message !== "Create" && !record) problems.record = "id";
     if (message !== "Delete" && !named.length) problems.columns = "columns";
-    return { inputs: targetOf(message, table, record, named), problems };
+    return { inputs: targetOf(message, table, message === "Create" ? null : record, named), problems };
 }
 
-/** What a record holds, by the name of the column. Null for an empty one. */
-export type RecordValues = (column: Field) => string | null;
+/** What a record holds. */
+export interface RecordValues {
+    /** The value of a column, null for an empty one. */
+    of: (column: Field) => string | null;
+    /** The columns with a value, each as Dataverse shows it. */
+    filled: Array<{ name: string; text: string }>;
+}
 
 export async function loadValues(client: DataverseClient, table: string, id: string): Promise<RecordValues> {
     const { EntitySetName: set, PrimaryIdAttribute: key } = await loadTable(client, table);
     const row = (await client.getJson(`${set}(${id})`)) as Record<string, string | number | boolean | null | undefined>;
     // PPTB turns what it cannot read into an empty object.
     if (!row[key]) throw new ProblemError("incomplete", `The answer of Dataverse is incomplete: ${set}(${id})`);
-    return ({ name, type }) => {
-        const key = type === "EntityReference" ? `_${name}_value` : name;
-        const value = row[key] ?? null;
-        if (value === null) return null;
-        const shown = row[`${key}@${SHOWN_VALUE}`];
-        if (type === "EntityReference") return String(shown ?? value);
-        return type === "Picklist" && shown ? `${value} (${shown})` : String(value);
+    return {
+        of({ name, type }) {
+            const key = type === "EntityReference" ? `_${name}_value` : name;
+            const value = row[key] ?? null;
+            if (value === null) return null;
+            const shown = row[`${key}@${SHOWN_VALUE}`];
+            if (type === "EntityReference") return String(shown ?? value);
+            return type === "Picklist" && shown ? `${value} (${shown})` : String(value);
+        },
+        filled: Object.entries(row)
+            .flatMap(([key, value]) => {
+                if (key.includes("@") || value === null || value === "") return [];
+                return [{ name: /^_(\w+)_value$/.exec(key)?.[1] ?? key, text: String(row[`${key}@${SHOWN_VALUE}`] ?? value) }];
+            })
+            .sort((a, b) => a.name.localeCompare(b.name)),
     };
 }

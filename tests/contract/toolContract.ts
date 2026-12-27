@@ -5,6 +5,7 @@ import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../s
 import { endCapture, loadRealCallIds, loadRealCalls, startCapture, type RealCall } from "../../src/core/capture";
 import { loadValues } from "../../src/core/change";
 import { loadColumns } from "../../src/core/columns";
+import { loadTables } from "../../src/core/tables";
 import { loadCustomApis } from "../../src/core/customApis";
 import { startDebugging, type Stop } from "../../src/core/debug";
 import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
@@ -176,14 +177,29 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
         ]);
     });
 
+    test("the tables have a logical name and a label", async () => {
+        const tables = await loadTables(host.client);
+        const account = tables.find(({ name }) => name === "account");
+        expect(account?.label).toMatch(/\w/);
+        expect(account?.label).not.toBe("account");
+        expect(tables.every(({ label }) => label)).toBe(true);
+    });
+
     test("a record says what its columns hold", async () => {
         const { id, name } = host.account;
-        const valueOf = await loadValues(host.client, "account", id);
+        const { of: valueOf, filled } = await loadValues(host.client, "account", id);
         const columns = new Map((await loadColumns(host.client, "account", false)).map((column) => [column.name, column]));
         expect(["name", "primarycontactid"].map((column) => valueOf(columns.get(column)!))).toEqual([name, null]);
         expect(valueOf(columns.get("statuscode")!)).toMatch(/^1 \(.+\)$/);
         // The name, and not the id.
         expect(idIn(valueOf(columns.get("ownerid")!) ?? "")).toBeNull();
+        const shown = new Map(filled.map((each) => [each.name, each.text]));
+        expect(shown.get("name")).toBe(name);
+        expect(shown.get("ownerid")).toBe(valueOf(columns.get("ownerid")!));
+        // Its label alone, and nothing of an empty column.
+        expect(shown.get("statuscode")).toMatch(/^[^\d]+$/);
+        expect(shown.has("primarycontactid")).toBe(false);
+        expect([...shown.keys()].filter((key) => !/^\w+$/.test(key))).toEqual([]);
     });
 
     test("a record is found by its name and by its id", async () => {

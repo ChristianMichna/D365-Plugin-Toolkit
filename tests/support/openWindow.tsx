@@ -29,13 +29,20 @@ export async function openProject(change: (world: FakeWorld) => void = () => {},
         await opened.click(new RegExp(`^${input}: (?!Wert entfernen)`));
         await opened.click(new RegExp(`^${record}`));
     };
+    /** Picks a column for one of the changes. */
+    const pickColumn = async (row: number, name: string) => {
+        await opened.click(new RegExp(`^Spalte ${row}: `));
+        const form = within(screen.getByRole("main"));
+        await opened.user.type(form.getByRole("searchbox"), name);
+        await opened.user.click(await form.findByRole("button", { name: new RegExp(`^${name}`) }));
+    };
     /** A trial run for one of the opportunities. */
     const start = async (record: "Framework 2027" | "Service contract") => {
         await pickRecord("Target", record);
         await opened.click("Probelauf starten");
         await screen.findByRole("status");
     };
-    return { ...opened, pickRecord, start };
+    return { ...opened, pickRecord, pickColumn, start };
 }
 
 export const result = () => screen.getByRole("status");

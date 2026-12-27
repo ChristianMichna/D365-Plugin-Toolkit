@@ -7,9 +7,9 @@ import { createDebugStore } from "../app/debugStore";
 import { createRunStore, earlierRuns, isSameInput, keyOf as orderKey, type Order, type Run } from "../app/runStore";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import { caseTarget } from "../core/cases";
-import { isForEveryTable } from "../core/change";
 import { outcomeOf } from "../core/outcome";
 import type { Environment } from "../core/ports";
+import { recordUrl } from "../core/webApi";
 import { idOf, prepare, targetsOf, type Target } from "../core/run";
 import { caseInView, isCurrent, knownCases, type KnownCase } from "./cases";
 import { AiGuide } from "./components/AiGuide";
@@ -20,13 +20,12 @@ import { CompareView } from "./components/CompareView";
 import { DebugView } from "./components/DebugView";
 import { Header } from "./components/Header";
 import { Icon } from "./components/Icon";
+import { FormView } from "./components/FormView";
 import { FailureNote } from "./components/LoadState";
-import { RunForm } from "./components/RunForm";
 import { RunView } from "./components/RunView";
 import { Setup } from "./components/Setup";
 import { SideList } from "./components/SideList";
-import { StepPanel } from "./components/StepPanel";
-import { draftFor, keyOf, NEW_DRAFT, type Draft } from "./draft";
+import { asDescribed, draftFor, keyOf, NEW_DRAFT, undescribed, type Draft } from "./draft";
 import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
 
 export const LANGUAGE = "language";
@@ -149,6 +148,8 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         null;
 
     const draft = target && draftFor(target, drafts[keyOf(target)] ?? (target.step ? undefined : drafts[keyOf({ ...target, api: null })]));
+    /** The target with what the user has described for it. */
+    const tried = target && draft && asDescribed(target, draft);
 
     /** With the step or the Custom API as it is now. */
     const orderOf = ({ target, inputs, record, call }: Run): Order => ({
@@ -156,6 +157,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         inputs,
         record,
         call,
+        // A run that changes data is only started from its form, where the user confirms it.
         keep: false,
     });
     const startDebug = (order: Order) => {
@@ -172,19 +174,15 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     /** Those are no test cases. */
     const isOfCall = shown ? Boolean(shown.call) : draft?.isReal;
     /** What the form or the run in view would send. */
-    const order = shown ?? (target && draft && { target, ...draft, call });
+    const order = shown ?? (tried && { ...draft, target: tried, call });
     const key = order && orderKey(order);
     const inView = order && key && !isOfCall ? caseInView(known, opened.id, order.target, key) : null;
     const attempt = runs.attempts[key ?? ""];
     // On the computer of the user .NET writes some values in another way, so only a run in the environment says what to expect.
     const outcome =
-        shown?.stops === null ? outcomeOf(shown.recording) : attempt && target && build && isCurrent(attempt, target, build.builtAt) ? attempt.outcome : null;
+        shown?.stops === null ? outcomeOf(shown.recording) : attempt && tried && build && isCurrent(attempt, tried, build.builtAt) ? attempt.outcome : null;
     const lastRun = shown?.stops === null ? null : ofProject.find(({ id }) => id === attempt?.run);
-    const canBeSaved =
-        order !== null &&
-        !isOfCall &&
-        !(order.target.step && isForEveryTable(order.target.step)) &&
-        !Object.keys(prepare(order.target, order.inputs, order.record?.id ?? null).problems).length;
+    const canBeSaved = order !== null && !isOfCall && !Object.keys(prepare(order.target, order.inputs, order.record?.id ?? null).problems).length;
     const caseBox = order && cases.cases.status === "ready" && (
         <CaseBox
             key={key}
@@ -207,10 +205,18 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
         setOpened({ ...opened, id: null });
         runs.show(null);
     };
+    /** Opens the form of what has run, or of a test case. */
+    const edit = (of: Target, entered: Omit<Draft, "trigger">) => {
+        const { target, trigger } = undescribed(of);
+        setDrafts({ ...drafts, [keyOf(target)]: { ...entered, trigger } });
+        select(target);
+    };
+    const openRecord = async (table: string, id: string) => {
+        if (environment) await host.openPage(recordUrl(environment.address, table, id));
+    };
     const openCase = ({ testCase, order }: KnownCase) => {
         if (!order) return;
-        setDrafts({ ...drafts, [keyOf(order.target)]: { ...NEW_DRAFT, inputs: order.typed, record: testCase.record } });
-        select(order.target);
+        edit(order.target, { ...NEW_DRAFT, inputs: order.typed, record: testCase.record });
         setOpened({ id: testCase.id, count: opened.count + 1 });
     };
     return (
@@ -222,7 +228,6 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                         <DebugButton debug={debug} onClick={() => startDebug(orderOf(shown))} />
                         <button type="button" className="button primary large" disabled={runs.current !== null} onClick={() => void runs.start(orderOf(shown))}>
                             <Icon name="play" />
-                            {/* A run that changes data is only started from its form, where the user confirms it. */}
                             {runs.current ? m.form.running : shown.keep ? m.form.startTrial : m.result.again}
                         </button>
                     </>
@@ -286,34 +291,30 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                             caseBox={caseBox}
                             onChange={() => {
                                 const { inputs, record, keep, call = null } = shown;
-                                setDrafts({ ...drafts, [keyOf(shown.target)]: { inputs, record, keep, call, isReal: call !== null } });
-                                select(shown.target);
+                                edit(shown.target, { inputs, record, keep, call, isReal: call !== null });
                                 setOpened({ ...opened, id: inView?.testCase.id ?? null });
                             }}
                         />
                     ) : (
                         target &&
-                        draft &&
+                        tried &&
                         areCallersKnown && (
-                            <>
-                                <main className="run">
-                                    <RunForm
-                                        key={`${keyOf(target)} ${opened.count}`}
-                                        target={target}
-                                        environment={environment?.name ?? ""}
-                                        draft={draft}
-                                        onDraft={(changed) => setDrafts({ ...drafts, [keyOf(target)]: changed })}
-                                        client={stores.client}
-                                        runs={runs}
-                                        debug={debug}
-                                        onDebug={startDebug}
-                                        capture={capture}
-                                        call={call}
-                                    />
-                                    {caseBox}
-                                </main>
-                                {target.step && (draft.isReal || !isForEveryTable(target.step)) && <StepPanel step={target.step} draft={draft} />}
-                            </>
+                            <FormView
+                                key={`${keyOf(target)} ${opened.count}`}
+                                target={tried}
+                                environment={environment?.name ?? ""}
+                                draft={draft}
+                                onDraft={(changed) => setDrafts({ ...drafts, [keyOf(target)]: changed })}
+                                client={stores.client}
+                                onOpenRecord={openRecord}
+                                runs={runs}
+                                debug={debug}
+                                onDebug={startDebug}
+                                capture={capture}
+                                call={call}
+                            >
+                                {caseBox}
+                            </FormView>
                         )
                     )}
                 </div>

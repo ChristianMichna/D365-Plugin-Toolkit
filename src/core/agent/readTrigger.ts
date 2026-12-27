@@ -7,6 +7,7 @@ import type { DataverseClient } from "../ports";
 import { loadTable } from "../records";
 import {
     changesRecord,
+    describeStep,
     IMAGE_TYPES,
     imagesOf,
     lacksOf,
@@ -61,20 +62,7 @@ export async function readTrigger(client: DataverseClient, given: unknown, class
     if (configuration !== null && typeof configuration !== "string") throw new Error("trigger: configuration must be a text.");
     if (given.async !== undefined && typeof given.async !== "boolean") throw new Error("trigger: async must be true or false.");
     if (given.async && stage !== "PostOperation") throw new Error("trigger: only a step in PostOperation can be async.");
-    return {
-        id: null,
-        name: `${className}: ${message}${table ? ` of ${table}` : ""}`,
-        className,
-        message,
-        table,
-        stage,
-        isAsync: given.async === true,
-        filter: [],
-        configuration,
-        userId: null,
-        images: images.map(readImage),
-        isActive: true,
-    };
+    return { ...describeStep(className, { message, table, stage }), isAsync: given.async === true, configuration, images: images.map(readImage) };
 }
 
 /** What the call that sets the step off hands over. */
