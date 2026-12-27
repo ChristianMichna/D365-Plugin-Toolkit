@@ -277,7 +277,7 @@ function sameWay({ parting, passed, until }: Comparison): string | true | null {
 /** What is different between two runs, and nothing of what is the same. */
 export function comparisonOf(before: AgentRun, after: AgentRun) {
     const comparison = compareRuns(before, after);
-    const { changes, parting, values, unknownFiles, until, passed, plain, haveSteps, isOtherBuild } = comparison;
+    const { changes, parting, values, unknownFiles, isByNumbers, until, passed, plain, haveSteps, isOtherBuild } = comparison;
     const nameOfFile = (path: string) => shortName(after.folder, shortName(before.folder, path));
     const outcomeOf = (run: AgentRun) =>
         compact({
@@ -296,7 +296,7 @@ export function comparisonOf(before: AgentRun, after: AgentRun) {
             ...(before.environment === after.environment ? [] : [`The runs were in different environments: ${before.environment} and ${after.environment}.`]),
             ...(unknownFiles.length
                 ? [
-                      `Whether ${unknownFiles.map(nameOfFile).join(", ")} changed is not known, because the tool does not have the code of both builds. Lines there were only compared by their numbers.`,
+                      `Whether ${unknownFiles.map(nameOfFile).join(", ")} changed is not known, because the tool does not have the code of both builds.${isByNumbers ? " Lines there were only compared by their numbers, and values not at all." : ""}`,
                   ]
                 : []),
             ...(haveSteps && isOtherBuild && !changes.length && !unknownFiles.length

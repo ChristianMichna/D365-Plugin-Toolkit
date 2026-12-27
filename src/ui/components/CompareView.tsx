@@ -183,7 +183,7 @@ const hasCutTexts = ({ outputs, target, calls, crash }: Run["recording"]): boole
 /** What the comparison leaves open. */
 function Limits({ before, after, comparison }: { before: Run; after: Run; comparison: Comparison }) {
     const m = useMessages().compare;
-    const { changes, unknownFiles, until, passed, parting, haveSteps, isOtherBuild } = comparison;
+    const { changes, unknownFiles, isByNumbers, until, passed, parting, haveSteps, isOtherBuild } = comparison;
     const both = [before, after];
     const namesOf = (files: string[]) => [...new Set(files.map(fileName))].join(", ");
     const unseen = both.flatMap((run) => run.recording.steps.map(({ file }) => file).filter((file) => !codeOf(run, file)));
@@ -193,7 +193,7 @@ function Limits({ before, after, comparison }: { before: Run; after: Run; compar
                 both.some(({ build }) => !build.pdb),
                 isOtherBuild,
             ),
-        unknownFiles.length > 0 && m.unknownFiles(namesOf(unknownFiles)),
+        unknownFiles.length > 0 && m.unknownFiles(namesOf(unknownFiles), isByNumbers),
         !isOtherBuild && parting && unseen.length > 0 && m.noCode(namesOf(unseen)),
         haveSteps && isOtherBuild && !changes.length && !unknownFiles.length && m.hiddenChange,
         until !== null && until <= passed.before && m.noWay,
@@ -227,7 +227,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
     useEffect(() => title.current?.focus(), []);
     const comparison = useMemo(() => compareRuns(toCompare(before), toCompare(after), m.compare.newRecord), [before, after, m]);
     const changed = useMemo(() => changedCalls(comparison, before, after), [comparison, before, after]);
-    const { changes, unknownFiles, parting, passed, values, until, plain, haveSteps, isOtherBuild } = comparison;
+    const { changes, isByNumbers, parting, passed, values, until, plain, haveSteps, isOtherBuild } = comparison;
     const plainOf = (run: Run) => (run === before ? plain.before : plain.after);
     /** With one name for new records that belong together. */
     const shown = (run: Run, of: ChangedColumn[]) => of.map((each) => ({ ...each, text: each.text && plainOf(run)(each.text) }));
@@ -239,6 +239,8 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
         const at = after.recording.steps[step];
         return at && <span className="secondary">{m.compare.since(at.line, fileName(at.file))}</span>;
     };
+    const titleOf = ({ before: was, after: is }: CallChange) =>
+        [is ? callName(is) : was && callName(was), !was && m.compare.onlyAfter, !is && m.compare.onlyBefore].filter(Boolean).join(" ");
     const describe = (run: Run) => `${m.exactTime(run.at)}, ${run.recording.crash ? m.list.crashed(crashStep(run)?.line ?? null) : m.list.succeeded}`;
     type Row = [string, (run: Run, other: Run) => ReactNode];
     const targetRow: Row = [m.compare.target, (run, other) => <Values of={shown(run, run.recording.target)} others={shown(other, other.recording.target)} />];
@@ -322,9 +324,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
             )}
             {haveSteps && until === null && (
                 <section className="panel stack">
-                    <h2>
-                        {unknownFiles.length ? (parting ? m.compare.partingByNumbers : m.compare.sameNumbers) : parting ? m.compare.parting : m.compare.sameWay}
-                    </h2>
+                    <h2>{isByNumbers ? (parting ? m.compare.partingByNumbers : m.compare.sameNumbers) : parting ? m.compare.parting : m.compare.sameWay}</h2>
                     {!parting && passed.before + passed.after > 0 && <p className="hint">{m.compare.passed}</p>}
                     {parting && (
                         <div className="sides">
@@ -377,12 +377,7 @@ export function CompareView({ before, after, earlier, failure, onBefore, onBack 
                             places={{ before: placeOf(before, pair.before?.step), after: placeOf(after, pair.after?.step) }}
                         />
                     ))}
-                    <More
-                        names={changed
-                            .slice(MOST_CALLS)
-                            .flatMap((pair) => pair.after ?? pair.before ?? [])
-                            .map(callName)}
-                    />
+                    <More names={changed.slice(MOST_CALLS).map(titleOf)} />
                 </section>
             )}
         </main>

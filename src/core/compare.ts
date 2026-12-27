@@ -63,8 +63,10 @@ export interface Comparison {
     calls: PairOfCalls[];
     /** Texts of each run in which the ids of the records it has created have names. Records that belong together have the same one. */
     plain: { before: Plain; after: Plain };
-    /** Files whose code is not known of both builds, so that only the numbers of their lines count. */
+    /** Files whose code is not known of both builds. Nobody knows which of their lines stand for each other. */
     unknownFiles: string[];
+    /** Both runs went through one of these, so that the way was only compared by the numbers of its lines. */
+    isByNumbers: boolean;
     /** The number of steps that could be compared, when a long run has left out what follows. */
     until: number | null;
 }
@@ -131,6 +133,7 @@ type IsEnd = (step: Place) => boolean;
 function matchLines(before: ComparedRun, after: ComparedRun) {
     const changes: Comparison["changes"] = [];
     const unknownFiles: string[] = [];
+    let isByNumbers = false;
     const filesOf = ({ recording }: ComparedRun) => new Set(recording.steps.map(({ file }) => file));
     const [filesBefore, filesAfter] = [filesOf(before), filesOf(after)];
     /** The files of a run by a name they have in both: their own, or the way to them when the project lies in two folders. */
@@ -149,6 +152,7 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
         const [was, is] = [linesOf(before, old.get(name)), linesOf(after, fresh.get(name))];
         if (!was || !is) {
             unknownFiles.push(file);
+            isByNumbers ||= old.has(name) && fresh.has(name);
             continue;
         }
         const { lines, changes: changed } = compareTexts(was, is);
@@ -171,6 +175,7 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
             /^\s*\}[^\w{]*$/.test(linesOf(run, file)?.[line - 1] ?? "");
     return {
         isOtherBuild,
+        isByNumbers,
         changes,
         unknownFiles,
         isEndBefore: isEndIn(before),
@@ -248,7 +253,7 @@ function matchCalls(
 }
 
 /** Compares the variables at one common step after another. */
-function matchValues(before: Recording, after: Recording, plain: Comparison["plain"]) {
+function matchValues(before: Recording, after: Recording, { plain, unknownFiles }: Pick<Comparison, "plain" | "unknownFiles">) {
     const values: OtherValue[] = [];
     const [valuesBefore, valuesAfter] = [valuesAlong(before), valuesAlong(after)];
     /** The calls of methods that belong together, by their number in the run before, each with its last common step. */
@@ -275,7 +280,8 @@ function matchValues(before: Recording, after: Recording, plain: Comparison["pla
             const others = valuesAfter(j);
             for (const [name, { text, type, step }] of valuesBefore(i) ?? []) {
                 const other = others?.get(name);
-                if (!other) continue;
+                // Lines that only have the same number may be two moments of the same way.
+                if (!other || unknownFiles.includes(is.file)) continue;
                 const places = { before: since(step, last?.before, i), after: since(other.step, last?.after, j) };
                 add({ ...places, method: is.method, name, was: text, is: other.text, types: type === other.type ? null : { before: type, after: other.type } });
             }
@@ -290,7 +296,7 @@ export function compareRuns(before: ComparedRun, after: ComparedRun, nameRecord 
     const [old, fresh] = [before.recording, after.recording];
     const matched = matchLines(before, after);
     const { calls, plain } = matchCalls(old, fresh, matched, nameRecord);
-    const { values, add, pass } = matchValues(old, fresh, plain);
+    const { values, add, pass } = matchValues(old, fresh, { plain, unknownFiles: matched.unknownFiles });
     const [{ marks: oldWay, hasGap: hasOldGap }, { marks: freshWay, hasGap: hasFreshGap }] = [wayOf(old), wayOf(fresh)];
     const passed = { before: 0, after: 0 };
     const placeIn = ({ steps }: Recording, mark: Mark | undefined): Place | undefined => (mark?.thrown === null ? steps[mark.step] : undefined);
@@ -362,6 +368,7 @@ export function compareRuns(before: ComparedRun, after: ComparedRun, nameRecord 
         failure: failureOf(),
         changes: matched.changes,
         unknownFiles: matched.unknownFiles,
+        isByNumbers: matched.isByNumbers,
         values,
         calls,
         plain,

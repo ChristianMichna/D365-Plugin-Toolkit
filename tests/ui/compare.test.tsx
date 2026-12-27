@@ -306,21 +306,40 @@ test("shows no code that may not be the one that ran", async () => {
 
 test("claims no difference that may only come from shifted lines", async () => {
     const [file, call] = [FILE, create("Same")];
+    const set = (value: string): Events[number] => ["v", 1, "n", "int", value];
     await compareInWindow(
         (world) => {
-            build(world, ["Create();", "End();"], [line(1), call, line(2)]);
+            build(world, ["var n = 0;", "n = Load();", "Create(n);"], [line(1), set("0"), line(2), set("5"), line(3), call]);
             // Changed since, but not built yet.
-            world.files.set(file, { text: "// new\nCreate();\nEnd();", changedAt: Date.now() + 1000 });
+            world.files.set(file, { text: "// new", changedAt: Date.now() + 1000 });
         },
         (world) => {
-            build(world, ["// new", "Create();", "End();", ""], [line(2), call, line(3)]);
+            build(world, ["var n = 0;", "Log();", "n = Load();", "Create(n);"], [line(1), set("0"), line(2), line(3), set("5"), line(4), call]);
             for (const [path, each] of world.files) world.files.set(path, { ...each, changedAt: path === file ? 0 : Date.now() + 2000 });
         },
     );
     expect(verdict()).toBe("Beide Läufe kommen zum gleichen Ergebnis");
     expect(screen.getByRole("heading", { name: "Nach den Nummern der Zeilen laufen beide ab hier auseinander" })).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Aufrufe, die anders waren" })).toBeNull();
+    expect(screen.queryByRole("row", { name: /^n / })).toBeNull();
     expect(screen.getByText(/^Von ApproveOpportunity\.cs kennt das Tool nicht den Code beider Builds/)).toBeVisible();
+});
+
+test("knows where the runs parted when only one of them went on into another file", async () => {
+    const [code, other] = [["Load();", "Save();"], `${ROOT}\\Sales\\PlanVisit.cs`];
+    await compareInWindow(
+        (world) => build(world, code, ...failing([line(1)], "No.")),
+        (world) => {
+            build(world, ["Load();", "Save();", ""], [line(1), line(2), ["e", 2, 1], line(3, 2)], {
+                methods: [
+                    { name: "ApproveOpportunity.Execute", file: FILE },
+                    { name: "PlanVisit.Execute", file: other },
+                ],
+            });
+        },
+    );
+    expect(screen.getByRole("heading", { name: "Ab hier laufen beide auseinander" })).toBeVisible();
+    expect(screen.getByText(/^Von PlanVisit\.cs kennt das Tool/)).not.toHaveTextContent("Nummern");
 });
 
 test("shows the calls that only one of the runs has made", async () => {

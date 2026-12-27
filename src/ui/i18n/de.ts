@@ -255,8 +255,8 @@ export const de: Messages = {
         otherCalls: "Aufrufe, die anders waren",
         onlyBefore: "nur vorher",
         onlyAfter: "nur nachher",
-        unknownFiles: (files) =>
-            `Von ${files} kennt das Tool nicht den Code beider Builds. Was sich dort geändert hat, ist nicht zu sehen. Verglichen sind nur die Nummern der Zeilen, und die können verrutscht sein.`,
+        unknownFiles: (files, isByNumbers) =>
+            `Von ${files} kennt das Tool nicht den Code beider Builds. Was sich dort geändert hat, ist nicht zu sehen.${isByNumbers ? " Verglichen sind nur die Nummern der Zeilen, die verrutscht sein können, und keine Werte." : ""}`,
         hiddenChange: "Der Code, durch den beide Läufe gingen, ist gleich. Etwas anderes kann sich geändert haben, etwa eine Konstante.",
         noSteps: (isWithoutPdb, isOtherBuild) =>
             `Von mindestens einem der Läufe sind keine Zeilen aufgezeichnet${isWithoutPdb ? ", weil sein Build keine PDB hat" : ""}. Deshalb sind die Wege durch den Code nicht verglichen.${isOtherBuild ? " Ob sich der Code geändert hat, ist nicht bekannt." : ""}`,

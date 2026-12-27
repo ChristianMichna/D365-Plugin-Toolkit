@@ -268,8 +268,8 @@ export const en = {
         otherCalls: "Calls that were different",
         onlyBefore: "only before",
         onlyAfter: "only after",
-        unknownFiles: (files: string) =>
-            `The tool does not have the code of both builds for ${files}. It cannot tell what has changed there, and compares only the numbers of the lines, which may have shifted.`,
+        unknownFiles: (files: string, isByNumbers: boolean) =>
+            `The tool does not have the code of both builds for ${files}. It cannot tell what has changed there.${isByNumbers ? " Only the numbers of its lines are compared, which may have shifted, and none of its values." : ""}`,
         hiddenChange: "The code both runs went through is the same. Something else may have changed, such as a constant.",
         noSteps: (isWithoutPdb: boolean, isOtherBuild: boolean) =>
             `No lines are recorded of at least one of the runs${isWithoutPdb ? ", because its build has no PDB" : ""}, so the ways through the code are not compared.${isOtherBuild ? " Whether the code has changed is not known." : ""}`,
