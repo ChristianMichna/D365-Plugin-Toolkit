@@ -46,6 +46,7 @@ test("sends the build with everything it needs, as a trial", async () => {
             step: null,
             message: "con_ApproveOpportunity",
             inputs: [{ name: "Target", type: "EntityReference", table: "opportunity", value: CRASHING }],
+            call: null,
             keep: false,
         },
     ]);

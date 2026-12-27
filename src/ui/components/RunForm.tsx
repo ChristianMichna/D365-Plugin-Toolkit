@@ -1,6 +1,8 @@
 /** Asks for the inputs of a class and starts it. */
 import { useId, useState } from "react";
+import type { CaptureState } from "../../app/captureStore";
 import type { RunState } from "../../app/runStore";
+import type { RealCall } from "../../core/capture";
 import type { Field } from "../../core/customApis";
 import { isChangeStep, isForEveryTable, listensTo } from "../../core/change";
 import type { InputProblem, TypedInput } from "../../core/inputs";
@@ -8,6 +10,7 @@ import type { DataverseClient } from "../../core/ports";
 import { nameOf, prepare, type Target } from "../../core/run";
 import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
+import { CallPicker } from "./CallPicker";
 import { ChangeFields } from "./ChangeFields";
 import { Icon } from "./Icon";
 import { InputField, OwnInputs, ProblemNote } from "./InputFields";
@@ -20,6 +23,9 @@ interface Props {
     onDraft: (draft: Draft) => void;
     client: DataverseClient;
     runs: RunState;
+    capture: CaptureState;
+    /** The real call that is chosen. */
+    call: RealCall | null;
 }
 
 interface ApiInputProps {
@@ -50,17 +56,18 @@ function ApiInput({ field, place, problems, ...props }: ApiInputProps) {
     );
 }
 
-export function RunForm({ target, environment, draft, onDraft, client, runs }: Props) {
+export function RunForm({ target, environment, draft, onDraft, client, runs, capture, call }: Props) {
     const m = useMessages();
     /** The user has tried to start, so that problems show from now on. */
     const [isChecked, setChecked] = useState(false);
     const [isConfirmed, setConfirmed] = useState(false);
     const { api, step } = target;
-    const { inputs, record, keep } = draft;
+    const { inputs, record, isReal, keep } = draft;
     const prepared = prepare(target, inputs, record?.id ?? null);
-    const isForEvery = step !== null && isForEveryTable(step);
+    /** The tool does not know what to run. */
+    const isOpen = isReal ? !call : step !== null && isForEveryTable(step);
     const columns = inputs.flatMap(({ name }) => (name ? [name] : []));
-    const isWrong = Object.keys(prepared.problems).length > 0;
+    const isWrong = !isReal && Object.keys(prepared.problems).length > 0;
     const problems = isChecked ? prepared.problems : {};
     const change = (changed: TypedInput[]) => onDraft({ ...draft, inputs: changed });
     const isRunning = runs.current !== null;
@@ -81,16 +88,24 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
             </span>
         </button>
     );
+    const origin = (real: boolean) => (
+        <button type="button" className="choice" aria-pressed={isReal === real} onClick={() => onDraft({ ...draft, isReal: real })}>
+            <span>
+                <strong>{real ? m.capture.real : m.capture.own}</strong>
+                <span className="hint">{real ? m.capture.realHint : m.capture.ownHint}</span>
+            </span>
+        </button>
+    );
     return (
         <form
             className="panel form"
             onSubmit={(event) => {
                 event.preventDefault();
                 setChecked(true);
-                if (isWrong || isRunning || isForEvery) return;
+                if (isWrong || isRunning || isOpen) return;
                 // For this one run only.
                 setConfirmed(false);
-                void runs.start({ target, inputs, record, keep });
+                void runs.start({ target, inputs, record, call, keep });
             }}
         >
             <div>
@@ -103,9 +118,20 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
                           : m.form.own}
                 </p>
             </div>
-            {isForEvery && <p className="notice">{m.step.everyTable}</p>}
-            {step && !step.isActive && <p className="notice">{m.step.isOff}</p>}
-            {isChangeStep(step) ? (
+            {step && (
+                <div className="stack tight" role="group" aria-label={m.capture.origin}>
+                    <strong>{m.capture.origin}</strong>
+                    <div className="choices">
+                        {origin(false)}
+                        {origin(true)}
+                    </div>
+                </div>
+            )}
+            {!isReal && isOpen && <p className="notice">{m.step.everyTable}</p>}
+            {step && !step.isActive && <p className="notice">{isReal ? m.capture.isOff : m.step.isOff}</p>}
+            {step && isReal ? (
+                <CallPicker step={step} environment={environment} capture={capture} call={call} onCall={(chosen) => onDraft({ ...draft, call: chosen })} />
+            ) : isChangeStep(step) ? (
                 <ChangeFields client={client} step={step} draft={draft} problems={problems} onDraft={onDraft} />
             ) : api ? (
                 inputs.map((input, index) => {
@@ -124,10 +150,12 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
                         )
                     );
                 })
-            ) : isForEvery ? null : (
+            ) : isOpen ? null : (
                 <OwnInputs client={client} inputs={inputs} add={m.form.addInput} problems={problems} onChange={change} />
             )}
-            {isChangeStep(step) && columns.length > 0 && !listensTo(step, columns) && <p className="notice">{m.step.notCalled(step.filter.join(", "))}</p>}
+            {!isReal && isChangeStep(step) && columns.length > 0 && !listensTo(step, columns) && (
+                <p className="notice">{m.step.notCalled(step.filter.join(", "))}</p>
+            )}
             {!step && (
                 <div className="stack tight" role="group" aria-label={m.form.data}>
                     <strong>{m.form.data}</strong>
@@ -147,7 +175,7 @@ export function RunForm({ target, environment, draft, onDraft, client, runs }: P
                 {runs.failure && <FailureNote of={runs.failure} title={m.form.failed} />}
                 {runs.failure?.mayHaveWritten && <p className="problem">{m.form.mayHaveWritten}</p>}
                 {isChecked && isWrong && <p className="problem">{m.form.checkInputs}</p>}
-                <button type="submit" className="button primary large" disabled={isRunning || isForEvery || (keep && !isConfirmed)}>
+                <button type="submit" className="button primary large" disabled={isRunning || isOpen || (keep && !isConfirmed)}>
                     <Icon name="play" />
                     {isRunning ? m.form.running : keep ? m.form.startKeep : m.form.startTrial}
                 </button>

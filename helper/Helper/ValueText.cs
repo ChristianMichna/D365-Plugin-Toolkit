@@ -229,7 +229,7 @@ namespace PluginToolkit
         {
             if (type == null) return "";
             // The recorder stands in for a service, which is nothing the user has to know.
-            if (type == typeof(RunContext)) type = typeof(IPluginExecutionContext);
+            if (type == typeof(RunContext) || type == typeof(RealCall)) type = typeof(IPluginExecutionContext);
             else if (type == typeof(RunServices)) type = typeof(IServiceProvider);
             else if (type == typeof(RunService)) type = typeof(IOrganizationService);
             if (Short.TryGetValue(type, out var name)) return name;

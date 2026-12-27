@@ -11,10 +11,10 @@ namespace PluginToolkit
     {
         readonly IServiceProvider real;
         readonly IOrganizationServiceFactory factory;
-        readonly RunContext context;
+        readonly IPluginExecutionContext context;
         readonly Recorder recorder;
 
-        public RunServices(IServiceProvider real, RunContext context, Recorder recorder)
+        public RunServices(IServiceProvider real, IPluginExecutionContext context, Recorder recorder)
         {
             this.real = real;
             factory = (IOrganizationServiceFactory)real.GetService(typeof(IOrganizationServiceFactory));

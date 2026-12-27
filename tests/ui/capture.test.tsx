@@ -1,0 +1,66 @@
+import { screen, within } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { click as clickInApp, type FakeWorld } from "../../src/adapters/fake/demoWorld";
+import { openProject, result } from "../support/openWindow";
+
+const STEP = "6f1c2a40-0000-4000-8000-0000000057e0";
+/** The window looks every two seconds. */
+const SOON = { timeout: 5000 };
+
+async function openWaiting(change?: (world: FakeWorld) => void) {
+    const opened = await openProject(change);
+    await opened.click(/^WatchAccount\s*Update/);
+    await opened.click(/^Auf einen echten Klick warten/);
+    expect(await screen.findByText("Noch keine.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Probelauf starten" })).toBeDisabled();
+    await opened.click("Auf den nächsten Aufruf warten");
+    expect(await screen.findByText(/^Das Tool wartet\./)).toBeVisible();
+    return opened;
+}
+
+test("runs the new code with the next real call, as often as the user wants", async () => {
+    const { world, click } = await openWaiting();
+    clickInApp(world, STEP, "The phone number is not complete.");
+    expect(await screen.findByRole("button", { name: /The phone number is not complete\./, pressed: true }, SOON)).toBeVisible();
+    expect(screen.getByRole("complementary", { name: "Was dein Plugin bekommt" })).toHaveTextContent("Dasselbe wie beim echten Aufruf");
+    // Its inputs are not known to the window, so there is nothing to save.
+    expect(screen.queryByRole("button", { name: "Als Testfall speichern" })).toBeNull();
+    expect(await screen.findByText("Das Plug-in-Ablaufprotokoll ist wieder so eingestellt wie vorher.")).toBeVisible();
+    expect(world.plugintracelogsetting).toBe(0);
+
+    await click("Probelauf starten");
+    await screen.findByText(/^Mit dem echten Aufruf von/);
+    expect(result()).toHaveTextContent('telephone1"0301234"');
+    await click("Erneut starten");
+    await screen.findByRole("button", { name: "Mit früherem Lauf vergleichen" });
+    const recorded = world.log[0]!.profile;
+    expect(world.asked).toMatchObject([
+        { call: recorded, inputs: [], keep: false },
+        { call: recorded, inputs: [], keep: false },
+    ]);
+
+    await click("Eingaben ändern");
+    expect(await screen.findByRole("button", { name: /The phone number is not complete\./, pressed: true })).toBeVisible();
+}, 15_000);
+
+test("a step for every table can take a real call", async () => {
+    const { world, click } = await openWaiting((world) => (world.steps[0]!.sdkmessagefilterid = null));
+    clickInApp(world, STEP);
+    await screen.findByRole("button", { name: /Ohne Fehler fertig/, pressed: true }, SOON);
+    await click("Probelauf starten");
+    expect(await screen.findByText(/^Mit dem echten Aufruf von/)).toBeVisible();
+}, 15_000);
+
+test("says when the settings of the environment are not back, and tries again", async () => {
+    const { world, host, click } = await openWaiting();
+    const { update } = host.actions;
+    host.actions.update = () => Promise.reject(new Error("No answer."));
+    await click("Nicht mehr warten");
+    const note = await screen.findByRole("alert", undefined, SOON);
+    expect(note).toHaveTextContent("Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.");
+    host.actions.update = update;
+    await click("Erneut versuchen");
+    await screen.findByRole("button", { name: "Auf den nächsten Aufruf warten" });
+    expect(within(document.body).queryByRole("alert")).toBeNull();
+    expect(world.plugintracelogsetting).toBe(0);
+}, 15_000);

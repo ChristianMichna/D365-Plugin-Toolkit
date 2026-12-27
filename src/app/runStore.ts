@@ -1,5 +1,6 @@
 /** The runs of this window. They hold real data, so they are gone when the window closes. */
 import { createStore, type StoreApi } from "zustand/vanilla";
+import type { RealCall } from "../core/capture";
 import type { KnownBuild } from "../core/build";
 import { outcomeOf, type Outcome } from "../core/outcome";
 import type { Input } from "../core/helper";
@@ -18,6 +19,8 @@ export interface Order {
     inputs: TypedInput[];
     /** The one whose change sets a step off. */
     record: FoundRecord | null;
+    /** What sets a step off instead of the inputs and the record. */
+    call?: RealCall | null;
     /** The user wants to keep what the run writes. */
     keep: boolean;
 }
@@ -71,12 +74,14 @@ export const earlierRuns = (runs: Run[], { id, target }: Run): Run[] => {
 /** Whether the step was registered in the same way, with the same images and configuration. */
 export const isSameStep = (run: Run, other: Run): boolean => JSON.stringify(run.target.step) === JSON.stringify(other.target.step);
 
-const sent = ({ target, inputs, record }: Omit<Order, "keep">): Input[] => prepare(target, inputs, record?.id ?? null).inputs;
+const sent = ({ target, inputs, record, call }: Omit<Order, "keep">): Input[] => (call ? [] : prepare(target, inputs, record?.id ?? null).inputs);
 
-export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify(sent(run)) === JSON.stringify(sent(other));
+const inputOf = (order: Omit<Order, "keep">) => order.call?.id ?? sent(order);
+
+export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify(inputOf(run)) === JSON.stringify(inputOf(other));
 
 /** The same for everything that runs the same with the same inputs. */
-export const keyOf = (order: Omit<Order, "keep">): string => JSON.stringify([idOf(order.target), sent(order)]);
+export const keyOf = (order: Omit<Order, "keep">): string => JSON.stringify([idOf(order.target), inputOf(order)]);
 
 interface Workspace {
     /** The build as it is now. */
@@ -103,7 +108,7 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             const work = async (): Promise<Run> => {
                 const build = await workspace.refresh();
                 builtAt = build.builtAt;
-                const recording = await runTarget(files, actions, build, order.target, sent(order), order.keep);
+                const recording = await runTarget(files, actions, build, order.target, sent(order), order.keep, order.call);
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
             };
             const done = await loaded(RUN_LIMIT_MS, work());

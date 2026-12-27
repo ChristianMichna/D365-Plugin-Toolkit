@@ -54,6 +54,7 @@ function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "
             </span>
             <div className="stack tight">
                 <h1>{!crash ? m.result.success : step ? m.result.crashAt(step.line, fileName(step.file)) : m.result.crash}</h1>
+                {run.call && <p className="hint">{m.capture.with(m.exactTime(run.call.at))}</p>}
                 {crash && (
                     <p>
                         {crash.origin.message} <span className="technical">{crash.origin.type}</span>

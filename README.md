@@ -16,7 +16,8 @@ happened and compare two runs. Inputs can be saved as test cases and run again a
 2. **Choose the folder** of your project. The tool finds the newest build, and the Custom APIs and steps that call it. It reads files only there, and writes none.
 3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
    "Compare with earlier run" then puts both runs next to each other: what has changed in the code, what came of it, and the line after which they went different ways.
-   For a step you pick a record and the columns that change. That is always a trial. The result shows what a step before saving has made of the `Target`.
+   For a step you pick a record and the columns that change, or wait for a real click in the app and run your code with exactly what Dataverse gave the plug-in there.
+   That is always a trial. The result shows what a step before saving has made of the `Target`.
 4. **Save test cases.** "Save as test case" keeps the inputs, and the result if you want it to be the same every time: the outputs, the changes of the `Target` and
    what the code writes in the environment. The ids of new records, dates such as 2027-01-31 and the order of
    columns and calls do not count, nor what a recording leaves out, such as `RelatedEntities`, alternate keys and the values inside an `ExecuteMultiple`.
@@ -49,6 +50,19 @@ Dataverse, or as the user it is registered for. The secure configuration is neve
 configuration)". A part of it that the plug-in takes out can still show, and one of less than four characters always does. A new record can use up a number of
 an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` cannot be run, because a list of records cannot be entered yet. For every other message
 the plug-in runs without the operation itself, with the parameters it is given.
+
+### Real calls of a step
+
+While you wait for a real click, Dataverse records the calls of the step the way it does for Microsoft's own profiler: the tool marks the step
+(`enablepluginprofiler`) and turns on the plug-in trace log of the whole environment, for which your user needs the privilege to change its settings. Both are
+put back as soon as a call is there, when you stop, or after ten minutes. If the window was closed before that, the next window of the tool for this environment does it. Once turned on,
+Dataverse needs up to half a minute until it misses no call. The recorded calls stay in the plug-in trace log, with all values, until Dataverse deletes
+them after a day. Steps of managed solutions are left alone.
+
+A run with a real call has the inputs, images and user of that call, and finds the environment as it is now. For a step in PostOperation the helper makes the change
+of the call again, except when a new record is already there or a deleted one is already gone. Only the window can record and run real calls, not an AI, and they cannot be saved as test cases.
+
+### Limits
 
 What it cannot do: roll back a call of another service or what the code writes to an elastic or virtual table (Dataverse has no transaction there, and the helper
 refuses to make the change of a step in one), and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a

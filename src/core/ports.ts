@@ -8,6 +8,8 @@ export interface DataverseClient {
 /** What changes something in Dataverse. `execute` calls an action of the Web API by its name. Rejects with the error of Dataverse, whose text may stand anywhere in the message. */
 export interface DataverseActions {
     execute: (name: string, parameters: Record<string, unknown>) => Promise<unknown>;
+    /** Changes the columns of a row. */
+    update: (table: string, id: string, columns: Record<string, unknown>) => Promise<unknown>;
     /** Deletes a row for good. */
     remove: (table: string, id: string) => Promise<unknown>;
 }

@@ -1,6 +1,7 @@
 /** Runs a class of the build in the environment, and reads the code it has run. */
 import { readBuild, type KnownBuild } from "./build";
 import { isChangeStep, prepareChange } from "./change";
+import type { RealCall } from "./capture";
 import { loadCustomApis, type CustomApi } from "./customApis";
 import { askHelper, type HelperStep, type Input } from "./helper";
 import { prepareInputs, type Prepared, type TypedInput } from "./inputs";
@@ -63,9 +64,11 @@ export async function runTarget(
     { className, api, step }: Target,
     inputs: Input[],
     keep: boolean,
+    call?: RealCall | null,
 ): Promise<Recording> {
     const message = step?.message ?? api?.name ?? nameOf({ className });
-    const answer = await askHelper(actions, { do: "run", ...(await readBuild(files, build)), className, message, inputs, step: step && forHelper(step), keep });
+    const how = { className, message, inputs, step: step && forHelper(step), call: call?.recorded ?? null, keep };
+    const answer = await askHelper(actions, { do: "run", ...(await readBuild(files, build)), ...how });
     return readRecording(answer as RawRecording);
 }
 

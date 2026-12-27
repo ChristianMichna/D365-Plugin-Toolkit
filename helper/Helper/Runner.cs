@@ -40,7 +40,9 @@ namespace PluginToolkit
             var type = assembly.GetType(request.ClassName)
                 ?? throw new InvalidPluginExecutionException("The build has no class " + request.ClassName + ".");
             var factory = (IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory));
-            var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request, factory);
+            var made = request.Call == null ? new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request, factory) : null;
+            var context = made ?? (IPluginExecutionContext)RealCall.Read(request.Call);
+            var step = made == null ? new StepRun(request.Step, context, factory) : made.Step;
             var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
             var own = new RunServices(services, context, recorder);
             Exception error = null;
@@ -50,15 +52,15 @@ namespace PluginToolkit
                 try
                 {
                     secure = StepRun.SecureConfiguration(request.Step, factory);
-                    context.Step?.Prepare(context.OutputParameters);
+                    if (made == null) step.Repeat(); else step?.Prepare(context.OutputParameters);
                     // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
                     if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
                     Create(type, request.Step?.Configuration, secure).Execute(own);
                 }
                 catch (Exception thrown) { error = thrown; }
             }
-            var recording = recorder.Finish(context.OutputParameters, error, context.Step?.Changes(context.InputParameters), secure);
-            recording.NewId = context.Step?.NewId?.ToString();
+            var recording = recorder.Finish(context.OutputParameters, error, step?.Changes(context.InputParameters), secure);
+            recording.NewId = step?.NewId?.ToString();
             return recording;
         }
 

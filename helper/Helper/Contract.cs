@@ -27,6 +27,8 @@ namespace PluginToolkit
         [DataMember(Name = "inputs")] public List<Input> Inputs { get; set; }
         /// <summary>The step the class runs for. Null for a Custom API.</summary>
         [DataMember(Name = "step")] public Step Step { get; set; }
+        /// <summary>What Dataverse has recorded of a real call of the step, to repeat it. The message and the inputs are in there then.</summary>
+        [DataMember(Name = "call")] public string Call { get; set; }
         /// <summary>True keeps the data of the run. Otherwise everything is rolled back.</summary>
         [DataMember(Name = "keep")] public bool Keep { get; set; }
     }
