@@ -28,7 +28,8 @@ export async function openProject(prepare: (world: FakeWorld) => void = () => {}
     await screen.findByRole("button", { name: "Starten" });
     /** Another class, or another of its steps. */
     const choose = async (name: RegExp) => {
-        await opened.user.click(within(screen.getByRole("heading", { level: 1 })).getByRole("button"));
+        const list = within(screen.getByRole("heading", { level: 1 })).getByRole("button");
+        if (list.getAttribute("aria-expanded") === "false") await opened.user.click(list);
         await opened.user.click(within(screen.getByRole("group", { name: "Was läuft" })).getByRole("button", { name }));
     };
     const pickRecord = async (input: string, record: string) => {

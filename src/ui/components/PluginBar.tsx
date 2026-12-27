@@ -21,14 +21,18 @@ function differenceOf(step: PluginStep, targets: Target[], m: Messages["step"]):
 interface MenuProps {
     targets: Target[];
     selected: Target;
+    /** The user has not chosen one yet: then the list is open, so that nobody takes the first class for their own. */
+    isAsking: boolean;
+    /** Whether the environment has told what is registered. */
+    isKnown: boolean;
     /** The last run of a class. */
     lastRunOf: (target: Target) => Run | undefined;
     onSelect: (target: Target) => void;
 }
 
-function ClassMenu({ targets, selected, lastRunOf, onSelect }: MenuProps) {
+function ClassMenu({ targets, selected, isAsking, isKnown, lastRunOf, onSelect }: MenuProps) {
     const m = useMessages();
-    const [isOpen, setOpen] = useState(false);
+    const [isOpen, setOpen] = useState(isAsking);
     const menu = useRef<HTMLDivElement>(null);
     const opener = useRef<HTMLButtonElement>(null);
     const close = () => {
@@ -103,7 +107,7 @@ function ClassMenu({ targets, selected, lastRunOf, onSelect }: MenuProps) {
                         targets.filter(({ api }) => api),
                     )}
                     {group(
-                        m.list.others,
+                        isKnown ? m.list.others : m.list.classes,
                         targets.filter(({ api, step }) => !api && !step),
                     )}
                 </div>
@@ -112,7 +116,7 @@ function ClassMenu({ targets, selected, lastRunOf, onSelect }: MenuProps) {
     );
 }
 
-interface Props extends Omit<MenuProps, "selected"> {
+interface Props extends Omit<MenuProps, "selected" | "isKnown"> {
     build: KnownBuild;
     callers: Loadable<Callers>;
     onFindCallers: () => void;
@@ -134,6 +138,7 @@ export function PluginBar({ build, callers, onFindCallers, environment, selected
     const m = useMessages();
     const [isOpened, setOpened] = useState(false);
     const isOpen = isOpened || isTriggerOpen;
+    const isKnown = callers.status === "ready";
     const step = tried?.step;
     const isOther = selected !== null && !selected.api && !selected.step;
     const when = step
@@ -144,7 +149,7 @@ export function PluginBar({ build, callers, onFindCallers, environment, selected
     return (
         <section className="panel bar" aria-label={m.list.bar}>
             <div className="line wrap">
-                {selected && <ClassMenu {...menu} selected={selected} />}
+                {selected && <ClassMenu {...menu} selected={selected} isKnown={isKnown} />}
                 {selected?.api ? (
                     <span>{m.form.fromApi(selected.api.name)}</span>
                 ) : (
@@ -155,8 +160,7 @@ export function PluginBar({ build, callers, onFindCallers, environment, selected
                         </button>
                     )
                 )}
-                {/* Without an answer nobody knows whether something calls it. */}
-                {isOther && callers.status === "ready" && <span className="hint">{m.list.notRegistered(environment)}</span>}
+                {isOther && isKnown && <span className="hint">{m.list.notRegistered(environment)}</span>}
                 <span className="space" />
                 {tried && (
                     <span className={keep ? "safe warn" : "safe"}>

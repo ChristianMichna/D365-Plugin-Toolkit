@@ -77,6 +77,7 @@ export const de: Messages = {
         customApis: "Custom APIs",
         steps: "Plugin-Steps",
         others: "Noch nicht registriert",
+        classes: "Klassen",
         noClasses: "Dieser Build enthält keine Plugin-Klasse.",
         notRegistered: (environment) => `Noch nicht registriert in „${environment}“`,
         runs: "Frühere Läufe",

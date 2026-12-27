@@ -12,7 +12,9 @@ test("leads from an empty environment to the first form", async () => {
     expect(await screen.findByText("Installiert")).toBeVisible();
     expect(world.helper).toBe(HELPER_VERSION);
     await click("Ordner wählen");
-    expect(await screen.findByRole("heading", { name: "ApproveOpportunity" })).toBeVisible();
+    // The list stands open, so that nobody takes the first class for the one they came for.
+    await click(/^CleanPhone/);
+    expect(screen.getByRole("heading", { name: "CleanPhone" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Contoso\.Sales\.dll gebaut \d\d:\d\d/ })).toBeVisible();
     expect(screen.getByText("Contoso")).toBeVisible();
 });

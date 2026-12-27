@@ -125,6 +125,8 @@ export const en = {
         customApis: "Custom APIs",
         steps: "Plug-in steps",
         others: "Not registered yet",
+        /** Without an answer to the question what is registered. */
+        classes: "Classes",
         noClasses: "This build has no plug-in class.",
         notRegistered: (environment: string) => `Not registered in "${environment}" yet`,
         runs: "Earlier runs",

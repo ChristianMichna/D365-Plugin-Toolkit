@@ -279,7 +279,6 @@ test("two steps on the same change are told apart", async () => {
     const opened = await openProject((world) => {
         world.steps[1] = { ...world.steps[0]!, sdkmessageprocessingstepid: world.steps[1]!.sdkmessageprocessingstepid, filteringattributes: "revenue" };
     });
-    await opened.click("ApproveOpportunity");
     const steps = within(screen.getByRole("group", { name: "Plugin-Steps" })).getAllByRole("button");
     expect(steps[0]).toHaveAccessibleName(/PreOperation, name, telephone1/);
     expect(steps[1]).toHaveAccessibleName(/PreOperation, revenue/);

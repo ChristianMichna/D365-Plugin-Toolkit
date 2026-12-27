@@ -290,6 +290,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                         environment={environment?.name ?? ""}
                         targets={targets}
                         selected={areCallersKnown ? target : null}
+                        isAsking={!selected && targets.length > 1}
                         tried={tried}
                         keep={draft.keep}
                         lastRunOf={(of) => runsOf(of)[0]}
