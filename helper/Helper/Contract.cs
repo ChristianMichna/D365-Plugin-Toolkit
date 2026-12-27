@@ -87,9 +87,11 @@ namespace PluginToolkit
         [DataMember(Name = "userId")] public string UserId { get; set; }
         /// <summary>See <see cref="SdkText"/>.</summary>
         [DataMember(Name = "request")] public string Request { get; set; }
+        /// <summary>Dataverse has refused it, and the code went on.</summary>
+        [DataMember(Name = "refused")] public bool Refused { get; set; }
     }
 
-    /// <summary>What the last call has brought, or the first one that was refused.</summary>
+    /// <summary>What the last call has brought, or the first one that was refused and had worked before.</summary>
     [DataContract]
     public sealed class Answer
     {

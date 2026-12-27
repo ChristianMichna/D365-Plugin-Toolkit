@@ -152,8 +152,26 @@ public class LocalTests
         Assert.NotNull(answer.Fault);
     }
 
-    static Answer Answered(Sandbox environment, OrganizationRequest request) =>
-        Sandbox.Read<Answer>(environment.Send(new Request { Do = "calls", Calls = [new Call { Request = SdkText.Write(request) }] }).Text);
+    [Fact]
+    public void A_table_nobody_could_look_at_is_looked_at_again_before_the_next_write()
+    {
+        var environment = new Sandbox();
+        var create = SdkText.Write(new CreateRequest { Target = new("nowhere") });
+        Assert.Equal("There is no nowhere", Answered(environment, new Call { Request = create, Refused = true }, new Call { Request = create }).Error);
+        Assert.Empty(environment.Created);
+    }
+
+    [Fact]
+    public void A_call_that_was_refused_and_now_works_ends_the_run()
+    {
+        var create = new Call { Request = SdkText.Write(new CreateRequest { Target = new("task") }), Refused = true };
+        Assert.Contains("now does a call that it refused before", Answered(new Sandbox(), create, new Call { Request = SdkText.Write(new OrganizationRequest("WhoAmI")) }).End);
+    }
+
+    static Answer Answered(Sandbox environment, OrganizationRequest request) => Answered(environment, new Call { Request = SdkText.Write(request) });
+
+    static Answer Answered(Sandbox environment, params Call[] calls) =>
+        Sandbox.Read<Answer>(environment.Send(new Request { Do = "calls", Calls = [.. calls] }).Text);
 
     [Fact]
     public async Task What_the_environment_cannot_answer_ends_the_run_with_its_words()

@@ -86,16 +86,29 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public (bool RolledBack, string Text) Send(string packed)
     {
         context.InputParameters["Request"] = packed;
-        var before = rows.ConvertAll(row => new Entity(row.LogicalName, row.Id) { Attributes = [.. row.Attributes] });
+        before = rows.ConvertAll(row => new Entity(row.LogicalName, row.Id) { Attributes = [.. row.Attributes] });
+        isTakenBack = false;
         try { new RunApi().Execute(this); }
         catch (InvalidPluginExecutionException refused)
         {
-            rows.Clear();
-            rows.AddRange(before);
+            TakeBack();
             return (true, refused.Message);
         }
         return (false, (string)context.OutputParameters["Answer"]);
     }
+
+    List<Entity> before = [];
+    /// <summary>The transaction is over although the code still runs. Dataverse then finds nothing the code has saved, and refuses to save more.</summary>
+    bool isTakenBack;
+
+    void TakeBack()
+    {
+        isTakenBack = true;
+        rows.Clear();
+        rows.AddRange(before);
+    }
+
+    static FaultException<OrganizationServiceFault> Refusal(string text) => new(new() { ErrorCode = -2147220891, Message = text }, new FaultReason(text));
 
     public Recorded Record(Request request)
     {
@@ -124,6 +137,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
 
     Guid IOrganizationService.Create(Entity entity)
     {
+        if (isTakenBack) throw Refusal("ISV code reduced the open transaction count.");
         Created.Add(entity);
         var id = entity.Id == Guid.Empty ? Guid.NewGuid() : entity.Id;
         foreach (var child in entity.RelatedEntities.Values.SelectMany(many => many.Entities)) ((IOrganizationService)this).Create(child);
@@ -140,7 +154,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     }
 
     Entity Find(string table, Guid id) =>
-        rows.FirstOrDefault(row => row.LogicalName == table && row.Id == id) ?? throw new InvalidOperationException($"{table} With Id = {id} Does Not Exist");
+        rows.FirstOrDefault(row => row.LogicalName == table && row.Id == id) ?? throw Refusal($"{table} With Id = {id} Does Not Exist");
 
     Entity Typed(Entity row)
     {
@@ -151,10 +165,15 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ Values: [Guid id] }] } || row.Id == id)).Select(Typed)]);
     void IOrganizationService.Update(Entity entity)
     {
+        if (isTakenBack) throw Refusal("ISV code reduced the open transaction count.");
         if (entity.Contains("description")) throw new InvalidOperationException($"Cannot save {entity["description"]}");
         foreach (var (column, value) in entity.Attributes) Find(entity.LogicalName, entity.Id)[column] = value;
     }
-    void IOrganizationService.Delete(string entityName, Guid id) => throw new FaultException<OrganizationServiceFault>(new() { ErrorCode = -2147220891, Message = "It must stay" }, new FaultReason("It must stay"));
+    void IOrganizationService.Delete(string entityName, Guid id)
+    {
+        TakeBack();
+        throw Refusal("It must stay");
+    }
     OrganizationResponse IOrganizationService.Execute(OrganizationRequest request)
     {
         if (request is RetrieveEntityRequest { LogicalName: var name })
@@ -295,7 +314,7 @@ public class Log : System.Reflection.DispatchProxy
     protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args)
     {
         args!.OfType<Action>().SingleOrDefault()?.Invoke();
-        if (method!.ReturnType == typeof(IDisposable)) return new CancellationTokenSource();
-        return method.ReturnType == typeof(bool) ? true : args!.OfType<Func<Task>>().SingleOrDefault()?.Invoke();
+        if (method!.ReturnType == typeof(bool)) return false;
+        return args!.OfType<Func<Task>>().SingleOrDefault()?.Invoke();
     }
 }

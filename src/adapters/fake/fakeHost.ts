@@ -143,8 +143,8 @@ function createActions(world: FakeWorld): DataverseActions {
             if (name !== "plugkit_Run" || !world.helper) throw new Error(`Resource not found for the segment '${name}'.`);
             const request = unpack(parameters.Request as string) as HelperRequest & { helper: string };
             if (request.helper !== world.helper) throw refusal(`PTK1-VERSION:${world.helper}`);
-            // What a run on the computer of the user asks first.
-            const result = (request.do as string) === "context" ? `{"Response":""}` : answer(world, request);
+            // What a run on the computer of the user asks for. The fake program knows the answers.
+            const result = ["context", "calls"].includes(request.do) ? `{"Response":""}` : answer(world, request);
             const packed = pack(JSON.parse(result)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
             const stays = request.do !== "run" || (request.keep && !result.includes(`"error": {`));
             if (stays) return { Answer: packed };

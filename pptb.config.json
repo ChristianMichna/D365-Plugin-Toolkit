@@ -113,7 +113,7 @@
         "local": {
             "kind": "dotnet-tool",
             "packageId": "D365PluginToolkit.Local",
-            "packageVersion": "1.0.0.10",
+            "packageVersion": "1.0.0.11",
             "command": "d365-plugin-toolkit-local",
             "dotnet": {
                 "targetFramework": "net8.0",

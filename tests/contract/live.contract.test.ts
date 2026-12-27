@@ -7,9 +7,10 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, test } from "vitest";
 import { createLiveEnvironment, type LiveEnvironment } from "../support/liveEnvironment";
 import { startLocalProgram } from "../support/localProgram";
+import { runTarget } from "../../src/core/run";
 import { STAGES } from "../../src/core/steps";
 import { createDisk } from "../support/disk";
-import { openBuild, planVisit, repeatRealCall, stepThroughVisit, watchAccount, toolContract, type ContractHost } from "./toolContract";
+import { openBuild, planVisit, repeatRealCall, stepThrough, stepThroughVisit, watchAccount, toolContract, type ContractHost } from "./toolContract";
 
 const SAMPLES = fileURLToPath(new URL("../../helper/Samples", import.meta.url));
 
@@ -100,6 +101,22 @@ describe.skipIf(!process.env.DATAVERSE_URL)("a real environment", () => {
                 const [visit, ...others] = await visits();
                 expect(others).toHaveLength(0);
                 await live.actions.remove("task", visit!.activityid);
+            });
+
+            test("a write that Dataverse refuses takes the earlier ones back, on the computer of the user too", async () => {
+                const target = { className: "Contoso.Sales.Stubborn", api: null, step: null };
+                const order = { build: await openBuild(host), target, inputs: [] };
+                const inEnvironment = await runTarget(host.files, host.actions, { ...order, keep: false });
+                const { recording } = await stepThrough(host, order);
+                for (const { crash, calls } of [inEnvironment, recording]) {
+                    expect(crash).toBeNull();
+                    expect(calls.map(({ message, error }) => [message, error !== null])).toEqual([
+                        ["Create", false],
+                        ["Delete", true],
+                        ["Retrieve", true],
+                        ["Create", true],
+                    ]);
+                }
             });
 
             test("a step after saving finds the change, and nothing of it stays", async () => {

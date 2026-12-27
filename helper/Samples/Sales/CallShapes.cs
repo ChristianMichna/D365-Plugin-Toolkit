@@ -23,8 +23,7 @@ namespace Contoso.Sales
             var service = ((IOrganizationServiceFactory)provider.GetService(typeof(IOrganizationServiceFactory))).CreateOrganizationService(context.UserId);
             var log = (ILogger)provider.GetService(typeof(ILogger));
             log.LogInformation("begins");
-            log.BeginScope("scope").Dispose();
-            if (log.IsEnabled(LogLevel.Information)) trace.Trace("the log is on");
+            using (log.BeginScope("scope")) trace.Trace("the log is {0}", log.IsEnabled(LogLevel.Information) ? "on" : "off");
             log.Execute("inside", () => trace.Trace("inside the log"));
             log.ExecuteAsync("inside", () => Task.Run(() => trace.Trace("inside the log, later"))).Wait();
             Console.WriteLine("begins");
@@ -51,8 +50,6 @@ namespace Contoso.Sales
             service.Execute(new UpdateRequest { Target = made });
             var renamed = service.RetrieveMultiple(new QueryExpression("account") { ColumnSet = new ColumnSet("name") }).Entities.Cast<Account>().Last().Name;
 
-            try { service.Delete("account", made.Id); }
-            catch (FaultException<OrganizationServiceFault> refused) { trace.Trace("{0}: {1}", refused.Detail.ErrorCode, refused.Message); }
             var key = new UpsertRequest { Target = new Entity("account", "accountnumber", "4711") { ["name"] = "By key" } };
             var kept = ((UpsertResponse)service.Execute(key)).Target;
             var byKey = service.Retrieve("account", kept.Id, new ColumnSet("name", "accountnumber"));
@@ -83,6 +80,18 @@ namespace Contoso.Sales
             var notifications = (IServiceEndpointNotificationService)provider.GetService(typeof(IServiceEndpointNotificationService));
             MemoryCache.Default.Set("stars", stars, DateTimeOffset.Now.AddMinutes(1));
             trace.Trace("{0} {1} {2} {3}", isSame, stars, subject, renamed);
+
+            // Dataverse takes everything back at once, also when the code goes on: the last three are refused, whatever worked before.
+            var unknown = made.ToEntityReference();
+            foreach (var call in new Action[]
+            {
+                () => service.Delete("account", unknown.Id),
+                () => service.Retrieve("account", unknown.Id, new ColumnSet("name")),
+                () => service.Create(new Entity("task")),
+                () => service.Update(new Entity("account", unknown.Id) { ["name"] = "Too late" }),
+            })
+                try { call(); }
+                catch (FaultException<OrganizationServiceFault> refused) { trace.Trace("{0}: {1}", refused.Detail.ErrorCode, refused.Message); }
         }
     }
 
@@ -96,6 +105,25 @@ namespace Contoso.Sales
             try { name = service.Retrieve("account", context.PrimaryEntityId, new ColumnSet("name")).GetAttributeValue<string>("name"); }
             catch (Exception) { }
             trace.Trace("It is {0}", name);
+        }
+    }
+
+    /// <summary>Goes on after Dataverse has refused to delete something.</summary>
+    public class Stubborn : PluginBase
+    {
+        protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
+        {
+            var call = service.Create(new Entity("task") { ["subject"] = "Call" });
+            var refused = 0;
+            foreach (var next in new Action[]
+            {
+                () => service.Delete("task", Guid.NewGuid()),
+                () => service.Retrieve("task", call, new ColumnSet("subject")),
+                () => service.Create(new Entity("task") { ["subject"] = "Another call" }),
+            })
+                try { next(); }
+                catch (FaultException<OrganizationServiceFault>) { refused++; }
+            trace.Trace("{0} refused", refused);
         }
     }
 

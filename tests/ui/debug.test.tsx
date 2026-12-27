@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import type { FakeWorld } from "../../src/adapters/fake/demoWorld";
+import { unpack } from "../../src/core/wire";
 import { createPptbLocalStart } from "../../src/adapters/pptb/pptbHost";
 import { currentLine, openProject, result, value, values } from "../support/openWindow";
 
@@ -41,6 +42,9 @@ test("stops in the first line and goes on line by line, into a method and out of
     await user.keyboard("{F10}");
     await stopped(18, "PluginBase.cs");
     expect(within(result()).getByText(/^Zeile 16 von ApproveOpportunity.cs hat eine NullReferenceException geworfen/)).toBeVisible();
+    await user.keyboard("{F10}");
+    await stopped(19, "PluginBase.cs");
+    expect(within(result()).queryByText(/geworfen/)).toBeNull();
     await click(/^Weiter/);
     expect(await screen.findByRole("heading", { name: "Absturz in Zeile 16 von ApproveOpportunity.cs" })).toBeVisible();
     expect(within(result()).getByText(/Auf deinem Rechner/)).toBeVisible();
@@ -128,6 +132,7 @@ function holdConsent(world: FakeWorld) {
 
 test("a run that is ended while PPTB still asks never begins, and the next one can start", async () => {
     const { click, host, world } = await openWithRecord();
+    const asked = vi.spyOn(host.actions, "execute");
     const agree = holdConsent(world);
     await click(START);
     await screen.findByRole("heading", { name: /^Startet/ });
@@ -145,6 +150,8 @@ test("a run that is ended while PPTB still asks never begins, and the next one c
         })
         .not.toBeNull();
     expect(host.localPrograms()).toBe(1);
+    const begun = asked.mock.calls.filter(([, { Request }]) => (unpack(Request as string) as { do: string }).do === "context");
+    expect(begun).toHaveLength(1);
 });
 
 test("a breakpoint that is set while PPTB still asks counts", async () => {
@@ -227,4 +234,37 @@ test("a program that PPTB could not end is ended before the next run", async () 
     expect(await stopped(9)).toBeVisible();
     expect(screen.queryByText(/nicht beenden/)).toBeNull();
     expect(host.localPrograms()).toBe(1);
+});
+
+test("a connection that is lost in the middle leaves what was recorded until then", async () => {
+    const { click, host } = await openWithRecord();
+    await click(START);
+    await stopped(9);
+    vi.spyOn(host.actions, "execute").mockRejectedValue(new Error("The connection is gone"));
+    await click(/^Weiter/);
+    expect(await within(result()).findByText(/The connection is gone/)).toBeVisible();
+    expect(currentLine()).not.toBe("");
+    expect(within(screen.getByRole("group", { name: "Läufe" })).getAllByRole("button")).toHaveLength(1);
+});
+
+test.each([
+    ["RUNTIME_NOT_FOUND", /passende \.NET-Laufzeit/],
+    ["ARCHITECTURE_MISMATCH", /passende \.NET-Laufzeit/],
+    ["ARCHITECTURE_UNSUPPORTED", /passende \.NET-Laufzeit/],
+    ["ALREADY_STARTED", /nicht beenden/],
+])("says in words of the user that PPTB answers %s", async (code, words) => {
+    const { click, world } = await openWithRecord();
+    refuse(world, code);
+    await click(START);
+    expect(await screen.findByText(words)).toBeVisible();
+});
+
+test("an answer without the data the tool needs is named, not the words of the program", async () => {
+    const { click, host } = await openWithRecord();
+    await click(START);
+    await stopped(9);
+    await click(/^Beenden/);
+    vi.spyOn(host.actions, "execute").mockResolvedValue({});
+    await click(START);
+    expect(await screen.findByText(/fehlen Daten/)).toBeVisible();
 });

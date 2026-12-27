@@ -21,7 +21,8 @@ export const de: Messages = {
             "Dieser Step gehört zu einer verwalteten Solution. Ein Mitschnitt würde eine Änderung über dieser Solution hinterlassen, deshalb macht das Tool das nicht.",
         endedElsewhere: "Ein anderes Fenster dieses Tools oder jemand anderes hat den Mitschnitt ausgeschaltet, deshalb wartet dieses Fenster nicht mehr.",
         unsettled: "Ein anderes Fenster dieses Tools war gerade dabei, den Mitschnitt einzuschalten. Sieh in fünf Minuten noch einmal nach.",
-        noRuntime: "Auf deinem Rechner fehlt die .NET-Laufzeit ab Version 8. Installiere sie von Microsoft (dotnet.microsoft.com) und starte PPTB neu.",
+        noRuntime:
+            "Auf deinem Rechner fehlt eine passende .NET-Laufzeit ab Version 8 (x64 oder ARM64, wie dein Rechner). Installiere sie von Microsoft (dotnet.microsoft.com) und starte PPTB neu.",
         notApproved:
             "PPTB hat das Programm nicht gestartet, weil es nicht erlaubt wurde. Starte noch einmal und stimme zu. Ohne das Programm geht weiterhin der Probelauf.",
         noDownload: "PPTB konnte das Programm nicht von nuget.org laden. Prüfe die Internetverbindung oder den Proxy.",

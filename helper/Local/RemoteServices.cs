@@ -14,7 +14,7 @@ sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IPr
 {
     readonly Func<Request, Answer> ask;
     readonly IPluginExecutionContext context;
-    /// <summary>What has changed something so far. The helper takes everything back, so each new call brings them along.</summary>
+    /// <summary>What has changed something so far, or was refused. The helper takes everything back, so each new call brings them along.</summary>
     readonly List<Call> done = [];
     OwnTypes? own;
 
@@ -54,12 +54,14 @@ sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IPr
         {
             var answer = ask(new Request { Do = "calls", Calls = [.. done, call] });
             if (answer.Error != null && answer.At < done.Count) throw new RunEndedException("The environment has changed during the run. It now refuses a call that worked before: " + answer.Error);
+            var isReading = Calls.IsReading(sent);
+            call.Refused = answer.Error != null;
+            if (!isReading) done.Add(call);
             var response = (OrganizationResponse)Read(Checked(answer).Response);
-            if (!Calls.IsReading(sent))
+            if (!isReading)
             {
                 KeepIds(sent, response);
                 call.Request = Write(sent);
-                done.Add(call);
             }
             return own == null ? response : OrEnd("The classes of your build do not fit the answer of Dataverse", () => own.Of(response));
         }
@@ -157,20 +159,14 @@ public class RemoteContext : DispatchProxy
     }
 }
 
-/// <summary>A log nobody reads. What the code runs inside it runs all the same.</summary>
+/// <summary>A log nobody reads. What the code runs inside it runs all the same. Like in Dataverse it says it is off, and has no scopes.</summary>
 public class Silent : DispatchProxy
 {
     protected override object? Invoke(MethodInfo? method, object?[]? args)
     {
         if (args!.OfType<Func<Task>>().SingleOrDefault() is { } later) return later();
         args!.OfType<Action>().SingleOrDefault()?.Invoke();
-        // Code that asks first whether the log is on runs like in Dataverse.
-        return method!.ReturnType == typeof(bool) ? true : method.ReturnType == typeof(IDisposable) ? new Scope() : null;
-    }
-
-    sealed class Scope : IDisposable
-    {
-        public void Dispose() { }
+        return method!.ReturnType == typeof(bool) ? false : null;
     }
 }
 
