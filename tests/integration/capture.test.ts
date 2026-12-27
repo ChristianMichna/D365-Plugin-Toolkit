@@ -182,6 +182,55 @@ test("puts its own half of a start back when the user tries again", async () => 
     expect(store.getState().leftOn).toBeNull();
 });
 
+test("ends the wait when the step is not recorded any more, or is gone", async () => {
+    vi.useFakeTimers();
+    const { world, store, isWaiting } = await openCapture((world) => (world.plugintracelogsetting = 2));
+    let done = store.getState().wait();
+    await isWaiting();
+    world.steps[0]!.enablepluginprofiler = false;
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+    expect(store.getState().failure).toMatchObject({ reason: "endedElsewhere" });
+    done = store.getState().wait();
+    await isWaiting();
+    world.steps.shift();
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+    expect(store.getState().failure).toMatchObject({ reason: "noStep" });
+});
+
+test("does not say that the settings are back when only an earlier try has put them back", async () => {
+    vi.useFakeTimers();
+    const { world, host, store, isWaiting } = await openCapture();
+    const restored = store.getState().restore();
+    const done = store.getState().wait();
+    await isWaiting();
+    await restored;
+    host.actions.update = () => Promise.reject(new Error("No answer."));
+    click(world, STEP);
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+    expect(store.getState()).toMatchObject({ isBack: false, leftOn: { message: "No answer." } });
+});
+
+test("does not say so either when the settings are now those of another window", async () => {
+    vi.useFakeTimers();
+    const { host, store, settings, isWaiting } = await openCapture();
+    const restored = store.getState().restore();
+    const done = store.getState().wait();
+    await isWaiting();
+    await restored;
+    const other = await openWindow(host);
+    await other.getState().open(STEP);
+    void other.getState().wait();
+    await vi.waitFor(() => expect(other.getState().phase).toBe("waiting"));
+    store.getState().stop();
+    await vi.advanceTimersByTimeAsync(3000);
+    await done;
+    expect(settings()).toEqual({ log: 2, isMarked: true });
+    expect(store.getState()).toMatchObject({ phase: "off", isBack: false });
+});
+
 test("a step that somebody else has marked stays so", async () => {
     const { store, settings, isWaiting } = await openCapture((world) => (world.steps[0]!.enablepluginprofiler = true));
     const done = store.getState().wait();

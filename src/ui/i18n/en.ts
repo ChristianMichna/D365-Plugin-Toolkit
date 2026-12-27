@@ -227,7 +227,7 @@ export const en = {
         failed: "The tool cannot wait for a call.",
         leftOn: "The plug-in trace log of the environment may still be on.",
         leftBehind: (environment: string) =>
-            `This window was waiting for a real call when it got another connection. The plug-in trace log of "${environment}" stays on until you open the tool for that environment again, as a Dev connection.`,
+            `This window has got another connection before the settings were back. The plug-in trace log of "${environment}" stays on until you open the tool for that environment again, as a Dev connection.`,
         calls: "Recorded calls",
         none: "None yet.",
         completed: "Completed without an error",

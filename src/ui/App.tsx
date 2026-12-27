@@ -199,7 +199,9 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                     </button>
                 )}
             </Header>
-            {capture.leftOn && <FailureNote of={capture.leftOn} title={m.capture.leftOn} onRetry={() => void capture.restore()} />}
+            {capture.leftOn && (
+                <FailureNote of={capture.leftOn} title={m.capture.leftOn} onRetry={capture.phase === "off" ? () => void capture.restore() : undefined} />
+            )}
             {leftOn && environment && !(isAllowed && leftOn.address === environment.address) && <p className="notice">{m.capture.leftBehind(leftOn.name)}</p>}
             {isReady ? (
                 <div className="workspace">
