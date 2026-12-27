@@ -1,6 +1,6 @@
 import { act, screen, waitForElementToBeRemoved } from "@testing-library/react";
-import { expect, test } from "vitest";
-import { openProject, result, runs } from "../support/openWindow";
+import { expect, test, vi } from "vitest";
+import { details, openProject, result, runs } from "../support/openWindow";
 
 /** A class that no Custom API calls. */
 const withOwnClass = () => openProject((world) => world.classes["Contoso.Sales"]!.push("Contoso.Sales.Escalate"));
@@ -42,8 +42,12 @@ test("keeps data only after the user has confirmed it, and never by running agai
     expect(world.asked).toEqual([]);
     await user.click(screen.getByRole("checkbox", { name: /„Contoso“ dauerhaft ändern/ }));
     await run();
-    expect(result().getByText(/Daten behalten/)).toBeVisible();
+    expect(result().getByText("Was dein Code geschrieben hat, bleibt in D365.")).toBeVisible();
+    expect(result().queryByText(/zurückgerollt/)).toBeNull();
     expect(world.asked).toMatchObject([{ keep: true }]);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    await user.click(details().getAllByRole("button", { name: "In D365 öffnen" })[0]!);
+    expect(open.mock.calls[0]?.[0]).toMatch(/&etn=task&id=[\da-f-]{36}$/);
     // The next one has to be confirmed anew.
     expect(start()).toBeDisabled();
     // Its inputs come back for a trial, and the button says so.
@@ -53,6 +57,7 @@ test("keeps data only after the user has confirmed it, and never by running agai
     await run();
     expect(result().getByText(/alles zurückgerollt/)).toBeVisible();
     expect(world.asked).toMatchObject([{ keep: true }, { keep: false }]);
+    expect(details().queryByRole("button", { name: "In D365 öffnen" })).toBeNull();
 });
 
 test("Enter in a field starts the run, and with Shift it makes a new line", async () => {

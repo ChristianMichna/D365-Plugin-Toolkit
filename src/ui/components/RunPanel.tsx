@@ -12,6 +12,7 @@ import { CodeView } from "./CodeView";
 import { Details, type Tab } from "./Details";
 import { Icon, type IconName } from "./Icon";
 import { FailureNote } from "./LoadState";
+import type { OpenRecordPage } from "./OpenRecord";
 
 export interface ClassCode {
     file: string;
@@ -47,12 +48,13 @@ interface CodeProps {
     step: number | null;
     onStep: (step: number) => void;
     debug: DebugState;
+    onOpenRecord: OpenRecordPage;
     /** The buttons that go through the code. */
     children: (onMove: (by: 1 | -1) => void) => ReactNode;
 }
 
 /** The code of a recording, and below it what is known at the line in view. */
-function Recorded({ recording, sources, run, open, step, onStep, debug, children }: CodeProps) {
+function Recorded({ recording, sources, run, open, step, onStep, debug, onOpenRecord, children }: CodeProps) {
     const m = useMessages();
     const { steps, crash, skipped, valuesUntil } = recording;
     const isOver = run !== null;
@@ -96,7 +98,16 @@ function Recorded({ recording, sources, run, open, step, onStep, debug, children
                     debug={debug}
                 />
             )}
-            <Details run={run} recording={recording} step={step} isBefore={open[0]?.step === step} tab={tab} onTab={setTab} onStep={onStep} />
+            <Details
+                run={run}
+                recording={recording}
+                step={step}
+                isBefore={open[0]?.step === step}
+                tab={tab}
+                onTab={setTab}
+                onStep={onStep}
+                onOpenRecord={onOpenRecord}
+            />
         </>
     );
 }
@@ -166,20 +177,22 @@ interface FinishedProps {
     /** The next one is on its way. */
     isRunning: boolean;
     debug: DebugState;
+    onOpenRecord: OpenRecordPage;
     actions: ReactNode;
     children: ReactNode;
 }
 
-function Finished({ run, isStale, isBeforeEnded, isNewBuild, before, onCompare, isRunning, debug, actions, children }: FinishedProps) {
+function Finished({ run, isStale, isBeforeEnded, isNewBuild, before, onCompare, isRunning, debug, onOpenRecord, actions, children }: FinishedProps) {
     const m = useMessages();
     const { recording, sources, target, keep, stops, call, build } = run;
     const { crash, steps, durationMs } = recording;
     const [step, setStep] = useState(() => (steps.length ? (crash?.origin.step ?? firstStep(recording, sources, target)) : null));
     const at = crash && crash.origin.step !== null ? steps[crash.origin.step] : undefined;
     const title = !crash ? m.result.success : at ? m.result.crashAt(at.line, fileName(at.file)) : m.result.crash;
-    const facts = [m.ms(durationMs), keep && !crash ? m.result.kept : m.result.rolledBack];
+    const isKept = keep && !crash;
+    const facts = [m.ms(durationMs), ...(isKept ? [] : [m.result.rolledBack])];
     return (
-        <Recorded recording={recording} sources={sources} run={run} open={[]} step={step} onStep={setStep} debug={debug}>
+        <Recorded recording={recording} sources={sources} run={run} open={[]} step={step} onStep={setStep} debug={debug} onOpenRecord={onOpenRecord}>
             {(onMove) => (
                 <>
                     <Outcome
@@ -193,6 +206,7 @@ function Finished({ run, isStale, isBeforeEnded, isNewBuild, before, onCompare, 
                         }
                     >
                         {(isStale || isBeforeEnded) && !isRunning && <p className="stale">{isBeforeEnded ? m.debug.isBeforeEnded : m.result.isStale}</p>}
+                        {isKept && <p className="stale">{m.result.isKept}</p>}
                         {crash && (
                             <p>
                                 {crash.origin.message} <span className="technical">{crash.origin.type}</span>
@@ -274,7 +288,7 @@ function OpenCalls({ recording, open, step, onStep }: Pick<Place, "recording" | 
 }
 
 /** A run on the computer of the user while it is on its way: where it waits, and how it goes on. */
-function Debugged({ debug, children }: { debug: DebugState; children: ReactNode }) {
+function Debugged({ debug, onOpenRecord, children }: { debug: DebugState; onOpenRecord: OpenRecordPage; children: ReactNode }) {
     const messages = useMessages();
     const { debug: m } = messages;
     const { phase, place, resume, end } = debug;
@@ -318,7 +332,7 @@ function Debugged({ debug, children }: { debug: DebugState; children: ReactNode 
     const setStep = (step: number) => setViewed({ step, at: number });
     const isWaiting = phase === "stopped" || !isLong;
     return (
-        <Recorded recording={recording} sources={sources} run={null} open={open} step={step} onStep={setStep} debug={debug}>
+        <Recorded recording={recording} sources={sources} run={null} open={open} step={step} onStep={setStep} debug={debug} onOpenRecord={onOpenRecord}>
             {(onMove) => (
                 <>
                     <Outcome
@@ -369,6 +383,7 @@ interface Props {
     /** Whether the run on the computer of the user is in view. */
     isDebugged: boolean;
     debug: DebugState;
+    onOpenRecord: OpenRecordPage;
     /** The code of the class, to look at before the first run. Null while nobody knows it. */
     code: ClassCode | null;
     /** Why the last run has no recording. */
@@ -392,6 +407,7 @@ export function RunPanel({
     isRunning,
     isDebugged,
     debug,
+    onOpenRecord,
     code,
     failure,
     environment,
@@ -411,7 +427,9 @@ export function RunPanel({
             {failure && !isRunning && <FailureNote of={failure} title={m.form.failed} />}
             {failure?.mayHaveWritten && !isRunning && <p className="problem">{m.form.mayHaveWritten}</p>}
             {isDebugged ? (
-                <Debugged debug={debug}>{plain}</Debugged>
+                <Debugged debug={debug} onOpenRecord={onOpenRecord}>
+                    {plain}
+                </Debugged>
             ) : (
                 <>
                     {run ? (
@@ -425,6 +443,7 @@ export function RunPanel({
                             isBeforeEnded={isBeforeEnded}
                             isRunning={isRunning}
                             debug={debug}
+                            onOpenRecord={onOpenRecord}
                             actions={actions}
                         >
                             {children}

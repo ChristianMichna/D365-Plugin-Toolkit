@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import type { FakeWorld } from "../../src/adapters/fake/demoWorld";
-import { bar, columns, inputs, openProject, result, value } from "../support/openWindow";
+import { bar, columns, details, inputs, openProject, result, value } from "../support/openWindow";
 
 const CONTOSO = "6f1c2a40-0000-4000-8000-00000000acc0";
 
@@ -15,6 +15,17 @@ async function openStep(change?: (world: FakeWorld) => void) {
 
 /** What the plug-in gets from Dataverse. */
 const openFacts = ({ click }: Pick<Awaited<ReturnType<typeof openStep>>, "click">) => click(/^Läuft bei/);
+
+test("shows what the plug-in has left as it was entered", async () => {
+    const { change, run, pickRecord } = await openStep();
+    await pickRecord("Datensatz", "Contoso ?6f");
+    await change("telephone1", "040 7 7");
+    await change("name", "Contoso AG");
+    await run();
+    expect(value("telephone1")).toBe('"040 7 7" → "04077"');
+    expect(value("name")).toBe('"Contoso AG"');
+    expect(details().getByText("wie von dir eingegeben")).toBeVisible();
+});
 
 test("tries a change of a record and shows what the plug-in makes of it", async () => {
     const opened = await openStep();

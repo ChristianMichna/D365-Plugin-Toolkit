@@ -408,6 +408,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                                     isRunning={runs.current !== null}
                                     isDebugged={isDebugShown}
                                     debug={debug}
+                                    onOpenRecord={openRecord}
                                     code={code}
                                     failure={runs.failure}
                                     environment={environment?.name ?? ""}
