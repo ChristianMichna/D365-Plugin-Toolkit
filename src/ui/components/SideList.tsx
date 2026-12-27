@@ -4,6 +4,7 @@ import type { WorkspaceState } from "../../app/workspaceStore";
 import type { KnownBuild } from "../../core/build";
 import { idOf, nameOf, type Target } from "../../core/run";
 import type { PluginStep } from "../../core/steps";
+import type { ReactNode } from "react";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { LoadState } from "./LoadState";
@@ -19,9 +20,11 @@ interface Props {
     shown: Run[];
     onSelect: (target: Target) => void;
     onShow: (run: Run) => void;
+    /** The test cases. */
+    children: ReactNode;
 }
 
-export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow }: Props) {
+export function SideList({ workspace, build, targets, selected, runs, shown, onSelect, onShow, children }: Props) {
     const m = useMessages();
     const { callers } = workspace;
     /** What tells a step from others that stand for the same change: the first of these that none of them shares. */
@@ -74,6 +77,7 @@ export function SideList({ workspace, build, targets, selected, runs, shown, onS
                     )}
                 </>
             )}
+            {children}
             <div className="stack tight" role="group" aria-label={m.list.runs}>
                 <h2 className="label">{m.list.runs}</h2>
                 {!runs.length && <p className="hint">{m.list.noRuns}</p>}

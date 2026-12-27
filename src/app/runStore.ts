@@ -1,16 +1,18 @@
 /** The runs of this window. They hold real data, so they are gone when the window closes. */
 import { createStore, type StoreApi } from "zustand/vanilla";
 import type { KnownBuild } from "../core/build";
+import { outcomeOf, type Outcome } from "../core/outcome";
 import type { Input } from "../core/helper";
 import type { TypedInput } from "../core/inputs";
 import type { DataverseActions, ProjectFiles } from "../core/ports";
 import type { FoundRecord } from "../core/records";
 import type { Recording } from "../core/recording";
-import { prepare, readSources, runTarget, type Source, type Target } from "../core/run";
-import { loaded, type Failure } from "./loadable";
+import { idOf, newerFiles, prepare, readSources, runTarget, type Source, type Target } from "../core/run";
+import type { PluginStep } from "../core/steps";
+import { loaded, type Failure, type Loadable } from "./loadable";
 import { RUN_LIMIT_MS } from "./within";
 
-interface Order {
+export interface Order {
     target: Target;
     /** As the user has entered them. */
     inputs: TypedInput[];
@@ -28,6 +30,20 @@ export interface Run extends Order {
     sources: Record<string, Source>;
 }
 
+/** What became of the last try to run something. */
+export interface Attempt {
+    at: number;
+    /** As it was registered. */
+    step: PluginStep | null;
+    /** Of the build. Null when there was none to run. */
+    builtAt: number | null;
+    run: number | null;
+    outcome: Outcome | null;
+    failure: Failure | null;
+    /** The files the run went through that were written after the build. */
+    newer: string[];
+}
+
 export interface RunState {
     /** The newest first. */
     runs: Run[];
@@ -38,7 +54,11 @@ export interface RunState {
     current: Order | null;
     /** Why the last one has no recording. */
     failure: (Failure & { mayHaveWritten: boolean }) | null;
+    /** By `keyOf`. They stay when the recordings are too many to keep. */
+    attempts: Record<string, Attempt>;
     start: (order: Order) => Promise<void>;
+    /** One after the other, each as a trial, without showing them. */
+    startAll: (orders: Array<Omit<Order, "keep">>) => Promise<void>;
     show: (id: number | null, comparedWith?: number) => void;
 }
 
@@ -51,14 +71,18 @@ export const earlierRuns = (runs: Run[], { id, target }: Run): Run[] => {
 /** Whether the step was registered in the same way, with the same images and configuration. */
 export const isSameStep = (run: Run, other: Run): boolean => JSON.stringify(run.target.step) === JSON.stringify(other.target.step);
 
-const sent = ({ target, inputs, record }: Order): Input[] => prepare(target, inputs, record?.id ?? null).inputs;
+const sent = ({ target, inputs, record }: Omit<Order, "keep">): Input[] => prepare(target, inputs, record?.id ?? null).inputs;
 
 export const isSameInput = (run: Run, other: Run): boolean => JSON.stringify(sent(run)) === JSON.stringify(sent(other));
+
+/** The same for everything that runs the same with the same inputs. */
+export const keyOf = (order: Omit<Order, "keep">): string => JSON.stringify([idOf(order.target), sent(order)]);
 
 interface Workspace {
     /** The build as it is now. */
     refresh: () => Promise<KnownBuild>;
     checkHelper: () => Promise<void>;
+    checkSources: () => Promise<void>;
 }
 
 /** After these the run may have come to its end all the same. */
@@ -69,28 +93,75 @@ const MOST_RUNS = 20;
 
 export function createRunStore({ files, actions }: { files: ProjectFiles; actions: DataverseActions }, workspace: Workspace): StoreApi<RunState> {
     let last = 0;
-    return createStore<RunState>((set, get) => ({
-        runs: [],
-        shown: null,
-        comparedWith: null,
-        current: null,
-        failure: null,
-        async start(order) {
-            if (get().current) return;
-            set({ current: order, failure: null });
+    /** Every test case needs its last run and the one before, to compare them. */
+    let most = MOST_RUNS;
+    return createStore<RunState>((set, get) => {
+        const run = async (order: Order): Promise<Loadable<Run>> => {
+            set({ current: order });
+            const at = Date.now();
+            let builtAt: number | null = null;
             const work = async (): Promise<Run> => {
                 const build = await workspace.refresh();
-                const at = Date.now();
+                builtAt = build.builtAt;
                 const recording = await runTarget(files, actions, build, order.target, sent(order), order.keep);
                 return { ...order, id: ++last, at, build, recording, sources: await readSources(files, recording, build.builtAt) };
             };
-            const run = await loaded(RUN_LIMIT_MS, work());
-            if (run.status === "ready") set({ runs: [run.value, ...get().runs].slice(0, MOST_RUNS), shown: run.value.id, comparedWith: null });
-            if (run.status === "failed") set({ failure: { ...run, mayHaveWritten: order.keep && UNKNOWN_END.has(run.reason) } });
-            set({ current: null });
-            // Somebody else may have removed or updated the helper.
-            if (run.status === "failed") await workspace.checkHelper();
-        },
-        show: (id, comparedWith) => set({ shown: id, comparedWith: comparedWith ?? null, failure: null }),
-    }));
+            const done = await loaded(RUN_LIMIT_MS, work());
+            const { attempts, runs, shown } = get();
+            const attempt: Attempt =
+                done.status === "ready"
+                    ? {
+                          at,
+                          step: order.target.step,
+                          builtAt,
+                          run: done.value.id,
+                          outcome: outcomeOf(done.value.recording),
+                          failure: null,
+                          newer: newerFiles(done.value.sources),
+                      }
+                    : {
+                          at,
+                          step: order.target.step,
+                          builtAt,
+                          run: null,
+                          outcome: null,
+                          failure: done as Extract<typeof done, { status: "failed" }>,
+                          newer: [],
+                      };
+            set({
+                attempts: { ...attempts, [keyOf(order)]: attempt },
+                ...(done.status === "ready" && { runs: [done.value, ...runs].filter(({ id }, index) => index < most || id === shown) }),
+            });
+            return done;
+        };
+        return {
+            runs: [],
+            shown: null,
+            comparedWith: null,
+            current: null,
+            failure: null,
+            attempts: {},
+            async start(order) {
+                if (get().current) return;
+                set({ failure: null });
+                const done = await run(order);
+                if (done.status === "ready") set({ shown: done.value.id, comparedWith: null });
+                if (done.status === "failed") set({ failure: { ...done, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
+                set({ current: null });
+                void workspace.checkSources();
+                // Somebody else may have removed or updated the helper.
+                if (done.status === "failed") await workspace.checkHelper();
+            },
+            async startAll(orders) {
+                if (get().current) return;
+                most = Math.max(MOST_RUNS, 2 * orders.length);
+                let hasFailed = false;
+                for (const order of orders) hasFailed = (await run({ ...order, keep: false })).status === "failed" || hasFailed;
+                set({ current: null });
+                void workspace.checkSources();
+                if (hasFailed) await workspace.checkHelper();
+            },
+            show: (id, comparedWith) => set({ shown: id, comparedWith: comparedWith ?? null, failure: null }),
+        };
+    });
 }

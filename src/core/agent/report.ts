@@ -1,6 +1,7 @@
 /** What an AI reads of a run: first how it ended, then the parts it asks for, so that a long recording does not fill its context. */
+import { differencesOf, isIncomplete, outcomeOf, type Fact, type Outcome } from "../outcome";
 import { compareRuns, type ComparedRun, type Comparison } from "../compare";
-import { isSameText, type ChangedLine } from "../matching";
+import { isSameText, startOfDifference, type ChangedLine } from "../matching";
 import { shortName } from "../paths";
 import { setBy, variablesAt, type Call, type Variable } from "../recording";
 import type { CheckedNames } from "../names";
@@ -26,8 +27,6 @@ const MOST_PLACES = 5;
 const SHORT = 300;
 const MIDDLE = 1_000;
 const LONG = 4_000;
-/** What is shown of a long text before the place where it begins to differ. */
-const CHARACTERS_AROUND = 40;
 
 export const MOST_STEPS = 60;
 
@@ -211,9 +210,7 @@ function exitOf(run: AgentRun, { step, thrown }: NonNullable<Comparison["parting
 function others(before: string | null | undefined, after: string | null | undefined) {
     if (isSameText(before, after)) return null;
     const [was, is] = [before ?? "", after ?? ""];
-    let same = 0;
-    while (same < was.length && was[same] === is[same]) same++;
-    const start = Math.max(was.length, is.length) > SHORT && same > SHORT / 2 ? same - CHARACTERS_AROUND : 0;
+    const start = startOfDifference(was, is, SHORT);
     const shown = (text: string | null | undefined) =>
         text === null || text === undefined ? null : `${start ? `(${start} characters) …` : ""}${cut(text.slice(start), SHORT)}`;
     return compact({ before: shown(before), after: shown(after) });
@@ -235,6 +232,37 @@ function differences(before: NamedText[], after: NamedText[], plain: Comparison[
         const type = was?.type && is?.type && was.type !== is.type ? { before: was.type, after: is.type } : null;
         return other || type ? [compact({ name, type, ...other })] : [];
     });
+}
+
+/** How a test case ended, and what is not as expected. @param known Warnings the answer already has. */
+export function caseReport(run: AgentRun, expected: Outcome | null, known: string[]) {
+    const { crash } = run.recording;
+    const found = differencesOf(expected, outcomeOf(run.recording));
+    const textOf = (fact: Fact | null) => fact && (fact.text ?? "(removed)");
+    const differences = found.slice(0, MOST_OTHERS).map(({ kind, expected, got }) => {
+        const { before, after } = others(textOf(expected), textOf(got)) ?? {};
+        const type = expected?.type && got?.type && expected.type !== got.type ? { expected: expected.type, got: got.type } : null;
+        const none = kind === "error" ? "no error" : "(missing)";
+        return compact({ [kind]: (expected ?? got)?.name || null, type, expected: expected ? before : none, got: got ? after : none });
+    });
+    return {
+        run: run.id,
+        result: found.length ? "otherResult" : "asExpected",
+        expects: expected ? "result" : "no error",
+        ...compact({
+            warnings: [
+                ...run.warnings.filter((each) => !known.includes(each)),
+                ...(expected && isIncomplete(expected)
+                    ? [
+                          "The recording leaves out some of what this code writes, such as alternate keys or the values inside an ExecuteMultiple. That is not compared.",
+                      ]
+                    : []),
+            ],
+            differences,
+            moreDifferences: found.length - differences.length || null,
+            errorAt: found.length && crash ? placeOf(run, crash.origin.step) : null,
+        }),
+    };
 }
 
 /** The calls that only one of the runs has made, and those of both that asked or got something else. */

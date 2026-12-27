@@ -1,5 +1,5 @@
 /** A run: how it has ended, and what it did on the way. */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { Failure } from "../../app/loadable";
 import type { Run } from "../../app/runStore";
 import { changesTarget } from "../../core/change";
@@ -40,7 +40,7 @@ function TargetChange({ step, target }: { step: PluginStep; target: ChangedColum
     );
 }
 
-function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure">) {
+function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "caseBox">) {
     const m = useMessages();
     const { recording } = run;
     const { crash, outputs, target, steps } = recording;
@@ -91,11 +91,13 @@ interface Props {
     failure: Failure | null;
     /** The one to compare it with. */
     earlier: Run | null;
+    /** Its test case, or a way to make one of it. */
+    caseBox: ReactNode;
     onCompare: (earlier: Run) => void;
     onChange: () => void;
 }
 
-export function RunView({ run, failure, ...actions }: Props) {
+export function RunView({ run, failure, caseBox, ...actions }: Props) {
     const m = useMessages();
     const { recording } = run;
     const { steps, crash } = recording;
@@ -118,6 +120,7 @@ export function RunView({ run, failure, ...actions }: Props) {
             <main className="run">
                 {failure && <FailureNote of={failure} title={m.form.failed} />}
                 <Result run={run} {...actions} />
+                {caseBox}
                 <section className="panel recording">
                     <div className="segments" role="group" aria-label={m.result.view}>
                         {segment("code")}

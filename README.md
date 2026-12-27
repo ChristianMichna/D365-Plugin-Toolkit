@@ -9,7 +9,7 @@ The [concept](https://claude.ai/artifact/BzkVKxDkrTVksuA5XD16J3) (German) holds 
 
 The tool runs the class behind a Custom API, a registered plug-in step, or any other plug-in class with inputs you enter yourself. It shows the code step by step with the values before
 every line, and a timeline of all calls of the environment. An AI such as Claude Code can start trial runs itself, read what
-happened and compare two runs. Next come catching a real call and saved test cases.
+happened and compare two runs. Inputs can be saved as test cases and run again after every build. Next comes catching a real call.
 
 1. **Install the helper** into the environment, with one click. It is a managed solution of its own, "Plugin Toolkit". The tool can remove it again,
    and nothing of it stays.
@@ -17,8 +17,13 @@ happened and compare two runs. Next come catching a real call and saved test cas
 3. **Run it.** A trial run rolls everything back. Data stays only when you choose so and confirm it. Build again and press "Run again": the new code runs.
    "Compare with earlier run" then puts both runs next to each other: what has changed in the code, what came of it, and the line after which they went different ways.
    For a step you pick a record and the columns that change. That is always a trial. The result shows what a step before saving has made of the `Target`.
+4. **Save test cases.** "Save as test case" keeps the inputs, and the result if you want it to be the same every time: the outputs, the changes of the `Target` and
+   what the code writes in the environment. The ids of new records, dates such as 2027-01-31 and the order of
+   the calls do not count, nor what a recording leaves out, such as `RelatedEntities`, alternate keys and the values inside an `ExecuteMultiple`.
+   Ids the code makes itself and passes on in such a request do count, so save a case like that without its result. "Run all" tries them with the newest build, always as trials, and says which ones do not come out as expected.
 
-The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes.
+The tool refuses every connection that is not set to "Dev" in PPTB. Recordings hold real data and are gone when the window closes. Test cases stay in
+the settings of PPTB on your computer, one list for each environment and project, with the values you have entered and the results you expect.
 
 ### The helper
 
@@ -62,14 +67,15 @@ PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The A
 - `{ "action": "run", "folder": "…", "target": "<name of a step>", "record": "<id>", "changes": [{ "name": "telephone1", "value": "030 1234" }] }` runs a step for a
   change of a record. The answer also holds what the step has made of the `Target`. For a class without a registered step, `"trigger"` describes one:
   `{ "message": "Update", "table": "account", "stage": "PreOperation", "images": [{ "alias": "before", "type": "PreImage" }] }`,
+- `{ "action": "test", "folder": "…" }` runs all test cases the user has saved in the window, and says which ones do not come out as expected, with what is different,
 - `{ "action": "recording", "run": 1, "step": 42 }` reads the steps up to one, with what each line has set, and with `"call"` one call with its whole request and
   answer.
 - `{ "action": "compare" }` compares the last run with the one before it that had the same target and inputs, such as before and after a correction: the
   lines that have changed, the first variables with another value, the step after which the runs went different ways, outputs, and what the calls asked and got. `"before"` and `"run"`
   name other runs.
 
-An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, or use an environment that is not set to "Dev". It reads
-files only below the folder it names. The last 20 runs stay in memory until PPTB closes. The tool writes only the name of the action and
+An AI only starts trial runs, which roll everything back. It cannot install the helper, keep data, save or change test cases, or use an environment that is not set to "Dev". It reads
+files only below the folder it names. The last 20 runs stay in memory until PPTB closes, or as many as all test cases need for two rounds. The tool writes only the name of the action and
 how it ended to the log. PPTB itself also logs the beginning of every call an AI makes, with the folder, the target and the first inputs (`agent-invocation.log`,
 on your computer).
 

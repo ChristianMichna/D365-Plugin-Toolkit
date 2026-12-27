@@ -67,6 +67,13 @@ export function written({ type, value, column }: TypedInput): string | null {
     }
 }
 
+/** The inputs of a Custom API as it is now, with what the user has entered under the same names before. */
+export const fitInputs = (fields: Field[], before: TypedInput[]): TypedInput[] =>
+    fields.map(({ name, type, table }) => {
+        const known = before.find((input) => input.name === name && input.type === type && (!table || input.table === table));
+        return known ?? { name, type, value: null, table: table ?? "" };
+    });
+
 /** A field nobody has filled in is not sent, like a call that leaves the parameter out. */
 const isEmpty = ({ value, table, items }: Input, field: Definition | undefined): boolean =>
     !value?.trim() && !items?.length && (!table?.trim() || table === field?.table);

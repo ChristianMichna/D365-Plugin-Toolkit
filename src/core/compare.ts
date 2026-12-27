@@ -196,15 +196,15 @@ function matchLines(before: ComparedRun, after: ComparedRun) {
     };
 }
 
-const GUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
+export const GUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/gi;
 
 /** The ids of the records a call has created. */
-function createdBy({ message, answer }: Call): string[] {
+export function createdBy({ message, answer }: Call): string[] {
     const isCreate = message === "Create" || message === "CreateMultiple" || (message === "Upsert" && answer?.includes("RecordCreated: true"));
     return isCreate ? (answer?.match(GUID) ?? []) : [];
 }
 
-const naming =
+export const naming =
     (names: Map<string, string>): Plain =>
     (text) =>
         text

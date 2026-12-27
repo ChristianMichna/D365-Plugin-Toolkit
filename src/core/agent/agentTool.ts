@@ -3,16 +3,17 @@
  * does that in the window.
  */
 import { changedSince, describeBuild, findBuild, findProjects, type KnownBuild, type Project } from "../build";
+import { loadCases, orderOf, type TestCase } from "../cases";
 import { isDev } from "../environment";
 import { messageOf, ProblemError } from "../errors";
-import { loadHelperState } from "../helper";
+import { loadHelperState, type Input as PluginInput } from "../helper";
 import { checkNames } from "../names";
 import { IMAGE_TYPES, type PluginStep } from "../steps";
-import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
-import { idOf, loadCallers, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
+import type { DataverseActions, DataverseClient, Environment, FileReader, LocalStore } from "../ports";
+import { idOf, loadCallers, nameOf, newerFiles, readSources, runTarget, targetsOf, type Target } from "../run";
 import { checkKeys, readInputs } from "./readInputs";
 import { readChange, readTrigger, warningsOfStep } from "./readTrigger";
-import { callOf, comparisonOf, MOST_STEPS, namesReport, stepsOf, summaryOf, type AgentRun } from "./report";
+import { callOf, caseReport, comparisonOf, MOST_STEPS, namesReport, stepsOf, summaryOf, type AgentRun } from "./report";
 
 export type AgentAnswer = { status: "success"; result: unknown } | { status: "error"; error: string };
 
@@ -22,6 +23,8 @@ export interface AgentHost {
     /** The files below a folder, and none beside it. */
     openFolder: (folder: string) => FileReader;
     loadEnvironment: () => Promise<Environment | null>;
+    /** Where the window saves the test cases. */
+    localStore: Pick<LocalStore, "get">;
 }
 
 type Input = Record<string, unknown>;
@@ -29,6 +32,8 @@ type Input = Record<string, unknown>;
 /** A recording takes some MB at most. */
 const MOST_RUNS = 20;
 const USUAL_STEPS = 20;
+/** PPTB ends a call after three minutes (pptb.config.json), and the last run may take most of two. */
+const CASES_MS = 60_000;
 const KEYS = ["action", "folder", "project", "target", "inputs", "trigger", "record", "changes", "run", "step", "count", "call", "before"];
 
 function textIn(input: Input, name: string): string | null {
@@ -57,7 +62,7 @@ async function checkEnvironment({ client, loadEnvironment }: AgentHost): Promise
 }
 
 interface Opened {
-    environment: string;
+    environment: Environment;
     folder: string;
     files: FileReader;
     project: Project;
@@ -82,7 +87,7 @@ async function open(host: AgentHost, input: Input): Promise<Opened> {
     const project = pickProject(await findProjects(files, folder), textIn(input, "project"));
     const build = await describeBuild(files, host.actions, await findBuild(files, project));
     const changed = await changedSince(files, project, build.builtAt);
-    return { environment: environment.name, folder, files, project, build, changed };
+    return { environment, folder, files, project, build, changed };
 }
 
 const loadTargets = async ({ client }: AgentHost, build: KnownBuild): Promise<Target[]> => targetsOf(build, await loadCallers(client, build.assembly));
@@ -115,7 +120,7 @@ async function list(host: AgentHost, input: Input) {
     const targets = await loadTargets(host, build);
     const warnings = warningsOf(build, changed);
     return {
-        environment,
+        environment: environment.name,
         project: project.name,
         build: { dll: build.dll, builtAt: new Date(build.builtAt).toISOString(), version: build.version },
         ...(warnings.length && { warnings }),
@@ -134,7 +139,7 @@ async function check(host: AgentHost, input: Input) {
     const { environment, folder, files, project, build, changed } = await open(host, input);
     const warnings = warningsOf(build, changed);
     const names = await checkNames(files, host.actions, host.client, build);
-    return { environment, project: project.name, ...(warnings.length && { warnings }), ...namesReport(names, folder) };
+    return { environment: environment.name, project: project.name, ...(warnings.length && { warnings }), ...namesReport(names, folder) };
 }
 
 function pickTarget(targets: Target[], wanted: string | null): Target {
@@ -170,19 +175,17 @@ function explain(error: unknown): string {
 export function createAgentTool() {
     const runs: AgentRun[] = [];
     let last = 0;
+    /** Every test case needs its last run and the one before, to compare them. */
+    let most = MOST_RUNS;
 
-    async function run(host: AgentHost, input: Input) {
-        const opened = await open(host, input);
-        const { environment, folder, files, build, changed } = opened;
-        const target = await targetIn(host, opened, input);
-        const inputs = await inputsFor(host, target, input);
+    /** Runs a target as a trial and keeps the recording. */
+    async function record(host: AgentHost, { environment, folder, files, build, changed }: Opened, target: Target, inputs: PluginInput[]): Promise<AgentRun> {
         const recording = await runTarget(files, host.actions, build, target, inputs, false);
         const sources = await readSources(files, recording, build.builtAt);
         // The code of a run can also come from beside the project, or change while it runs.
-        const newer = Object.entries(sources).flatMap(([path, { isNewer }]) => (isNewer ? [path.replace(/.*[\\/]/, "")] : []));
         const unread = [...new Set(recording.steps.map(({ file }) => file))].filter((path) => !sources[path]);
         const warnings = [
-            ...warningsOf(build, [...new Set([...changed, ...newer])]),
+            ...warningsOf(build, [...new Set([...changed, ...newerFiles(sources)])]),
             ...(target.step ? warningsOfStep(target.step, inputs) : []),
             ...(unread.length
                 ? [
@@ -196,7 +199,7 @@ export function createAgentTool() {
         ];
         const done: AgentRun = {
             id: ++last,
-            environment,
+            environment: environment.name,
             target: `${idOf(target)} ${target.className}`,
             // A step can be described or registered in another way the next time.
             inputs: JSON.stringify(target.step ? { step: { ...describeStep(target.step), configuration: target.step.configuration }, inputs } : inputs),
@@ -208,8 +211,60 @@ export function createAgentTool() {
             folder,
         };
         runs.push(done);
-        runs.splice(0, runs.length - MOST_RUNS);
-        return summaryOf(done);
+        runs.splice(0, runs.length - most);
+        return done;
+    }
+
+    async function run(host: AgentHost, input: Input) {
+        const opened = await open(host, input);
+        const target = await targetIn(host, opened, input);
+        return summaryOf(await record(host, opened, target, await inputsFor(host, target, input)));
+    }
+
+    async function runCase(host: AgentHost, opened: Opened, targets: Target[], testCase: TestCase) {
+        const order = orderOf(testCase, targets);
+        const named = { case: testCase.name, target: order ? labelOf(order.target, targets) : testCase.of.id };
+        const notRun = (why: string) => ({ ...named, result: "notRun", why });
+        if (!order) return notRun("What it runs is not there any more.");
+        if (!order.isFit) return notRun("The saved inputs do not fit any more. The user can correct them in the window.");
+        try {
+            const done = await record(host, opened, order.target, order.inputs);
+            return { ...named, ...caseReport(done, testCase.expected, warningsOf(opened.build, opened.changed)) };
+        } catch (error) {
+            return notRun(messageOf(error));
+        }
+    }
+
+    /** Runs what the user has saved in the window, one after the other. */
+    async function test(host: AgentHost, input: Input) {
+        const opened = await open(host, input);
+        const { environment, project, build, changed } = opened;
+        const saved = await loadCases(host.localStore, environment, build.assembly);
+        if (!saved.length) throw new Error("There are no test cases for this project and environment. Only the user can save some, in the window of the tool.");
+        const wanted = textIn(input, "target");
+        const chosen = saved.filter(({ name, of }) => !wanted || [name, of.id, of.className].includes(wanted));
+        if (!chosen.length) throw new Error(`Name one of these test cases in target, or none for all: ${saved.map(({ name }) => name).join(", ")}.`);
+        const targets = await loadTargets(host, build);
+        most = Math.max(MOST_RUNS, 2 * saved.length);
+        const until = Date.now() + CASES_MS;
+        const cases: Array<Awaited<ReturnType<typeof runCase>>> = [];
+        const left: string[] = [];
+        for (const testCase of chosen) {
+            if (Date.now() < until) cases.push(await runCase(host, opened, targets, testCase));
+            else left.push(testCase.name);
+        }
+        const warnings = warningsOf(build, changed);
+        const count = (result: string) => cases.filter((each) => each.result === result).length;
+        return {
+            environment: environment.name,
+            project: project.name,
+            ...(warnings.length && { warnings }),
+            asExpected: count("asExpected"),
+            otherResult: count("otherResult"),
+            notRun: count("notRun"),
+            ...(left.length && { outOfTime: left }),
+            cases,
+        };
     }
 
     /** A run by its number, or the last one. */
@@ -240,7 +295,7 @@ export function createAgentTool() {
         return Promise.resolve(stepsOf(wanted, numberIn(input, "step"), Math.max(count, 1)));
     }
 
-    const actions: Record<string, (host: AgentHost, input: Input) => Promise<unknown>> = { list, check, run, recording, compare };
+    const actions: Record<string, (host: AgentHost, input: Input) => Promise<unknown>> = { list, check, run, test, recording, compare };
 
     /** The name of the wanted action, or null when there is no such thing. */
     const actionIn = (input: unknown): string | null => {

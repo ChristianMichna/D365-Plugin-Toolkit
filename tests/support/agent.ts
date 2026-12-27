@@ -6,6 +6,7 @@ import { demoWorld, ROOT, type FakeWorld } from "../../src/adapters/fake/demoWor
 import { createFakeHost } from "../../src/adapters/fake/fakeHost";
 import type { AgentAnswer } from "../../src/core/agent/agentTool";
 import { HELPER_VERSION } from "../../src/core/helper";
+import type { LocalStore } from "../../src/core/ports";
 import { invokeHeadless } from "../../src/headless";
 
 export const logs: string[] = [];
@@ -28,13 +29,13 @@ export function toDisk(world: FakeWorld) {
 }
 
 /** Connects the demo company, with its project in a folder of its own. */
-export function connect(change: (world: FakeWorld) => void = () => {}): { world: FakeWorld; folder: string } {
+export function connect(change: (world: FakeWorld) => void = () => {}): { world: FakeWorld; folder: string; localStore: LocalStore } {
     folder = mkdtempSync(join(tmpdir(), "plugkit-"));
     const world = demoWorld();
     world.helper = HELPER_VERSION;
     change(world);
     toDisk(world);
-    const { client, actions } = createFakeHost(world);
+    const { client, actions, localStore } = createFakeHost(world);
     const { id, name, stage } = world.environment;
     Object.assign(globalThis, {
         dataverseAPI: {
@@ -42,9 +43,12 @@ export function connect(change: (world: FakeWorld) => void = () => {}): { world:
             execute: ({ operationName, parameters }: { operationName: string; parameters: Record<string, unknown> }) =>
                 actions.execute(operationName, parameters),
         },
-        toolboxAPI: { connections: { getActiveConnection: () => Promise.resolve({ id, name, url: "https://contoso.example", environment: stage }) } },
+        toolboxAPI: {
+            settings: localStore,
+            connections: { getActiveConnection: () => Promise.resolve({ id, name, url: "https://contoso.example", environment: stage }) },
+        },
     });
-    return { world, folder };
+    return { world, folder, localStore };
 }
 
 export function disconnect() {

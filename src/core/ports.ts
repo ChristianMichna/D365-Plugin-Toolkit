@@ -27,7 +27,7 @@ export interface ProjectFiles extends FileReader {
     chooseFolder(suggested: string | null): Promise<string | null>;
 }
 
-/** Small data on the user's computer that outlives the window. Never tokens, never data of an environment. */
+/** Small data on the user's computer that outlives the window. Never tokens, and of an environment only what the user saves on purpose. */
 export interface LocalStore {
     get(key: string): Promise<unknown>;
     set(key: string, value: unknown): Promise<void>;
@@ -36,6 +36,8 @@ export interface LocalStore {
 export interface Environment {
     /** Another one for every connection and address. */
     id: string;
+    /** Its URL. */
+    address: string;
     name: string;
     /** What the user has called it in PPTB: "Dev", "Test", "UAT" or "Production". */
     stage: string;
