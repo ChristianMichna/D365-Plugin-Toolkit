@@ -8,7 +8,7 @@
                     "enum": ["list", "check", "run", "recording"],
                     "required": true,
                     "title": "Action",
-                    "description": "Runs local plug-in code of Dynamics 365 / Dataverse in a Dev environment, without registering it, and tells what every line did. list: the plug-in classes and Custom APIs of the newest build below a folder, with their inputs. check: finds names of tables and columns in the code that the environment does not have, without running it; call it first after each build. run: runs one of them inside the real environment and rolls everything back, so nothing stays there; only calls the code makes to other services are not undone. The answer tells how it ended. Build the project first (dotnet build, Debug, with a PDB), and again after every change. recording: more about an earlier run, step by step or one call. Always pass __pptb.connectionNames, otherwise PPTB asks which connection to use. Only the user can install the helper this needs and start runs that keep their data, both in the window of the tool."
+                    "description": "Runs local plug-in code of Dynamics 365 / Dataverse in a Dev environment, without registering it, and tells what every line did. list: the plug-in classes of the newest build below a folder, with the Custom APIs and registered steps that call them. check: finds names of tables and columns in the code that the environment does not have, without running it; call it first after each build. run: runs one of them inside the real environment and rolls everything back, so nothing stays there; only calls the code makes to other services are not undone. The answer tells how it ended. Build the project first (dotnet build, Debug, with a PDB), and again after every change. recording: more about an earlier run, step by step or one call. Always pass __pptb.connectionNames, otherwise PPTB asks which connection to use. Only the user can install the helper this needs and start runs that keep their data, both in the window of the tool."
                 },
                 "folder": {
                     "type": "string",
@@ -23,7 +23,7 @@
                 "target": {
                     "type": "string",
                     "title": "Target",
-                    "description": "run: what to run, as target in the answer to list: the unique name of a Custom API, or a class without one."
+                    "description": "run: what to run, as target in the answer to list: the unique name of a Custom API, the name or id of a step, or a class."
                 },
                 "inputs": {
                     "type": "array",
@@ -31,7 +31,25 @@
                         "type": "object"
                     },
                     "title": "Inputs",
-                    "description": "run: the input parameters, each { name, value }. For a Custom API the types are known, and optional ones can be left out. For a class without one add type: Boolean, DateTime, Decimal, Entity, EntityCollection, EntityReference, Float, Guid, Integer, Money, Picklist, String or StringArray. value is a text, a number or true/false; for DateTime a text with its time zone like 2027-01-31T10:00:00Z; for EntityReference the id of a record, with table for its table when list names none; for StringArray a list of texts. null (not for StringArray) and an empty text reach the plug-in as they are; what you do not name does not. An Entity has table, columns: a list of { name, type, value }, and as value its id, if it has one. EntityCollection cannot be entered yet."
+                    "description": "run: the input parameters of a Custom API or a class, or of a step on another message than Create, Update and Delete, each { name, value }. For a Custom API the types are known, and optional ones can be left out. For a class without one add type: Boolean, DateTime, Decimal, Entity, EntityCollection, EntityReference, Float, Guid, Integer, Money, Picklist, String or StringArray. value is a text, a number or true/false; for DateTime a text with its time zone like 2027-01-31T10:00:00Z; for EntityReference the id of a record, with table for its table when list names none; for StringArray a list of texts. null (not for StringArray) and an empty text reach the plug-in as they are; what you do not name does not. An Entity has table, columns: a list of { name, type, value }, and as value its id, if it has one. EntityCollection cannot be entered yet."
+                },
+                "record": {
+                    "type": "string",
+                    "title": "Record",
+                    "description": "run: for a step on Update or Delete the id of the record that changes. Nothing of the change stays: before a step in PostOperation it is really made, and rolled back afterwards."
+                },
+                "changes": {
+                    "type": "array",
+                    "items": {
+                        "type": "object"
+                    },
+                    "title": "Changes",
+                    "description": "run: for a step on Create or Update the columns of the Target, each { name, value }, null to empty one. The types come from the environment. A lookup takes the id of a record as value, and table where several tables are possible."
+                },
+                "trigger": {
+                    "type": "object",
+                    "title": "Trigger",
+                    "description": "run: when target is a class, the step to run it as, registered or not: { message: \"Update\", table: \"account\", stage: PreValidation, PreOperation or PostOperation, async, images: [{ alias, type: PreImage, PostImage or Both, columns }], configuration }. Then name record and changes as for a registered step. The tool takes the images from the environment itself."
                 },
                 "run": {
                     "type": "number",
@@ -66,7 +84,7 @@
                 "result": {
                     "type": "object",
                     "title": "Result",
-                    "description": "Present on success. What is empty is left out. list: environment, project, build (dll as a full path, builtAt, version), warnings, targets (target, class, inputs: null for a class without a Custom API). check: environment, project, warnings, checked (how many tables and columns of the code were looked up), missing (tables, and columns of a table, that the environment does not have: column, table, similar: the one name that is spelled almost the same, at: file and line), inNoTable (columns the code does not say the table of and that no table has; ignore one that is only a name the code gives an answer), moreMissing and moreInNoTable. Without missing and inNoTable every name it found is there, but it does not find all: not those the code puts together while it runs or hands to a method of its own, not those in late-bound LINQ, and not those in other DLLs than the one of the project. run: run (its number), environment, outcome (completed or failed), warnings (read them first, such as code that is newer than the build, or steps and variables that are missing), durationMs, error (type and message of what failed first, reported when Dataverse would show another message, step, file, line, method, code around the line, missing when the file has changed since the build, variables before it), outputs, calls (call: its number, does: message and table, step, file, line, durationMs, error), traces, moreCalls and moreTraces (how many more there are than shown here), caught (exceptions the code has handled), steps (how many were recorded). recording: warnings, shown (the steps in their order: file, line, method, code, set: what the line gave a value, calls, traces, exceptions) and variables (before the last step shown), or for one call its request, answer and error. Source files are named from the folder."
+                    "description": "Present on success. What is empty is left out. list: environment, project, build (dll as a full path, builtAt, version), warnings, targets (target, class, and for a Custom API or a class inputs, null when nothing is known about them, for a step what sets it off: message, table, stage, async, onlyFor: the columns it listens to, images, isOff). check: environment, project, warnings, checked (how many tables and columns of the code were looked up), missing (tables, and columns of a table, that the environment does not have: column, table, similar: the one name that is spelled almost the same, at: file and line), inNoTable (columns the code does not say the table of and that no table has; ignore one that is only a name the code gives an answer), moreMissing and moreInNoTable. Without missing and inNoTable every name it found is there. That proves nothing for a column whose table the code does not say, such as one of the Target: the tool only knows that some table has it. And it does not find all names: not those the code puts together while it runs or hands to a method of its own, not those in late-bound LINQ, and not those in other DLLs than the one of the project. run: run (its number), environment, outcome (completed or failed), warnings (read them first, such as code that is newer than the build, or steps and variables that are missing), durationMs, error (type and message of what failed first, reported when Dataverse would show another message, step, file, line, method, code around the line, missing when the file has changed since the build, variables before it), outputs, target (columns of the Target a step has changed before saving), calls (call: its number, does: message and table, step, file, line, durationMs, error), traces, moreCalls and moreTraces (how many more there are than shown here), caught (exceptions the code has handled), steps (how many were recorded). recording: warnings, shown (the steps in their order: file, line, method, code, set: what the line gave a value, calls, traces, exceptions) and variables (before the last step shown), or for one call its request, answer and error. Source files are named from the folder."
                 },
                 "error": {
                     "type": "string",

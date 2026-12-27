@@ -24,8 +24,20 @@ public class DemoTests
     {
         var sandbox = value == 0 ? new Sandbox() : new Sandbox().WithValue(value);
         var recording = sandbox.Record(Sandbox.Run(className, className == "PlanVisit" ? Account : Sandbox.Target)).Raw;
-        var file = Path.Combine(Sandbox.Here(), $"../../src/adapters/fake/demo/{name}.json");
-        var answer = Written(recording);
+        Check($"{name}.json", Written(recording));
+    }
+
+    [Fact]
+    public void The_step_in_the_demo_is_what_the_helper_answers()
+    {
+        var request = StepTests.Run("Update", 20, StepTests.Change(("telephone1", "030 12 34")), StepTests.Before);
+        request.Step.Id = Sandbox.StepId.ToString();
+        Check("watchAccount.json", Written(new Sandbox().Record(request).Raw));
+    }
+
+    static void Check(string name, string answer)
+    {
+        var file = Path.Combine(Sandbox.Here(), "../../src/adapters/fake/demo", name);
         if (Environment.GetEnvironmentVariable("UPDATE_DEMO") == "1") File.WriteAllText(file, answer);
         Assert.Equal(File.ReadAllText(file), answer);
     }
@@ -33,15 +45,13 @@ public class DemoTests
     [Fact]
     public void The_names_in_the_demo_are_what_the_helper_finds()
     {
-        var file = Path.Combine(Sandbox.Here(), "../../src/adapters/fake/demo/names.json");
         var names = NameTests.Find("Debug");
         // Of the class that is made for it. The others would only make the file longer.
         names.All.RemoveAll(name => !name.Method.StartsWith("Names."));
         foreach (var name in names.All) name.File = InDemo(name.File);
         var lines = names.All.Select(name => JsonSerializer.Serialize(new { kind = name.Kind, name = name.Text, table = name.Table, method = name.Method, file = name.File, line = name.Line }, Readable));
         var answer = $"{{\n\"names\": [\n{string.Join(",\n", lines)}\n]\n}}\n";
-        if (Environment.GetEnvironmentVariable("UPDATE_DEMO") == "1") File.WriteAllText(file, answer);
-        Assert.Equal(File.ReadAllText(file), answer);
+        Check("names.json", answer);
     }
 
     static string InDemo(string file) => Regex.Replace(file, ".*[\\\\/]", @"C:\Source\Contoso\Sales\");
@@ -74,11 +84,13 @@ public class DemoTests
         var methods = used.Select(number => recording.Methods[number]).Select(method => new JsonObject { ["name"] = method.Name, ["file"] = InDemo(method.File) });
         var error = recording.Error == null ? null : new JsonObject { ["type"] = recording.Error.Type, ["message"] = recording.Error.Message, ["at"] = recording.Error.At };
         var outputs = recording.Outputs.Select(output => new JsonObject { ["name"] = output.Name, ["type"] = output.Type, ["text"] = output.Text });
+        var target = recording.Target.Select(column => new JsonObject { ["name"] = column.Name, ["type"] = column.Type, ["text"] = column.Text });
         return string.Join("\n",
         [
             "{",
             $"\"durationMs\": {recording.DurationMs},",
             $"\"outputs\": [{string.Join(", ", outputs.Select(Text))}],",
+            $"\"target\": [{string.Join(", ", target.Select(Text))}],",
             $"\"error\": {error?.ToJsonString(Readable) ?? "null"},",
             $"\"methods\": [\n{string.Join(",\n", methods.Select(Text))}\n],",
             $"\"events\": [\n{string.Join(",\n", recording.Events.Select(Text))}\n]",

@@ -35,7 +35,8 @@ namespace PluginToolkit
         }
 
         public IOrganizationService CreateOrganizationService(Guid? userId) =>
-            new RunService(factory.CreateOrganizationService(userId), recorder);
+            // An empty id stands for the user of the plug-in, who can be another one than the user of this call.
+            new RunService(factory.CreateOrganizationService(userId == Guid.Empty ? context.UserId : userId), recorder);
 
         public void Trace(string format, params object[] args) =>
             recorder.Trace(args == null || args.Length == 0 ? format : string.Format(System.Globalization.CultureInfo.InvariantCulture, format, args));

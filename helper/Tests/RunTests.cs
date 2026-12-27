@@ -24,7 +24,7 @@ public class RunTests
         var (rolledBack, text) = new Sandbox().Send(new Request { Do = "describe", Assembly = Sandbox.File("Contoso.Sales.dll"), Dependencies = [Sandbox.File("Contoso.Pricing.dll")] });
         var build = Sandbox.Read<Description>(text);
         Assert.False(rolledBack);
-        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CodeShapes", "Contoso.Sales.Names", "Contoso.Sales.PlanVisit"], build.Classes);
+        Assert.Equal(["Contoso.Sales.ApproveOpportunity", "Contoso.Sales.CodeShapes", "Contoso.Sales.Names", "Contoso.Sales.PlanVisit", "Contoso.Sales.WatchAccount"], build.Classes);
         Assert.Equal(("Contoso.Sales", "1.5.0.0"), (build.Assembly, build.Version));
         Assert.Empty(build.Missing);
     }
@@ -151,7 +151,8 @@ public class RunTests
     [Fact]
     public void Shows_early_bound_records_and_own_exceptions_by_what_the_sdk_has_stored()
     {
-        Assert.Equal([$"account {Sandbox.Account}\n  name: \"Contoso\"", $"account {Sandbox.Account}\n  name: \"Contoso!\""], Shape("earlybound").Values("CodeShapes.EarlyBound", "account"));
+        string Contoso(string name) => $"account {Sandbox.Account}\n  name: \"{name}\"\n  accountid: {Sandbox.Account}";
+        Assert.Equal([Contoso("Contoso"), Contoso("Contoso!")], Shape("earlybound").Values("CodeShapes.EarlyBound", "account"));
         Assert.Equal(["LimitExceeded\n  limit: 5"], Shape("ownerror").Values("CodeShapes.OwnError", "problem"));
         Assert.Equal(["Basket\n  items: [3]\n    1\n    2\n    3\n  asked: 0", "Basket\n  items: [3]\n    1\n    2\n    3\n  asked: 1"], Shape("collection").Values("CodeShapes.Collection", "basket"));
     }

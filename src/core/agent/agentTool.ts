@@ -8,9 +8,11 @@ import { isDev } from "../environment";
 import { messageOf, ProblemError } from "../errors";
 import { loadHelperState } from "../helper";
 import { checkNames } from "../names";
+import { IMAGE_TYPES, loadSteps, type PluginStep } from "../steps";
 import type { DataverseActions, DataverseClient, Environment, FileReader } from "../ports";
 import { idOf, nameOf, readSources, runTarget, targetsOf, type Target } from "../run";
 import { checkKeys, readInputs } from "./readInputs";
+import { readChange, readTrigger, warningsOfStep } from "./readTrigger";
 import { callOf, MOST_STEPS, namesReport, stepsOf, summaryOf, type AgentRun } from "./report";
 
 export type AgentAnswer = { status: "success"; result: unknown } | { status: "error"; error: string };
@@ -28,7 +30,7 @@ type Input = Record<string, unknown>;
 /** A recording takes some MB at most. */
 const MOST_RUNS = 20;
 const USUAL_STEPS = 20;
-const KEYS = ["action", "folder", "project", "target", "inputs", "run", "step", "count", "call"];
+const KEYS = ["action", "folder", "project", "target", "inputs", "trigger", "record", "changes", "run", "step", "count", "call"];
 
 function textIn(input: Input, name: string): string | null {
     const value = input[name] ?? null;
@@ -61,7 +63,6 @@ interface Opened {
     files: FileReader;
     project: Project;
     build: KnownBuild;
-    targets: Target[];
     /** Source files that are newer than the build. */
     changed: string[];
 }
@@ -81,9 +82,13 @@ async function open(host: AgentHost, input: Input): Promise<Opened> {
     const files = host.openFolder(folder);
     const project = pickProject(await findProjects(files, folder), textIn(input, "project"));
     const build = await describeBuild(files, host.actions, await findBuild(files, project));
-    const targets = targetsOf(build, await loadCustomApis(host.client, build.assembly));
     const changed = await changedSince(files, project, build.builtAt);
-    return { environment: environment.name, folder, files, project, build, targets, changed };
+    return { environment: environment.name, folder, files, project, build, changed };
+}
+
+async function loadTargets({ client }: AgentHost, build: KnownBuild): Promise<Target[]> {
+    const [apis, steps] = await Promise.all([loadCustomApis(client, build.assembly), loadSteps(client, build.assembly)]);
+    return targetsOf(build, apis, steps);
 }
 
 /** What to know before trusting an answer. */
@@ -95,19 +100,36 @@ function warningsOf({ missing, pdb }: KnownBuild, changed: string[]): string[] {
     ];
 }
 
+/** The name of a step says more than its id, as long as no other one has it. */
+const labelOf = (target: Target, targets: Target[]): string =>
+    target.step && targets.filter(({ step }) => step?.name === target.step?.name).length === 1 ? target.step.name : idOf(target);
+
+const describeStep = ({ message, table, stage, isAsync, filter, images, isActive }: PluginStep) => ({
+    message,
+    ...(table && { table }),
+    stage,
+    ...(isAsync && { async: true }),
+    ...(filter.length && { onlyFor: filter }),
+    ...(images.length && { images: images.map(({ alias, type, columns }) => ({ alias, type: IMAGE_TYPES[type], ...(columns && { columns }) })) }),
+    ...(!isActive && { isOff: true }),
+});
+
 async function list(host: AgentHost, input: Input) {
-    const { environment, project, build, targets, changed } = await open(host, input);
+    const { environment, project, build, changed } = await open(host, input);
+    const targets = await loadTargets(host, build);
     const warnings = warningsOf(build, changed);
     return {
         environment,
         project: project.name,
         build: { dll: build.dll, builtAt: new Date(build.builtAt).toISOString(), version: build.version },
         ...(warnings.length && { warnings }),
-        targets: targets.map(({ className, api }) => ({
-            target: api?.name ?? className,
-            class: className,
-            inputs: api ? api.fields.map(({ name, type, table, isOptional }) => ({ name, type, ...(table && { table }), required: !isOptional })) : null,
-        })),
+        targets: targets.map((target) => {
+            const { className, api, step } = target;
+            const named = { target: labelOf(target, targets), class: className };
+            if (step) return { ...named, step: describeStep(step) };
+            const inputs = api?.fields.map(({ name, type, table, isOptional }) => ({ name, type, ...(table && { table }), required: !isOptional }));
+            return { ...named, inputs: inputs ?? null };
+        }),
     };
 }
 
@@ -120,15 +142,30 @@ async function check(host: AgentHost, input: Input) {
 }
 
 function pickTarget(targets: Target[], wanted: string | null): Target {
-    const byId = targets.filter((target) => idOf(target) === wanted);
+    const byId = targets.filter((target) => idOf(target) === wanted || target.step?.name === wanted);
     const found = byId.length ? byId : targets.filter((target) => wanted === target.className || wanted === nameOf(target));
     const [target] = found;
     if (target && found.length === 1) return target;
-    const names = (found.length ? found : targets).map(idOf).join(", ");
+    const names = (found.length ? found : targets).map((each) => labelOf(each, targets)).join(", ");
     throw new Error(`Name one of these in target: ${names || "none, the build has no plug-in class"}.`);
 }
 
+/** What to run. A step the AI describes itself takes the place of what the environment knows of the class. */
+async function targetIn(host: AgentHost, { build }: Opened, input: Input): Promise<Target> {
+    const wanted = textIn(input, "target");
+    if ((input.trigger ?? null) === null) return pickTarget(await loadTargets(host, build), wanted);
+    const { className } = pickTarget(targetsOf(build, []), wanted);
+    return { className, api: null, step: await readTrigger(host.client, input.trigger, className) };
+}
+
+function inputsFor({ client }: AgentHost, { api, step }: Target, input: Input) {
+    if (step) return readChange(client, step, input);
+    if ((input.record ?? input.changes ?? null) !== null) throw new Error("record and changes are for steps. This target takes inputs.");
+    return readInputs(input.inputs, api?.fields ?? null);
+}
+
 function explain(error: unknown): string {
+    if (error instanceof ProblemError && error.problem === "noTable") return `The environment has no table "${error.message}".`;
     const isUnbuilt = error instanceof ProblemError && error.problem === "noBuild";
     return isUnbuilt ? `The project has no build yet. Build it, then call again. The tool looked in ${error.message}.` : messageOf(error);
 }
@@ -139,9 +176,10 @@ export function createAgentTool() {
     let last = 0;
 
     async function run(host: AgentHost, input: Input) {
-        const { environment, folder, files, build, targets, changed } = await open(host, input);
-        const target = pickTarget(targets, textIn(input, "target"));
-        const inputs = readInputs(input.inputs, target.api?.fields ?? null);
+        const opened = await open(host, input);
+        const { environment, folder, files, build, changed } = opened;
+        const target = await targetIn(host, opened, input);
+        const inputs = await inputsFor(host, target, input);
         const recording = await runTarget(files, host.actions, build, target, inputs, false);
         const sources = await readSources(files, recording, build.builtAt);
         // The code of a run can also come from beside the project, or change while it runs.
@@ -149,6 +187,7 @@ export function createAgentTool() {
         const unread = [...new Set(recording.steps.map(({ file }) => file))].filter((path) => !sources[path]);
         const warnings = [
             ...warningsOf(build, [...new Set([...changed, ...newer])]),
+            ...(target.step ? warningsOfStep(target.step, inputs) : []),
             ...(unread.length
                 ? [
                       `The tool could not read ${unread.join(", ")}, so it shows no code of it and cannot tell whether the build is older. Name a folder that holds it.`,

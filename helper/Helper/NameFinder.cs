@@ -309,6 +309,9 @@ namespace PluginToolkit
                 case "ColumnSet.AddColumns":
                     foreach (var column in first as List<object> ?? new List<object>()) Column(column, self, place);
                     return self;
+                case "Entity.GetAttributeValue" when IsAlias(method):
+                case "Entity.TryGetAttributeValue" when IsAlias(method):
+                    return null;
                 case "Entity.get_Item":
                 case "Entity.set_Item":
                 case "Entity.Contains":
@@ -370,6 +373,9 @@ namespace PluginToolkit
 
         /// <summary>The lists of the SDK: their methods are declared on a type of the SDK or on the one of .NET below it.</summary>
         static bool IsCollection(TypeReference type) => type.Name.StartsWith("DataCollection", StringComparison.Ordinal) || type.FullName.StartsWith("System.Collections.ObjectModel.Collection`1", StringComparison.Ordinal);
+
+        /// <summary>No column holds such a value, only what a query calls its answer.</summary>
+        static bool IsAlias(MethodReference method) => (method as GenericInstanceMethod)?.GenericArguments[0].Name == "AliasedValue";
 
         /// <summary>A record of an early-bound class, otherwise null.</summary>
         static Row RowOf(TypeReference type) => !type.IsGenericParameter && TableOf(type.Resolve()) is string table ? new Row { Table = table } : null;

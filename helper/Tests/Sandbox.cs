@@ -3,7 +3,10 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
+using Microsoft.Xrm.Sdk.Messages;
+using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
+using Xunit;
 
 namespace PluginToolkit.Tests;
 
@@ -18,16 +21,33 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
 
     public static readonly Guid Account = new("6f1c2a40-0000-4000-8000-00000000acc0");
 
+    public static readonly Guid StepId = new("6f1c2a40-0000-4000-8000-0000000057e9");
+    /// <summary>The secure configuration of the step.</summary>
+    public string Secret { set => Row("sdkmessageprocessingstepsecureconfig")["secureconfig"] = value; }
+
     readonly List<Entity> rows =
     [
         new("opportunity", Opportunity) { ["name"] = "Framework 2027", ["ownerid"] = new EntityReference("systemuser", Guid.Parse("11111111-0000-4000-8000-000000000001")) { Name = "Anna Berger" } },
-        new("account", Account) { ["name"] = "Contoso" },
+        new("account", Account) { ["name"] = "Contoso", ["telephone1"] = "030 99" },
+        new("sdkmessageprocessingstep", StepId) { ["sdkmessageprocessingstepsecureconfigid"] = new EntityReference("sdkmessageprocessingstepsecureconfig", StepId) },
+        new("sdkmessageprocessingstepsecureconfig", StepId) { ["secureconfig"] = "pass-4711" },
         new("con_setting", Guid.NewGuid()) { ["con_name"] = "ApprovalLimit", ["con_value"] = "50000" },
     ];
     public static readonly string Version = typeof(RunApi).Assembly.GetName().Version!.ToString();
     readonly FakeContext context = new();
 
     public List<Entity> Created { get; } = [];
+    /// <summary>What was saved with a parameter that leaves other plug-ins out.</summary>
+    public List<string> Saved { get; } = [];
+    /// <summary>The users the helper and the plug-in have asked for a service of. Null is the system.</summary>
+    public List<Guid?> Users { get; } = [];
+    public static readonly Guid Caller = new("11111111-0000-4000-8000-000000000002");
+    public static readonly Guid TheSystem = new("11111111-0000-4000-8000-000000000003");
+    public string? TableType { get; set; } = "Standard";
+    /// <summary>Where the rows of a virtual table come from.</summary>
+    public Guid? DataProvider { get; set; }
+
+    public Entity Row(string table) => rows.First(row => row.LogicalName == table);
 
     public Sandbox WithValue(decimal value)
     {
@@ -84,15 +104,28 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
     object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : null;
-    IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId) => this;
+    IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId)
+    {
+        Users.Add(userId);
+        return this;
+    }
 
     Guid IOrganizationService.Create(Entity entity)
     {
         Created.Add(entity);
         return Guid.NewGuid();
     }
-    Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet) =>
-        Typed(rows.FirstOrDefault(row => row.LogicalName == entityName && row.Id == id) ?? throw new InvalidOperationException($"{entityName} With Id = {id} Does Not Exist"));
+    /// <summary>A copy of what is asked for, so that a forgotten column shows and a later change does not. The id comes always, as in Dataverse.</summary>
+    Entity IOrganizationService.Retrieve(string entityName, Guid id, ColumnSet columnSet)
+    {
+        var copy = new Entity(entityName, id);
+        copy.Attributes.AddRange(Find(entityName, id).Attributes.Where(column => columnSet.AllColumns || columnSet.Columns.Contains(column.Key)));
+        copy[entityName + "id"] = id;
+        return Typed(copy);
+    }
+
+    Entity Find(string table, Guid id) =>
+        rows.FirstOrDefault(row => row.LogicalName == table && row.Id == id) ?? throw new InvalidOperationException($"{table} With Id = {id} Does Not Exist");
 
     Entity Typed(Entity row)
     {
@@ -101,9 +134,38 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     }
 
     EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName))]);
-    void IOrganizationService.Update(Entity entity) => throw new NotSupportedException();
+    void IOrganizationService.Update(Entity entity) => throw new InvalidOperationException($"Cannot save {entity["description"]}");
     void IOrganizationService.Delete(string entityName, Guid id) => throw new NotSupportedException();
-    OrganizationResponse IOrganizationService.Execute(OrganizationRequest request) => throw new NotSupportedException();
+    OrganizationResponse IOrganizationService.Execute(OrganizationRequest request)
+    {
+        if (request is RetrieveEntityRequest { LogicalName: var name })
+        {
+            var table = new EntityMetadata { LogicalName = name, TableType = TableType, DataProviderId = DataProvider };
+            typeof(EntityMetadata).GetProperty("PrimaryIdAttribute")!.SetValue(table, name + "id");
+            return new RetrieveEntityResponse { ["EntityMetadata"] = table };
+        }
+        if (request.RequestName == "WhoAmI") return new OrganizationResponse { ["UserId"] = Users.Last() ?? TheSystem };
+        // Only what the helper saves itself comes in as a request, for the user who makes the change.
+        Assert.Equal(Caller, Users.Last());
+        Saved.Add($"{request.RequestName} {request["BypassBusinessLogicExecution"]}");
+        if (request is DeleteRequest) return new DeleteResponse();
+        var target = (Entity)request["Target"];
+        if (target.Contains("nothing")) throw new InvalidOperationException("'account' entity doesn't contain attribute with Name = 'nothing'");
+        if (request is UpdateRequest)
+        {
+            var row = Find(target.LogicalName, target.Id);
+            foreach (var (column, value) in target.Attributes) row[column] = value;
+            row["modifiedby"] = Known(Caller);
+            return new UpdateResponse();
+        }
+        Assert.NotEqual(Guid.Empty, target.Id);
+        rows.Add(new(target.LogicalName, target.Id) { Attributes = [.. target.Attributes], ["ownerid"] = Known(Caller), ["creditonhold"] = false });
+        return new CreateResponse { ["id"] = target.Id };
+    }
+
+    /// <summary>Dataverse knows the name of a user when it reads a record.</summary>
+    static EntityReference Known(Guid user) => new("systemuser", user) { Name = "Anna Berger" };
+
     void IOrganizationService.Associate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
     void IOrganizationService.Disassociate(string entityName, Guid entityId, Relationship relationship, EntityReferenceCollection relatedEntities) => throw new NotSupportedException();
 
@@ -121,8 +183,8 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         public ParameterCollection InputParameters { get; } = [];
         public ParameterCollection OutputParameters { get; } = [];
         public ParameterCollection SharedVariables { get; } = [];
-        public Guid UserId => Guid.Empty;
-        public Guid InitiatingUserId => Guid.Empty;
+        public Guid UserId => Caller;
+        public Guid InitiatingUserId => Caller;
         public Guid BusinessUnitId => Guid.Empty;
         public Guid OrganizationId => Guid.Empty;
         public string OrganizationName => "contoso";

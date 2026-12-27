@@ -39,18 +39,25 @@ namespace PluginToolkit
             var assembly = Load(request, methods);
             var type = assembly.GetType(request.ClassName)
                 ?? throw new InvalidPluginExecutionException("The build has no class " + request.ClassName + ".");
-            var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request.Message, Inputs.Read(request.Inputs));
+            var factory = (IOrganizationServiceFactory)services.GetService(typeof(IOrganizationServiceFactory));
+            var context = new RunContext((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)), request, factory);
             var recorder = new Recorder(methods, Recorder.Longest - clock.Elapsed);
             var own = new RunServices(services, context, recorder);
-            // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
-            if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
             Exception error = null;
+            string secure = null;
             using (recorder.Start())
             {
-                try { Create(type).Execute(own); }
+                try
+                {
+                    secure = StepRun.SecureConfiguration(request.Step, factory);
+                    context.Step?.Prepare(context.OutputParameters);
+                    // Dataverse does this for a plug-in it has registered: records come as the early-bound classes of its build.
+                    if (assembly.IsDefined(typeof(ProxyTypesAssemblyAttribute))) own.ProxyTypesAssembly = assembly;
+                    Create(type, request.Step?.Configuration, secure).Execute(own);
+                }
                 catch (Exception thrown) { error = thrown; }
             }
-            return recorder.Finish(context.OutputParameters, error);
+            return recorder.Finish(context.OutputParameters, error, context.Step?.Changes(context.InputParameters), secure);
         }
 
         static Assembly Load(Request request, List<Method> methods)
@@ -74,12 +81,12 @@ namespace PluginToolkit
         }
 
         /// <summary>The way Dataverse makes a plug-in: with its two configurations when it asks for them. A Custom API has none.</summary>
-        static IPlugin Create(Type type)
+        static IPlugin Create(Type type, params object[] configurations)
         {
             foreach (var count in new[] { 2, 1 })
             {
                 var constructor = type.GetConstructor(Enumerable.Repeat(typeof(string), count).ToArray());
-                if (constructor != null) return (IPlugin)Construct(constructor, new object[count]);
+                if (constructor != null) return (IPlugin)Construct(constructor, configurations.Take(count).ToArray());
             }
             return (IPlugin)Construct(type.GetConstructor(Type.EmptyTypes) ?? throw new InvalidPluginExecutionException(type.Name + " has no public constructor Dataverse could call."), new object[0]);
         }

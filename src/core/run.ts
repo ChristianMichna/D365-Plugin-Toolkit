@@ -1,37 +1,54 @@
 /** Runs a class of the build in the environment, and reads the code it has run. */
 import { readBuild, type KnownBuild } from "./build";
 import type { CustomApi } from "./customApis";
-import { askHelper, type Input } from "./helper";
+import { askHelper, type HelperStep, type Input } from "./helper";
 import type { DataverseActions, FileReader } from "./ports";
 import { readRecording, type RawRecording, type Recording } from "./recording";
+import { STAGES, type PluginStep } from "./steps";
 
-/** What can be run: a class of the build, with the Custom API that calls it, if there is one. */
+/** What can be run: a class of the build, with the Custom API or the step that calls it, if there is one. */
 export interface Target {
     className: string;
     api: CustomApi | null;
+    step: PluginStep | null;
 }
 
-/** A class can stand behind several Custom APIs. */
-export const idOf = ({ className, api }: Target): string => api?.name ?? className;
+/** A class can stand behind several Custom APIs and steps. */
+export const idOf = ({ className, api, step }: Target): string => api?.name ?? step?.id ?? className;
 
 export const nameOf = ({ className }: Pick<Target, "className">): string => className.slice(className.lastIndexOf(".") + 1);
 
-export function targetsOf({ classes }: KnownBuild, apis: CustomApi[]): Target[] {
-    const called = apis.filter(({ className }) => classes.includes(className)).map((api): Target => ({ className: api.className, api }));
-    const others = classes.filter((className) => !apis.some((api) => api.className === className)).map((className): Target => ({ className, api: null }));
-    return [...called, ...others];
+export function targetsOf({ classes }: KnownBuild, apis: CustomApi[], steps: PluginStep[] = []): Target[] {
+    const called = [
+        ...apis.map((api): Target => ({ className: api.className, api, step: null })),
+        ...steps.map((step): Target => ({ className: step.className, api: null, step })),
+    ].filter(({ className }) => classes.includes(className));
+    const others = classes.filter((name) => !called.some(({ className }) => className === name));
+    return [...called, ...others.map((className): Target => ({ className, api: null, step: null }))];
 }
+
+const forHelper = ({ id, name, message, table, stage, isAsync, configuration, userId, images }: PluginStep): HelperStep => ({
+    id,
+    name,
+    message,
+    table,
+    stage: STAGES[stage],
+    mode: isAsync ? 1 : 0,
+    configuration,
+    userId,
+    images,
+});
 
 export async function runTarget(
     files: FileReader,
     actions: DataverseActions,
     build: KnownBuild,
-    { className, api }: Target,
+    { className, api, step }: Target,
     inputs: Input[],
     keep: boolean,
 ): Promise<Recording> {
-    const message = api?.name ?? nameOf({ className });
-    const answer = await askHelper(actions, { do: "run", ...(await readBuild(files, build)), className, message, inputs, keep });
+    const message = step?.message ?? api?.name ?? nameOf({ className });
+    const answer = await askHelper(actions, { do: "run", ...(await readBuild(files, build)), className, message, inputs, step: step && forHelper(step), keep });
     return readRecording(answer as RawRecording);
 }
 

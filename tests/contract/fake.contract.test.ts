@@ -5,5 +5,11 @@ import { toolContract } from "./toolContract";
 toolContract(() => {
     const world = demoWorld();
     const { accountid = "", name = "" } = world.tables.account!.rows[0]!;
-    return Promise.resolve({ ...createFakeHost(world), folder: ROOT, assembly: "Contoso.Sales", account: { id: accountid, name } });
+    return Promise.resolve({
+        ...createFakeHost(world),
+        folder: ROOT,
+        assembly: "Contoso.Sales",
+        assemblyOfSteps: "Contoso.Sales",
+        account: { id: accountid, name },
+    });
 });

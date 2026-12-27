@@ -35,8 +35,8 @@ namespace PluginToolkit
             if (request.Do == "names") return Wire.Write(Runner.FindNames(request));
             if (request.Do != "run") throw new InvalidPluginExecutionException("The helper does not know \"" + request.Do + "\". Update it.");
             var recording = Runner.Run(request, services);
-            // A failed plug-in would not have kept anything either.
-            keep = request.Keep && recording.Error == null;
+            // A failed plug-in would not have kept anything either, and the change around a step is only made up.
+            keep = request.Keep && request.Step == null && recording.Error == null;
             return Pack(recording);
         }
 

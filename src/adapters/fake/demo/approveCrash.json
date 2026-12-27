@@ -1,6 +1,7 @@
 {
 "durationMs": 142,
 "outputs": [],
+"target": [],
 "error": {"type":"Microsoft.Xrm.Sdk.InvalidPluginExecutionException","message":"The operation failed: Object reference not set to an instance of an object.","at":38},
 "methods": [
 {"name":"PluginBase.Execute","file":"C:\\Source\\Contoso\\Sales\\PluginBase.cs"},
@@ -27,8 +28,8 @@
 ["l",2,10,7],
 ["v",2,"target","EntityReference","opportunity 6f1c2a40-0000-4000-8000-000000009be2"],
 ["l",2,11,8],
-["c",2,"Retrieve","opportunity","id: 6f1c2a40-0000-4000-8000-000000009be2\ncolumns: name, estimatedvalue, ownerid","opportunity 6f1c2a40-0000-4000-8000-000000009be2\n  name: \"Framework 2027\"\n  ownerid: systemuser 11111111-0000-4000-8000-000000000001 (Anna Berger)",null,9,41],
-["v",2,"deal","Entity","opportunity 6f1c2a40-0000-4000-8000-000000009be2\n  name: \"Framework 2027\"\n  ownerid: systemuser 11111111-0000-4000-8000-000000000001 (Anna Berger)"],
+["c",2,"Retrieve","opportunity","id: 6f1c2a40-0000-4000-8000-000000009be2\ncolumns: name, estimatedvalue, ownerid","opportunity 6f1c2a40-0000-4000-8000-000000009be2\n  name: \"Framework 2027\"\n  ownerid: systemuser 11111111-0000-4000-8000-000000000001 (Anna Berger)\n  opportunityid: 6f1c2a40-0000-4000-8000-000000009be2",null,9,41],
+["v",2,"deal","Entity","opportunity 6f1c2a40-0000-4000-8000-000000009be2\n  name: \"Framework 2027\"\n  ownerid: systemuser 11111111-0000-4000-8000-000000000001 (Anna Berger)\n  opportunityid: 6f1c2a40-0000-4000-8000-000000009be2"],
 ["l",2,14,50],
 ["v",2,"value","Money","null"],
 ["l",2,15,51],

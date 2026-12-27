@@ -33,19 +33,32 @@ The helper (`helper/`) is a small Custom API. It gets a build with the call and
 - ends a run after 100 seconds, before Dataverse does, so that an endless loop has a recording too. Of a long loop it keeps the first 5,000 and the last
   2,000 steps.
 
-What it cannot do: roll back a call of another service, and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a
+For a step on Create, Update or Delete, the helper plays the part of Dataverse: it takes the images from the record, and hands over `Target`, stage, user and
+configurations. Before a step in PostOperation it really makes the change, inside the transaction that is rolled back, so that the code finds it, and adds the
+owner, status, users and times that Dataverse sets to `Target`. Before that, these are missing, and default values of other columns always are. Other plug-ins
+stay out of that change, and your user needs the privilege for it (`prvBypassCustomBusinessLogic`, which administrators have). From PreOperation on, a step on
+Delete runs as SYSTEM like in Dataverse, or as the user it is registered for. The secure configuration is never in the request or the recording as a whole:
+there it says "(secure configuration)". A part of it that the plug-in takes out can still show, and one of less than four characters always does. A new record
+can use up a number of an autonumber column. Steps on `CreateMultiple` and `UpdateMultiple` cannot be run, because a list of records cannot be entered yet.
+For every other message the plug-in runs without the operation itself, with the parameters it is given.
+
+What it cannot do: roll back a call of another service or what the code writes to an elastic or virtual table (Dataverse has no transaction there, and the helper
+refuses to make the change of a step in one), and show the lines of other plug-ins that the code sets off. In the second branch of an `if`, a
 variable without a value yet can show as 0 or null, like in the debugger of Visual Studio.
 
 ## For AI agents
 
 PPTB offers the tool to an AI through its MCP server (`pptb.config.json`). The AI calls it without a window (`src/headless.ts`, built to `dist/headless.cjs`):
 
-- `{ "action": "list", "folder": "C:\\Source\\Contoso" }` names the classes and Custom APIs of the newest build with their inputs, and says when the code was changed
+- `{ "action": "list", "folder": "C:\\Source\\Contoso" }` names the classes, Custom APIs and registered steps of the newest build with what they need, and says when the code was changed
   after it. With several projects in the folder it also needs `"project"`,
 - `{ "action": "check", "folder": "…" }` looks up the names of tables and columns the helper finds in the code (see above), and says which ones the environment does
-  not have, without running anything,
+  not have, without running anything. Of a column whose table the code does not say, such as one of the `Target`, it only knows whether any table has it,
 - `{ "action": "run", "folder": "…", "target": "con_ApproveOpportunity", "inputs": [{ "name": "Target", "value": "<id>" }] }` runs one of them. The answer holds the
   error with its line, the code around it and the variables, the outputs, all calls of the environment, and traces,
+- `{ "action": "run", "folder": "…", "target": "<name of a step>", "record": "<id>", "changes": [{ "name": "telephone1", "value": "030 1234" }] }` runs a step for a
+  change of a record. The answer also holds what the step has made of the `Target`. For a class without a registered step, `"trigger"` describes one:
+  `{ "message": "Update", "table": "account", "stage": "PreOperation", "images": [{ "alias": "before", "type": "PreImage" }] }`,
 - `{ "action": "recording", "run": 1, "step": 42 }` reads the steps up to one, with what each line has set, and with `"call"` one call with its whole request and
   answer.
 

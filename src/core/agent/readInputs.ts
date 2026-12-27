@@ -23,7 +23,7 @@ const EXACT: Partial<Record<InputType, [RegExp, string]>> = {
 /** Besides the name, the type and the value. */
 const KEYS: Partial<Record<InputType, string[]>> = { Entity: ["table", "columns"], EntityReference: ["table"] };
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 
 /** A wrong name would otherwise go unnoticed, and the run would test something else. */
 export function checkKeys(given: Json, known: string[], owner: string) {
@@ -31,7 +31,7 @@ export function checkKeys(given: Json, known: string[], owner: string) {
     if (wrong !== undefined) throw new Error(`${owner} has no "${wrong}", only ${known.join(", ")}.`);
 }
 
-const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
+export const isObject = (value: unknown): value is Json => typeof value === "object" && value !== null && !Array.isArray(value);
 
 function textOf(value: unknown, name: string): string | null {
     if (value === null) return null;
@@ -64,11 +64,14 @@ function valueOf(input: Input): string | null {
     return written(input);
 }
 
-function readInput(given: unknown, fields: Field[] | null): Input {
+type Explain = (name: string) => string;
+
+function readInput(given: unknown, fields: Field[] | null, unknown?: Explain): Input {
     if (!isObject(given) || typeof given.name !== "string" || !given.name) throw new Error("Every input must be an object with a name.");
     const { name, value, columns } = given;
     const field = fields?.find((each) => each.name === name);
-    if (fields && !field) throw new Error(`There is no input "${name}". The Custom API has: ${fields.map((each) => each.name).join(", ") || "none"}.`);
+    if (fields && !field)
+        throw new Error(unknown?.(name) ?? `There is no input "${name}". The Custom API has: ${fields.map((each) => each.name).join(", ") || "none"}.`);
     const type = typeOf(given, name, field);
     checkKeys(given, ["name", "type", "value", ...(KEYS[type] ?? [])], `${name}, of type ${type},`);
     if (value === undefined && type !== "Entity") throw new Error(`${name} needs a value. It can be null.`);
@@ -86,17 +89,20 @@ function readInput(given: unknown, fields: Field[] | null): Input {
     return { ...input, value: valueOf(input), ...(columns && { items: readList(columns, null) }) };
 }
 
-function readList(given: unknown[], fields: Field[] | null): Input[] {
-    const inputs = given.map((each) => readInput(each, fields));
+function readList(given: unknown[], fields: Field[] | null, unknown?: Explain): Input[] {
+    const inputs = given.map((each) => readInput(each, fields, unknown));
     const twice = inputs.find(({ name }, index) => inputs.findIndex((each) => each.name === name) !== index);
     if (twice) throw new Error(`${twice.name} is there twice.`);
     return inputs;
 }
 
-/** @param fields Of the Custom API, null for a class without one. */
-export function readInputs(given: unknown, fields: Field[] | null): Input[] {
+/**
+ * @param fields Of the Custom API or the table, null for a class without one.
+ * @param unknown What to say of a name that is not among them.
+ */
+export function readInputs(given: unknown, fields: Field[] | null, unknown?: Explain): Input[] {
     if (given !== undefined && !Array.isArray(given)) throw new Error("inputs must be a list.");
-    const inputs = readList(given ?? [], fields);
+    const inputs = readList(given ?? [], fields, unknown);
     // A list of records cannot be entered, so nobody is asked for one.
     const missing = (fields ?? []).filter(
         ({ name, type, isOptional }) => !isOptional && type !== "EntityCollection" && !inputs.some((input) => input.name === name),

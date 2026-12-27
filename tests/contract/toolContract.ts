@@ -2,25 +2,49 @@
 import { beforeAll, expect, test } from "vitest";
 import type { WorkspaceHost } from "../../src/app/workspaceStore";
 import { describeBuild, findBuild, findProjects, type KnownBuild } from "../../src/core/build";
+import { loadColumns } from "../../src/core/columns";
 import { loadCustomApis } from "../../src/core/customApis";
 import { installHelper, loadHelperState, removeHelper, type Input } from "../../src/core/helper";
 import { checkNames } from "../../src/core/names";
 import { findRecords } from "../../src/core/records";
 import type { Call, Recording } from "../../src/core/recording";
 import { readSources, runTarget } from "../../src/core/run";
+import { loadMessage, loadSteps, targetOf, type PluginStep, type Stage } from "../../src/core/steps";
 
 export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" | "files"> {
     /** Of the sample builds. */
     folder: string;
     /** An assembly that a Custom API with one parameter belongs to. */
     assembly: string;
+    /** An assembly with a step that has an image. */
+    assemblyOfSteps: string;
     account: { id: string; name: string };
 }
 
 export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): Promise<Recording> => {
     const inputs: Input[] = [{ name: "Account", type: "EntityReference", table: "account", value: host.account.id }];
-    return runTarget(host.files, host.actions, build, { className: "Contoso.Sales.PlanVisit", api: null }, inputs, keep);
+    return runTarget(host.files, host.actions, build, { className: "Contoso.Sales.PlanVisit", api: null, step: null }, inputs, keep);
 };
+
+/** Runs WatchAccount as a step that gets a new phone number. */
+export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage): Promise<Recording> {
+    const step: PluginStep = {
+        id: null,
+        name: "Watch",
+        className: "Contoso.Sales.WatchAccount",
+        message: "Update",
+        table: "account",
+        stage,
+        isAsync: false,
+        filter: [],
+        configuration: null,
+        userId: null,
+        images: [stage === "PostOperation" ? { alias: "after", type: 1, columns: null } : { alias: "before", type: 0, columns: ["name", "telephone1"] }],
+        isActive: true,
+    };
+    const inputs = targetOf(step.message, "account", host.account.id, [{ name: "telephone1", type: "String", value: "030 12 34" }]);
+    return runTarget(host.files, host.actions, build, { className: step.className, api: null, step }, inputs, false);
+}
 
 export async function openBuild({ files, actions, folder }: ContractHost): Promise<KnownBuild> {
     const project = (await findProjects(files, folder)).find(({ name }) => name === "Contoso.Sales")!;
@@ -47,6 +71,30 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             expect(api.fields[0]).toMatchObject({ name: expect.stringMatching(/\w/) as string, type: expect.stringMatching(/\w/) as string });
         }
         expect(await loadCustomApis(host.client, "Nobody's.Assembly")).toEqual([]);
+    });
+
+    test("a step says what sets it off and what it gets", async () => {
+        const steps = await loadSteps(host.client, host.assemblyOfSteps);
+        const step = steps.find(({ images }) => images.length)!;
+        expect(step.className).toContain(".");
+        expect(step.message).toMatch(/^[A-Z]/);
+        expect(step.images[0]).toMatchObject({ alias: expect.stringMatching(/\w/) as string, type: expect.any(Number) as number });
+        expect(await loadSteps(host.client, "Nobody's.Assembly")).toEqual([]);
+        expect(await Promise.all(["update", "Updaet"].map((name) => loadMessage(host.client, name)))).toEqual(["Update", null]);
+    });
+
+    test("the columns of a table have a type, and a lookup its table", async () => {
+        const [first, later] = await Promise.all([true, false].map((isNew) => loadColumns(host.client, "account", isNew)));
+        expect(first!.map(({ name }) => name)).toContain("accountid");
+        expect(later!.map(({ name }) => name)).not.toContain("accountid");
+        const columns = new Map(later!.map(({ name, type, table }) => [name, [type, table]]));
+        expect(["name", "revenue", "primarycontactid", "ownerid", "statuscode"].map((name) => columns.get(name))).toEqual([
+            ["String", null],
+            ["Money", null],
+            ["EntityReference", "contact"],
+            ["EntityReference", null],
+            ["Picklist", null],
+        ]);
     });
 
     test("a record is found by its name and by its id", async () => {
@@ -107,6 +155,15 @@ export function toolContract(open: () => Promise<ContractHost>, more: () => void
             return sources[file]!.lines[line - 1];
         };
         expect(lineOf(recording.calls[1]!)).toContain("service.Create(visit)");
+    });
+
+    test("a step before saving shows what it makes of the target", async () => {
+        const { crash, target } = await watchAccount(host, await openBuild(host), "PreOperation");
+        expect(crash).toBeNull();
+        expect(target).toEqual([
+            { name: "telephone1", type: "string", text: '"0301234"' },
+            { name: "description", type: "string", text: '"Phone was 030 99"' },
+        ]);
     });
 
     more();

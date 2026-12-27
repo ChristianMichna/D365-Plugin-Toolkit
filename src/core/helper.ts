@@ -77,6 +77,19 @@ export const INPUT_TYPES = [
 ] as const;
 export type InputType = (typeof INPUT_TYPES)[number];
 
+/** See `Step` in helper/Helper/Contract.cs. */
+export interface HelperStep {
+    id: string | null;
+    name: string;
+    message: string;
+    table: string | null;
+    stage: number;
+    mode: 0 | 1;
+    configuration: string | null;
+    userId: string | null;
+    images: Array<{ alias: string; type: number; columns: string[] | null }>;
+}
+
 export type HelperRequest =
     | { do: "describe"; assembly: string; dependencies: string[] }
     | { do: "names"; assembly: string; symbols: string | null; dependencies: string[] }
@@ -88,6 +101,7 @@ export type HelperRequest =
           className: string;
           message: string;
           inputs: Input[];
+          step: HelperStep | null;
           keep: boolean;
       };
 

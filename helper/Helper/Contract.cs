@@ -25,8 +25,41 @@ namespace PluginToolkit
         [DataMember(Name = "className")] public string ClassName { get; set; }
         [DataMember(Name = "message")] public string Message { get; set; }
         [DataMember(Name = "inputs")] public List<Input> Inputs { get; set; }
+        /// <summary>The step the class runs for. Null for a Custom API.</summary>
+        [DataMember(Name = "step")] public Step Step { get; set; }
         /// <summary>True keeps the data of the run. Otherwise everything is rolled back.</summary>
         [DataMember(Name = "keep")] public bool Keep { get; set; }
+    }
+
+    /// <summary>When Dataverse would call the class, and with what.</summary>
+    [DataContract]
+    public sealed class Step
+    {
+        /// <summary>Of the registered one. Null for one that is only tried.</summary>
+        [DataMember(Name = "id")] public string Id { get; set; }
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "message")] public string Message { get; set; }
+        [DataMember(Name = "table")] public string Table { get; set; }
+        /// <summary>10 and 20 are before saving, 40 is after it.</summary>
+        [DataMember(Name = "stage")] public int Stage { get; set; }
+        /// <summary>0 runs with the change, 1 later on its own.</summary>
+        [DataMember(Name = "mode")] public int Mode { get; set; }
+        /// <summary>The one everybody may read. The helper gets the secure one itself, so that it does not travel. In the recording it is hidden as a whole.</summary>
+        [DataMember(Name = "configuration")] public string Configuration { get; set; }
+        /// <summary>The user the step runs as. Null for the one who has made the change.</summary>
+        [DataMember(Name = "userId")] public string UserId { get; set; }
+        [DataMember(Name = "images")] public List<Image> Images { get; set; }
+    }
+
+    /// <summary>A copy of the record from before or after the change.</summary>
+    [DataContract]
+    public sealed class Image
+    {
+        [DataMember(Name = "alias")] public string Alias { get; set; }
+        /// <summary>0 from before, 1 from after, 2 both.</summary>
+        [DataMember(Name = "type")] public int Type { get; set; }
+        /// <summary>Null for all.</summary>
+        [DataMember(Name = "columns")] public List<string> Columns { get; set; }
     }
 
     /// <summary>One value for the plug-in. Type is a name of the parameter types of Custom APIs.</summary>
@@ -78,6 +111,8 @@ namespace PluginToolkit
     {
         [DataMember(Name = "durationMs")] public long DurationMs { get; set; }
         [DataMember(Name = "outputs")] public List<Output> Outputs { get; set; }
+        /// <summary>The columns of the target a step has changed before saving. One without a text is removed.</summary>
+        [DataMember(Name = "target")] public List<Output> Target { get; set; }
         [DataMember(Name = "error")] public Failure Error { get; set; }
         [DataMember(Name = "methods")] public List<Method> Methods { get; set; }
         /// <summary>Each starts with its kind, see <see cref="Recorder"/>.</summary>

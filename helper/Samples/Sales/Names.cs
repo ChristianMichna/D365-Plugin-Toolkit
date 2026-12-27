@@ -116,6 +116,8 @@ namespace Contoso.Sales
             Lose().GetAttributeValue<string>("name");
             // What a query calls its answer is no column, whatever the class of the record is.
             given.ToEntity<Contact>().GetAttributeValue<AliasedValue>("people");
+            // Neither is this one, although no query of the code has it: the text of that one is put together.
+            given.ToEntity<Contact>().GetAttributeValue<AliasedValue>("counted");
 
             // Records of any table stay so, whatever they share with others.
             var columns = new ColumnSet("subject");

@@ -5,6 +5,7 @@ import { readRecording, valuesByLine, variablesAt, type RawRecording } from "../
 const LONG: RawRecording = {
     durationMs: 900,
     outputs: [],
+    target: [],
     error: null,
     methods: [{ name: "Loop.Run", file: "Loop.cs" }],
     events: [
