@@ -61,6 +61,7 @@ the plug-in runs without the operation itself, with the parameters it is given.
 Mark lines with a click on their number. The next start then runs the same code on your computer instead of in the sandbox, and stops before each of them, and
 where you step to. The keys are those of Visual Studio: F5 goes on, F10 to the next line, F11
 into a call, Shift+F11 out of it, and Shift+F5 ends the run.
+If the build spells the folder of the code in another way than the disk, the first start goes past them and says so. The next one stops.
 While it waits you see the open calls and all variables, and can look back at every line before. At the end there is a recording like after any other run.
 
 The program behind it (`helper/Local`) needs the .NET runtime 8 or newer and a version of PPTB that can start such programs (1.2.9 or newer). PPTB asks you

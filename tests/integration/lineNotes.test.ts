@@ -111,6 +111,19 @@ test("what a lambda on the line does stands beside it, also when it runs later",
     expect(told(raw, "{\nvar ids = rows.Select(row => service.Create(row));\nreturn ids.Last();")).toEqual({ 2: ["System.Exception", "Create task"] });
 });
 
+test("what a lambda does stands only beside the time of the line that called it", () => {
+    const inLambda = (frame: number, table: string): RawRecording["events"] => [
+        ["e", frame, 1],
+        ["l", frame, 2, 0],
+        ["c", frame, "Create", table, "", "", null, 0, 1],
+    ];
+    const raw = run([1, 2], [...inLambda(2, "task"), ["l", 1, 1, 0], ["l", 1, 2, 0], ...inLambda(3, "account")]);
+    raw.methods.push({ name: "A.Run", file: "A.cs", lines: [2] });
+    const code = "foreach (var rows in all)\n    rows.ForEach(row => service.Create(row));";
+    expect(told(raw, code)[2]).toEqual(["Create task"]);
+    expect(told(raw, code, true)[2]).toEqual(["Create account"]);
+});
+
 test("says nothing about a condition that a method it calls has ended with an exception", () => {
     const thrown: RawRecording["events"] = [
         ["e", 2, 0],
