@@ -1241,6 +1241,10 @@ button.time-row[aria-pressed="true"] {
     color: var(--good);
 }
 
+.ai-head .ai-failed {
+    color: var(--warn);
+}
+
 .ai-columns {
     display: grid;
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);

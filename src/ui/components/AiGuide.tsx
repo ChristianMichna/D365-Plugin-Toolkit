@@ -37,7 +37,7 @@ export function AiGuide({ connection, copyText }: Props) {
     const [isOpen, setOpen] = useState(false);
     const [copied, setCopied] = useState<{ text: string; isDone: boolean } | null>(null);
     useEffect(() => {
-        if (!copied) return;
+        if (!copied?.isDone) return;
         const timer = setTimeout(() => setCopied(null), COPIED_NOTE_MS);
         return () => clearTimeout(timer);
     }, [copied]);
@@ -46,16 +46,18 @@ export function AiGuide({ connection, copyText }: Props) {
         flushSync(() => setOpen(true));
         dialog.current?.showModal();
     };
-    const copy = async (text: string) => {
+    const copy = async (text: string, shown: HTMLElement) => {
         try {
             await copyText(text);
             setCopied({ text, isDone: true });
         } catch {
+            // Then the user copies it themselves.
+            getSelection()?.selectAllChildren(shown);
             setCopied({ text, isDone: false });
         }
     };
     const copyable = (text: string, className = "") => (
-        <button key={text} type="button" className={`ai-copy ${className}`} title={m.copy} onClick={() => void copy(text)}>
+        <button key={text} type="button" className={`ai-copy ${className}`} title={m.copy} onClick={({ currentTarget }) => void copy(text, currentTarget)}>
             <span>{text}</span>
             <Icon name={copied?.text === text && copied.isDone ? "check" : "copy"} size={16} />
         </button>
@@ -72,7 +74,9 @@ export function AiGuide({ connection, copyText }: Props) {
                     <>
                         <div className="ai-head">
                             <h1 id="ai-title">{m.title}</h1>
-                            <p role="status">{copied && (copied.isDone ? m.copied : m.copyFailed)}</p>
+                            <p role="status" className={copied?.isDone === false ? "ai-failed" : undefined}>
+                                {copied && (copied.isDone ? m.copied : m.copyFailed)}
+                            </p>
                             <button type="button" className="button" onClick={() => dialog.current?.close()}>
                                 {m.close}
                             </button>

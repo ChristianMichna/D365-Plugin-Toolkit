@@ -42,8 +42,9 @@ it("copies an example, and says so", async () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("says what to do when the copying fails", async () => {
+it("selects the text when the copying fails, so that the user can do it", async () => {
     const { user, guide } = await openGuide({ isRefused: true });
     await user.click(guide.getByRole("button", { name: /^claude mcp add/ }));
-    expect(guide.getByRole("status")).toHaveTextContent("Markiere den Text und drücke Strg+C.");
+    expect(guide.getByRole("status")).toHaveTextContent("drücke also Strg+C.");
+    expect(getSelection()?.toString()).toMatch(/^claude mcp add .+TOKEN"$/);
 });

@@ -444,7 +444,7 @@ export const de: Messages = {
         abilitiesHint: "Klick auf ein Beispiel, um es zu kopieren, und passe es an.",
         copy: "Kopieren",
         copied: "Kopiert. Füge es in den Chat mit deiner KI ein.",
-        copyFailed: "Das Kopieren hat nicht geklappt. Markiere den Text und drücke Strg+C.",
+        copyFailed: "Das Kopieren hat nicht geklappt. Der Text ist jetzt markiert, drücke also Strg+C.",
         close: "Schließen",
         effects: { reads: "Liest nur", undone: "Wird zurückgerollt" },
         actions: {
@@ -483,7 +483,8 @@ export const de: Messages = {
         },
         connect: "KI einmal verbinden",
         steps: (connection) => [
-            "Klick unten links in der ToolBox auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
+            "Installiere den Helfer in diesem Fenster, falls noch nicht geschehen.",
+            "Klick in der ToolBox, die dieses Tool umgibt, unten links auf das MCP-Symbol und setz den Haken bei „Keep MCP Server Running“.",
             "Klick unter „AI Clients“ bei Claude Desktop oder Visual Studio Code auf „Connect“.",
             "Starte Claude Desktop neu. In Visual Studio Code führst du „MCP: List Servers“ aus und startest „pptb“.",
             connection === null
@@ -491,12 +492,12 @@ export const de: Messages = {
                 : `Stell deine Frage. Will die KI die Verbindung wissen, wähle „${connection}“.`,
         ],
         claudeCode:
-            "Für Claude Code führst du statt Schritt 2 und 3 diesen Befehl aus. Für TOKEN setzt du den „Auth Header Value“ von der MCP-Seite der ToolBox ein.",
+            "Für Claude Code führst du statt Schritt 3 und 4 diesen Befehl aus. Für TOKEN setzt du den „Auth Header Value“ von der MCP-Seite der ToolBox ein.",
         goodToKnow: "Gut zu wissen",
         toolName: "Nimmt deine KI das falsche Tool, nenne ihr dieses:",
         notes: [
-            "Eine KI braucht den Ordner deines Projekts. In Visual Studio Code oder Claude Code kennt sie ihn meist schon.",
-            "Installiere zuerst den Helfer in diesem Fenster. Das kann eine KI nicht, und sie kann die Daten eines Laufs nicht behalten.",
+            "Eine KI braucht den Ordner deines Projekts. In Visual Studio Code oder Claude Code kennt sie ihn meist schon. Sonst schreib den Pfad in deine Frage.",
+            "Eine KI kann weder den Helfer installieren noch die Daten eines Laufs behalten.",
             "Aufrufe deines Codes an andere Dienste werden nicht zurückgerollt.",
             "Deine KI liest echte Daten der Umgebung, und die gehen an ihren Anbieter. Nimm eine, die deine Firma erlaubt.",
         ],

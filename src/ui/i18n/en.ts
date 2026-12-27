@@ -458,7 +458,7 @@ export const en = {
         abilitiesHint: "Click an example to copy it, and change it to what you need.",
         copy: "Copy",
         copied: "Copied. Paste it into the chat with your AI.",
-        copyFailed: "Copying did not work. Select the text and press Ctrl+C.",
+        copyFailed: "Copying did not work. The text is selected now, so press Ctrl+C.",
         close: "Close",
         effects: { reads: "Only reads", undone: "Rolled back" },
         /** By the name of the action in pptb.config.json. */
@@ -496,19 +496,20 @@ export const en = {
         },
         connect: "Connect your AI once",
         steps: (connection: string | null) => [
-            'Click the MCP icon at the bottom left of the ToolBox and tick "Keep MCP Server Running".',
+            "Install the helper in this window, if you have not done that yet.",
+            'In the ToolBox around this tool, click the MCP icon at the bottom left and tick "Keep MCP Server Running".',
             'Under "AI Clients", click "Connect" for Claude Desktop or Visual Studio Code.',
             'Restart Claude Desktop. In Visual Studio Code, run "MCP: List Servers" and start "pptb".',
             connection === null
                 ? "Ask your question. The AI wants to know which connection of the ToolBox to use."
                 : `Ask your question. When the AI wants to know the connection, choose "${connection}".`,
         ],
-        claudeCode: 'For Claude Code, run this command instead of steps 2 and 3. For TOKEN, put in the "Auth Header Value" from the MCP page of the ToolBox.',
+        claudeCode: 'For Claude Code, run this command instead of steps 3 and 4. For TOKEN, put in the "Auth Header Value" from the MCP page of the ToolBox.',
         goodToKnow: "Good to know",
         toolName: "If your AI takes the wrong tool, name this one:",
         notes: [
-            "An AI needs the folder of your project. In Visual Studio Code or Claude Code it usually knows it already.",
-            "Install the helper in this window first. An AI cannot do that, and it cannot keep the data of a run.",
+            "An AI needs the folder of your project. In Visual Studio Code or Claude Code it usually knows it already. Otherwise, write the path into your question.",
+            "An AI can neither install the helper nor keep the data of a run.",
             "Calls of your code to other services are not rolled back.",
             "Your AI reads real data of the environment, and that goes to its provider. Use one your company allows.",
         ],
