@@ -149,6 +149,12 @@ test("tells an upsert that creates a record from one that finds it, and new reco
     writes(["Update", "account", note("Offer\nAmount: 5\nCustomer: A\nThanks"), ""]);
     expect((await expectNow([written])).cases).toMatchObject([{ result: "otherResult" }]);
 
+    // The mark for the rest of a long list belongs to none of its texts.
+    const names = (columns: string) => `account ${SERVICE}\n${columns}`;
+    const list = `  names: [21]\n${'    "x"\n'.repeat(20)}    …`;
+    writes(["Update", "account", names(`${list}\n  name: "B"\n  city: "A"`), ""]);
+    expect((await expectNow([{ ...written, text: names(`  city: "A"\n  name: "B"\n${list}`) }])).cases).toMatchObject([{ result: "asExpected" }]);
+
     const [plan, build] = ["c0a80001-0000-4000-8000-000000000000", "c0a80002-0000-4000-8000-000000000000"];
     const phase = (name: string, id: string) => ["Create", "phase", `phase\n  name: "${name}"`, id] as [string, string, string, string];
     const taskOf = (id: string) => ["Create", "task", `task\n  phase: phase ${id}`, "c0a80003-0000-4000-8000-000000000000"] as [string, string, string, string];
@@ -161,6 +167,34 @@ test("tells an upsert that creates a record from one that finds it, and new reco
     expect((await expectNow(expected)).cases).toMatchObject([{ result: "asExpected", expects: "result" }]);
     writes(phase("Plan", plan), phase("Build", build), taskOf(plan));
     expect((await expectNow(expected)).cases).toMatchObject([{ result: "otherResult", differences: [{ call: "Create task" }] }]);
+
+    // A long request can end in the middle of the id of a new record.
+    const cutOff = (id: string) => ["Create", "task", `task\n  subject: "A"\n  phase: phase ${id.slice(0, 20)}…`, ""] as [string, string, string, string];
+    writes(phase("Plan", plan), phase("Build", build), cutOff(build));
+    const cut = { name: "Create task", type: null, text: 'task\n  phase: phase <new record: phase "Build">…\n  subject: "A"' };
+    expect((await expectNow([...expected.slice(0, 2), cut])).cases).toMatchObject([{ result: "asExpected" }]);
+});
+
+test("compares a record in an output whatever the order of its columns, and a text line by line", async () => {
+    const { world, localStore } = connect();
+    const resultFor = async (type: string, expected: string, got: string) => {
+        for (const run of world.runs) {
+            const recording = JSON.parse(run.recording) as RawRecording;
+            run.recording = JSON.stringify({ ...recording, outputs: [{ name: "Deal", type, text: got }] });
+        }
+        await save(localStore, [approve("case", SERVICE, { ...twoSteps, values: [{ name: "Deal", type, text: expected }] })]);
+        return ((await resultOf({ action: "test" })) as { cases: Array<{ result: string }> }).cases[0]?.result;
+    };
+    const deal = `opportunity ${SERVICE}`;
+    // An early bound class has a name of its own.
+    for (const type of ["Entity", "Opportunity"]) {
+        expect(await resultFor(type, `${deal}\n  city: "B"\n  name: "A"`, `${deal}\n  name: "A"\n  city: "B"`)).toBe("asExpected");
+        expect(await resultFor(type, `${deal}\n  city: "B"\n  name: "A"`, `${deal}\n  name: "B"\n  city: "A"`)).toBe("otherResult");
+    }
+    const [one, two] = ['\n  account\n    city: "B"\n    name: "A"', '\n  account\n    city: "D"\n    name: "C"'];
+    expect(await resultFor("EntityCollection", `[2]${one}${two}`, `[2]\n  account\n    name: "A"\n    city: "B"${two}`)).toBe("asExpected");
+    expect(await resultFor("EntityCollection", `[2]${one}${two}`, `[2]${two}${one}`)).toBe("otherResult");
+    expect(await resultFor("string", '"He said "hi"\nB: 1\nA: 2"', '"He said "hi"\nA: 2\nB: 1"')).toBe("otherResult");
 });
 
 test("finds a target that was registered or named anew", async () => {

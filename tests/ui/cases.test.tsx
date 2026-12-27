@@ -258,3 +258,20 @@ test("shows only where a long result begins to differ", async () => {
     await waitFor(() => expect(rowOf("Lang")).toHaveTextContent(/ApprovalCount = …x+2x+… statt …x+1x+…$/));
     expect(rowOf("Lang").textContent.length).toBeLessThan(400);
 });
+
+test("names the types of two values only when both have one", async () => {
+    const opened = await openProject();
+    const { world, click, start } = opened;
+    const [number, choice, nothing] = ['"type":"int","text":"2"', '"type":"OptionSetValue","text":"2"', '"type":"","text":"null"'];
+    const change = (from: string, to: string) => {
+        for (const run of world.runs) run.recording = run.recording.replaceAll(from, to);
+    };
+    await start("Service contract");
+    await save(opened, "Art");
+    change(number, choice);
+    await click("Alle starten");
+    await waitFor(() => expect(rowOf("Art")).toHaveTextContent(/ApprovalCount = 2 \(OptionSetValue\) statt 2 \(int\)$/));
+    change(choice, nothing);
+    await click("Alle starten");
+    await waitFor(() => expect(rowOf("Art")).toHaveTextContent(/ApprovalCount = null statt 2$/));
+});

@@ -89,7 +89,8 @@ function tellDifference({ kind, expected, got }: Difference, m: Messages): strin
     if (!got) return cases.missing(tell(was));
     if (!expected) return cases.additional(tell(is));
     if (kind === "value") {
-        const typeOf = (type: string | null) => (expected.type === got.type ? "" : ` (${type})`);
+        const areOther = expected.type && got.type && expected.type !== got.type;
+        const typeOf = (type: string | null) => (areOther ? ` (${type})` : "");
         return cases.instead(`${tell(is)}${typeOf(got.type)}`, `${was}${typeOf(expected.type)}`);
     }
     const [own, other] = otherLines(got.text ?? "", expected.text ?? "").map((lines) => plain(lines.join(", "), m));

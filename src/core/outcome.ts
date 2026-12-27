@@ -52,9 +52,9 @@ function treeOf(text: string): Node[] {
             path.push({ node, depth });
             if (/^ *(?:[\w.]+: )?"/.test(line)) open = node;
         }
-        // The helper writes quotes inside a text as they are, so the end is one that a column or nothing follows.
+        // The helper writes quotes inside a text as they are, so the end is one that a column, another item or nothing follows.
         const next = lines[index + 1];
-        if (/"$/.test(line) && (next === undefined || /^ *(?:[\w.]+(?:: | |$)|")/.test(next))) open = null;
+        if (/"$/.test(line) && (next === undefined || /^ *(?:[\w.]+(?:: | |$)|"|…$)/.test(next))) open = null;
     });
     return root.below;
 }
@@ -106,17 +106,19 @@ export function outcomeOf(recording: Recording): Outcome {
     const { crash, outputs, target, calls } = recording;
     const named = nameRecords(recording);
     const plain = (text: string) => named(text).replace(DATE, ANY_DATE);
+    /** Only a text of its own has lines that are no columns. */
+    const inOrder = (type: string | null, text: string) => (type === "string" ? plain(text) : sorted(plain(text)));
     // Dataverse takes back what the run has written, and the caller gets nothing but the error.
     if (crash) return { error: plain(crash.message), values: [], calls: [] };
     return {
         error: null,
-        values: [...outputs, ...target].map(({ name, type, text }) => ({ name, type, text: text === null ? null : plain(text) })),
+        values: [...outputs, ...target].map(({ name, type, text }) => ({ name, type, text: text === null ? null : inOrder(type, text) })),
         calls: calls
             .filter(({ message, error }) => !error && !/^(?:Retrieve|WhoAmI)/.test(message))
             .map(({ message, table, request, answer }) => {
                 // An Upsert says only there whether it has found a record.
                 const isNew = message === "Upsert" ? /RecordCreated: \w+/.exec(answer ?? "")?.[0] : undefined;
-                return { name: [message, table].filter(Boolean).join(" "), type: null, text: plain([sorted(request), isNew].filter(Boolean).join("\n")) };
+                return { name: [message, table].filter(Boolean).join(" "), type: null, text: [sorted(plain(request)), isNew].filter(Boolean).join("\n") };
             }),
     };
 }

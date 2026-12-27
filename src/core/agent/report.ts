@@ -241,7 +241,7 @@ export function caseReport(run: AgentRun, expected: Outcome | null, known: strin
     const textOf = (fact: Fact | null) => fact && (fact.text ?? "(removed)");
     const differences = found.slice(0, MOST_OTHERS).map(({ kind, expected, got }) => {
         const { before, after } = others(textOf(expected), textOf(got)) ?? {};
-        const type = expected?.type !== got?.type && expected && got ? { expected: expected.type, got: got.type } : null;
+        const type = expected?.type && got?.type && expected.type !== got.type ? { expected: expected.type, got: got.type } : null;
         const none = kind === "error" ? "no error" : "(missing)";
         return compact({ [kind]: (expected ?? got)?.name || null, type, expected: expected ? before : none, got: got ? after : none });
     });
