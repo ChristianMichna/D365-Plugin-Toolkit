@@ -40,7 +40,7 @@ const createPptbHost = (): WorkspaceHost => ({
 const createHost = (): WorkspaceHost =>
     import.meta.env.PROD || hasPptbHost()
         ? createPptbHost()
-        : createFakeHost(Object.assign(demoWorld(), { isCorrected: true, delayMs: 250, clicksAfterMs: 5000 }));
+        : createFakeHost(Object.assign(demoWorld(), { isCorrected: true, delayMs: 250, clicksAfterMs: 5000, logsAfterMs: 8000 }));
 
 const root = document.getElementById("root");
 if (!root) throw new Error("#root is missing in index.html");

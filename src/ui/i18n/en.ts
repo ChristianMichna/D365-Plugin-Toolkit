@@ -160,14 +160,14 @@ export const en = {
         waiting: "Waiting for a click in D365",
         ending: "Putting the settings back …",
         off: "Not waiting",
-        hint: (what: string) =>
-            `Now do it in the app: ${what}. Each call comes up here by itself within half a minute, and runs with your local code. If it does not, do it once more.`,
+        hint: (what: string, isListening: boolean) =>
+            `Now do it in the app: ${what}. The call comes up here by itself, and runs with your local code. ${isListening ? "That takes a second or two, and up to half a minute when D365 refuses to save." : "In this environment that takes up to half a minute."}`,
         isOff: "This step is switched off in the environment, so nothing in the app sets it off.",
         isOver: "No call came within ten minutes, so the tool has stopped waiting.",
         wait: "Wait again",
         how: "How does this work?",
         about: (environment: string) =>
-            `What you save in the app stays. Only the run with your local code is rolled back. While you wait, the tool turns on the plug-in trace log of all of "${environment}", and puts it back afterwards. Dataverse deletes what it has logged after a day.`,
+            `What you save in the app stays. Only the run with your local code is rolled back. While you wait, a step of the tool listens along and writes each call into a note. The plug-in trace log of all of "${environment}" is on as well. Afterwards the tool deletes the step and the notes, and puts the log back. Dataverse deletes what it has logged after a day.`,
         none: "No calls yet.",
         count: (number: number) => `${count(number)} calls`,
         isNew: "New",
@@ -295,7 +295,7 @@ export const en = {
     },
     capture: {
         failed: "The tool cannot wait for a call.",
-        leftOn: "The plug-in trace log of the environment may still be on.",
+        leftOn: "The plug-in trace log of the environment may still be on, or the step of the tool and its notes may still be there.",
         leftBehind: (environment: string) =>
             `This window has got another connection before the settings were back. The plug-in trace log of "${environment}" stays on until you open the tool for that environment again, as a Dev connection.`,
         with: (time: string) => `With the real call of ${time}`,
@@ -326,6 +326,8 @@ export const en = {
         newBuild: (time: string) => `First run with the build of ${time}`,
         isBefore: "Below is still the run before.",
         isStale: "The inputs have changed. This is still the run before.",
+        hasOldValues: "Another plug-in changed the values in D365 before it was this step's turn. This run still has the old ones.",
+        showChanged: "Show the run with the changed values",
         keeps: "This run changes data for good",
         crashAt: (line: number, file: string) => `Failed at line ${line} of ${file}`,
         crash: "The run failed",

@@ -1,14 +1,16 @@
 /**
  * Real calls of a step. Dataverse records them for its own profiler of plug-ins, with everything the plug-in gets, once the step is marked for it
- * and the trace log of the environment is on. Both are only on while the user waits for a call.
+ * and the trace log of the environment is on. Because that takes a while, a step of the helper listens along. All of it is only there while the user
+ * waits for a call.
  */
 import { ProblemError } from "./errors";
-import { API } from "./helper";
+import { API, askHelper } from "./helper";
+import { endListening, isNoteOf } from "./listening";
 import type { DataverseActions, DataverseClient, LocalStore } from "./ports";
+import { readCall } from "./recordedCall";
 import { collectionUrl, getRows } from "./webApi";
 
 export interface RealCall {
-    /** Of its row in the trace log. */
     id: string;
     at: number;
     message: string;
@@ -19,6 +21,8 @@ export interface RealCall {
     depth: number;
     /** What the registered plug-in has ended with. Null when it went well. */
     error: string | null;
+    /** Whether it comes out of the log, which has the last word. */
+    isLogged: boolean;
     /** The context of the plug-in as Dataverse writes it down. Only the helper can read it. */
     recorded: string;
 }
@@ -35,6 +39,8 @@ interface Note {
     isMarked: boolean;
     organization: string;
     setting: number;
+    /** The step of the helper that listens. Earlier versions of the tool had none. */
+    listener?: string;
 }
 
 interface Host {
@@ -45,8 +51,8 @@ interface Host {
 
 /** Of `plugintracelogsetting`: every call is logged, not only a failed one. */
 const ALL = 2;
-/** Dataverse ends a call after two minutes, and the tool makes two. */
-const LONGEST_CHANGE_MS = 5 * 60_000;
+/** Dataverse ends a call after two minutes, and the tool makes three. */
+const LONGEST_CHANGE_MS = 7 * 60_000;
 /** More than one click sets off. */
 const MOST_CALLS = 50;
 
@@ -68,11 +74,13 @@ async function loadStep(client: DataverseClient, id: string) {
 const loadNote = async ({ localStore }: Host, address: string) => (await localStore.get(keyOf(address))) as Note | null;
 
 /** Whoever has changed the setting in between has the last word, and the user may have deleted the step. */
-async function putBack({ client, actions }: Host, { step, isMarked, organization, setting }: Note): Promise<void> {
+async function putBack({ client, actions }: Host, { step, isMarked, organization, setting, listener }: Note): Promise<void> {
     if (setting !== ALL && (await loadSetting(client)).plugintracelogsetting === ALL)
         await actions.update("organization", organization, { plugintracelogsetting: setting });
     const now = await loadStep(client, step);
     if (now?.enablepluginprofiler && !isMarked) await actions.update("sdkmessageprocessingstep", step, { enablepluginprofiler: false });
+    // Last, because nothing that goes wrong with a note may leave the settings of the whole environment on.
+    if (listener) await endListening(client, actions, listener);
 }
 
 /** Rejects when somebody has ended the wait: another window of the tool, or whoever has changed the settings of the environment or the step. */
@@ -85,8 +93,12 @@ export async function checkCapture(host: Host, address: string, id: string): Pro
     if (!step.enablepluginprofiler) throw new ProblemError("endedElsewhere", "The calls of the step are not recorded any more.");
 }
 
-/** From now on Dataverse records the calls of the step. */
-export async function startCapture(host: Host, address: string, step: string, id: string): Promise<void> {
+/**
+ * From now on the calls of the step are recorded.
+ * @param id Of this wait, and of the step that listens.
+ * @returns Whether the helper listens along. Some environments refuse its notes, and only have the log.
+ */
+export async function startCapture(host: Host, address: string, step: string, id: string): Promise<boolean> {
     const { client, actions, localStore } = host;
     await endCapture(host, address);
     const row = await loadStep(client, step);
@@ -94,12 +106,17 @@ export async function startCapture(host: Host, address: string, step: string, id
     // A change of a managed step would stay as a layer above its solution.
     if (row.ismanaged) throw new ProblemError("managed", step);
     const { organizationid: organization, plugintracelogsetting: setting } = await loadSetting(client);
-    const note: Note = { id, at: Date.now(), isSettled: false, step, isMarked: row.enablepluginprofiler, organization, setting };
+    const note: Note = { id, at: Date.now(), isSettled: false, step, isMarked: row.enablepluginprofiler, organization, setting, listener: id };
     // First the note, because the window can close at any time.
     await localStore.set(keyOf(address), note);
+    let isListening: boolean;
     try {
         if (!note.isMarked) await actions.update("sdkmessageprocessingstep", step, { enablepluginprofiler: true });
         if (setting !== ALL) await actions.update("organization", organization, { plugintracelogsetting: ALL });
+        isListening = await askHelper(actions, { do: "listen", step: { id: step }, listener: id }).then(
+            () => true,
+            () => false,
+        );
     } finally {
         // A window that has ended the wait meanwhile did not see all of the changes.
         const now = await loadNote(host, address);
@@ -110,6 +127,7 @@ export async function startCapture(host: Host, address: string, step: string, id
         }
     }
     await checkCapture(host, address, id);
+    return isListening;
 }
 
 /**
@@ -131,50 +149,79 @@ export async function endCapture(host: Host, address: string, id?: string): Prom
     return !now || now.id === note.id;
 }
 
-interface LogRow {
-    plugintracelogid: string;
-    performanceexecutionstarttime: string;
-    messagename: string;
-    primaryentity: string | null;
-    correlationid: string;
-    depth: number;
-    exceptiondetails: string | null;
-    profile: string;
-}
-
 /** "System.ServiceModel.FaultException`1[…]: No revenue.\nat …" */
 const errorOf = (details: string | null): string | null =>
     details ? (/^[\w.`]+(?:\[.*?\])?: (.*)/.exec(details)?.[1] ?? details.split("\n")[0] ?? details) : null;
 
-/** Others are logged without being recorded. */
-const recordedOf = (step: string) => ({ filter: `pluginstepid eq ${step} and profile ne null`, order: "createdon desc", top: MOST_CALLS });
+type Row = Record<string, string | null>;
 
-/** Of the same calls as `loadRealCalls`, and of those of trials. A recording can be large, so nobody asks for all of them again and again. */
-export const loadRealCallIds = async (client: DataverseClient, step: string): Promise<string[]> =>
-    (await getRows<Pick<LogRow, "plugintracelogid">>(client, collectionUrl("plugintracelogs", { select: ["plugintracelogid"], ...recordedOf(step) }))).map(
-        (row) => row.plugintracelogid,
-    );
+/** Where calls are written down. */
+interface Source {
+    isLog: boolean;
+    set: string;
+    key: string;
+    filter: string;
+    recorded: string;
+    others: string[];
+    factsOf: (row: Row) => { at: string; error: string | null };
+}
+
+/** What Dataverse logs of the step. It takes up to half a minute, but has the refused calls as well. Others are logged without being recorded. */
+const inLog = (step: string): Source => ({
+    isLog: true,
+    set: "plugintracelogs",
+    key: "plugintracelogid",
+    filter: `pluginstepid eq ${step} and profile ne null`,
+    recorded: "profile",
+    others: ["performanceexecutionstarttime", "exceptiondetails"],
+    factsOf: (row) => ({ at: row.performanceexecutionstarttime ?? "", error: errorOf(row.exceptiondetails ?? null) }),
+});
+
+/** The notes of the helper are there at once, but not of a refused call: Dataverse takes them back together. */
+const inNotes = (listener: string): Source => ({
+    isLog: false,
+    set: "annotations",
+    key: "annotationid",
+    filter: isNoteOf(listener),
+    recorded: "documentbody",
+    others: ["createdon"],
+    factsOf: (row) => ({ at: row.createdon ?? "", error: null }),
+});
+
+/** A recording can be large, so nobody asks for one twice. */
+async function loadNew(client: DataverseClient, { set, key, filter, recorded, others }: Source, known: ReadonlySet<string>): Promise<Row[]> {
+    const ids = await getRows<Row>(client, collectionUrl(set, { select: [key], filter, order: "createdon desc", top: MOST_CALLS }));
+    const added = ids.flatMap(({ [key]: id }) => (id && !known.has(id) ? [`${key} eq ${id}`] : []));
+    return added.length ? getRows<Row>(client, collectionUrl(set, { select: [key, recorded, ...others], filter: added.join(" or ") })) : [];
+}
 
 /** A trial can set the step off as well, and Dataverse logs that although it takes the trial back. The recording names the calls it stands within. */
-const isOfTrial = ({ profile }: LogRow) => atob(profile).includes(API);
+const isOfTrial = (recorded: string) => atob(recorded).includes(API);
 
-/** The newest calls of the step in the log, which Dataverse clears after a day, without those of trials. A row can take half a minute to get there. */
-export async function loadRealCalls(client: DataverseClient, step: string): Promise<RealCall[]> {
-    const url = collectionUrl("plugintracelogs", {
-        select: ["plugintracelogid", "performanceexecutionstarttime", "messagename", "primaryentity", "correlationid", "depth", "exceptiondetails", "profile"],
-        ...recordedOf(step),
-    });
-    return (await getRows<LogRow>(client, url))
-        .filter((row) => !isOfTrial(row))
-        .map((row) => ({
-            id: row.plugintracelogid,
-            at: Date.parse(row.performanceexecutionstarttime),
-            message: row.messagename,
-            table: row.primaryentity && row.primaryentity !== "none" ? row.primaryentity : null,
-            save: row.correlationid,
-            depth: row.depth,
-            error: errorOf(row.exceptiondetails),
-            recorded: row.profile,
-        }))
-        .sort((a, b) => b.at - a.at);
+/** A note only knows the second, and a call comes before those it has set off. */
+export const newestFirst = (calls: RealCall[]): RealCall[] => calls.toSorted((a, b) => b.at - a.at || b.depth - a.depth);
+
+/**
+ * The newest calls of the step, without those of trials.
+ * @param listener The id `startCapture` was given, while the tool waits.
+ * @param known Rows that are not needed any more, from the answers before.
+ */
+export async function loadRealCalls(
+    client: DataverseClient,
+    step: string,
+    listener: string | null = null,
+    known: ReadonlySet<string> = new Set(),
+): Promise<{ rows: string[]; calls: RealCall[] }> {
+    const sources = [...(listener ? [inNotes(listener)] : []), inLog(step)];
+    const found = await Promise.all(sources.map(async (source) => (await loadNew(client, source, known)).map((row) => ({ source, row }))));
+    // Of a call that is in both, the log says more.
+    const calls = new Map<string, RealCall>();
+    for (const { source, row } of found.flat()) {
+        const recorded = row[source.recorded] ?? "";
+        if (isOfTrial(recorded)) continue;
+        const { at, error } = source.factsOf(row);
+        const call = { ...readCall(recorded), at: Date.parse(at), error, isLogged: source.isLog, recorded };
+        calls.set(call.id, call);
+    }
+    return { rows: found.flat().map(({ source, row }) => row[source.key] ?? ""), calls: newestFirst([...calls.values()]) };
 }

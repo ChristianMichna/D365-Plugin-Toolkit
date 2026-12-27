@@ -29,11 +29,16 @@ namespace PluginToolkit
         {
             var request = Wire.Read<Request>(packed);
             if (request.Helper != Version) throw new InvalidPluginExecutionException(Wire.OtherVersion + Version);
-            // These change nothing, so there is nothing to roll back.
+            // There is nothing to roll back: what listens has to stay, and the others change nothing.
             keep = true;
             if (request.Do == "describe") return Wire.Write(Runner.Describe(request));
             if (request.Do == "names") return Wire.Write(Runner.FindNames(request));
             if (request.Do == "context") return Wire.Write(new Answer { Response = SdkText.Write(Calls.Known((IPluginExecutionContext)services.GetService(typeof(IPluginExecutionContext)))) });
+            if (request.Do == "listen")
+            {
+                Listen.Start(Guid.Parse(request.Step.Id), Guid.Parse(request.Listener), services);
+                return Wire.Write(new Answer());
+            }
             if (request.Do == "calls")
             {
                 keep = false;

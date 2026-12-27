@@ -1,6 +1,7 @@
 /** What follows from the class in view, what is entered for it, and the runs there are. */
 import type { InputProblem } from "../core/inputs";
 import type { RealCall } from "../core/capture";
+import { hasSameValues } from "../core/recordedCall";
 import { idOf, prepare, type Target } from "../core/run";
 import type { DeskState } from "./deskStore";
 import { asDescribed, draftFor, draftKey, type Draft } from "./draft";
@@ -28,6 +29,8 @@ export interface Work {
     shown: Run | null;
     /** Whether the one in view has other inputs than those that are entered. */
     isStale: boolean;
+    /** Another plug-in had changed the values of the real call in view just before it was the turn of the step. With the run that has got them. */
+    changed: { run: Run | null } | null;
     /** Those before the one in view that can be compared with it. */
     earlier: Run[];
     compared: Run | null;
@@ -40,8 +43,11 @@ const isListed = (targets: Target[], { selected }: DeskState): boolean =>
 const inView = (targets: Target[], selected: Target | null): Target | undefined =>
     targets.find((each) => selected && idOf(each) === idOf(selected)) ?? targets.find(({ className }) => className === selected?.className) ?? targets[0];
 
-/** @param runs Those of the project. */
-export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: seen, compared }: RunState): Work | null {
+/**
+ * @param runs Those of the project.
+ * @param calls Those of the step in view that Dataverse has recorded, as far as the window knows them.
+ */
+export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: seen, compared }: RunState, calls: RealCall[]): Work | null {
     const target = inView(targets, desk.selected);
     if (!target) return null;
     const entered = draftFor(target, desk.drafts);
@@ -52,13 +58,21 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
     const last = seen.find((id) => own.some((run) => run.id === id));
     const seenRun = own.find((run) => run.id === last);
     // The first call opens itself, so it is chosen until the user chooses another one.
-    const call = draft.isReal ? (draft.call ?? seenRun?.call ?? null) : null;
+    const chosen = draft.isReal ? (draft.call ?? seenRun?.call ?? null) : null;
+    /** With the values of the log, once it has the call. */
+    const asLogged = (call: RealCall): RealCall => {
+        const known = [call, ...calls, ...own.flatMap((run) => run.call ?? [])];
+        return known.find(({ id, isLogged }) => isLogged && id === call.id) ?? call;
+    };
+    const call = chosen && asLogged(chosen);
     const order = { target: tried, inputs: draft.inputs, record: draft.record, call };
     const key = orderKey(order);
     // One the user has not looked at yet only comes up with its own inputs.
     const shown = seenRun ?? own.find((run) => orderKey(run) === key) ?? null;
     const { problems } = prepare(tried, draft.inputs, draft.record?.id ?? null);
     const earlier = shown ? earlierRuns(own, shown) : [];
+    const { recorded } = shown?.call ? asLogged(shown.call) : {};
+    const hasOldValues = shown?.call && recorded !== undefined && !hasSameValues(shown.call.recorded, recorded);
     return {
         target,
         tried,
@@ -75,6 +89,7 @@ export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown:
         runs: own,
         shown,
         isStale: shown !== null && orderKey(shown) !== key,
+        changed: hasOldValues ? { run: own.find(({ call }) => call && call.id === shown.call?.id && hasSameValues(call.recorded, recorded)) ?? null } : null,
         earlier,
         compared: (compared?.run === shown?.id && earlier.find((run) => run.id === compared?.before)) || null,
     };

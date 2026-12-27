@@ -17,7 +17,7 @@ namespace PluginToolkit
         /// </summary>
         [DataMember(Name = "helper")] public string Helper { get; set; }
         /// <summary>"describe" lists the plug-in classes of the build, "names" the tables and columns in its code, "run" runs one of the classes.
-        /// For a run on the computer of the user, "context" tells what a call of the environment knows about it, and "calls" makes the calls of the code.</summary>
+        /// "listen" writes down the real calls of a step from now on. For a run on the computer of the user, "context" tells what a call of the environment knows about it, and "calls" makes the calls of the code.</summary>
         [DataMember(Name = "do")] public string Do { get; set; }
         [DataMember(Name = "assembly")] public string Assembly { get; set; }
         [DataMember(Name = "symbols")] public string Symbols { get; set; }
@@ -31,6 +31,8 @@ namespace PluginToolkit
         /// <summary>What Dataverse has recorded of a real call of the step, to repeat it. The message and the inputs are in there then.</summary>
         [DataMember(Name = "call")] public string Call { get; set; }
         [DataMember(Name = "calls")] public List<Call> Calls { get; set; }
+        /// <summary>The id for the step that listens, see <see cref="Listen"/>.</summary>
+        [DataMember(Name = "listener")] public string Listener { get; set; }
         /// <summary>True keeps the data of the run. Otherwise everything is rolled back.</summary>
         [DataMember(Name = "keep")] public bool Keep { get; set; }
     }

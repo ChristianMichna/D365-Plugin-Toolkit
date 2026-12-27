@@ -5,7 +5,7 @@ import { App } from "../../src/ui/App";
 import { inputs, openProject, result, runs, value } from "../support/openWindow";
 
 const STEP = "6f1c2a40-0000-4000-8000-0000000057e0";
-/** The window looks every two seconds. */
+/** The window looks every half second, and at the settings every five. */
 const SOON = { timeout: 5000 };
 
 async function openWaiting(change?: (world: FakeWorld) => void) {
@@ -70,6 +70,59 @@ test("runs the new code with every real call by itself, and the newest does not 
     // The settings come back as soon as nobody waits any more.
     await click("Selbst eingeben");
     await waitFor(() => expect(world.plugintracelogsetting).toBe(0), SOON);
+}, 20_000);
+
+test("runs a call once more when another plug-in has changed its values, and says so", async () => {
+    const { world, run, click, user } = await openWaiting((world) => (world.logsAfterMs = 2000));
+    clickInApp(world, STEP, null, { changedTo: "030 99" });
+    await waitFor(() => expect(value("telephone1")).toBe('"0301234"'), SOON);
+    expect(await result().findByText(/Ein anderes Plugin hat die Werte/, undefined, SOON)).toBeVisible();
+    // What the user looks at stays until they want to see the other one.
+    expect(value("telephone1")).toBe('"0301234"');
+    expect(calls()).toHaveLength(1);
+    await user.click(await result().findByRole("button", { name: "Lauf mit den geänderten Werten zeigen" }, SOON));
+    expect(value("telephone1")).toBe('"03099"');
+    expect(result().queryByText(/Ein anderes Plugin hat die Werte/)).toBeNull();
+    // From now on the call has the right values, whichever run is in view.
+    await click("Frühere Läufe");
+    await user.click(runs()[1]!);
+    expect(value("telephone1")).toBe('"0301234"');
+    await run();
+    expect(value("telephone1")).toBe('"03099"');
+}, 20_000);
+
+test("a call whose second run has failed starts again with the changed values", async () => {
+    const { world, host, run, user } = await openWaiting((world) => (world.logsAfterMs = 2500));
+    clickInApp(world, STEP, null, { changedTo: "030 99" });
+    await waitFor(() => expect(value("telephone1")).toBe('"0301234"'), SOON);
+    const { execute } = host.actions;
+    host.actions.execute = () => Promise.reject(new Error("The sandbox is busy."));
+    expect(await inputs().findByText(/The sandbox is busy/, undefined, SOON)).toBeVisible();
+    host.actions.execute = execute;
+    expect(result().getByText(/Ein anderes Plugin hat die Werte/)).toBeVisible();
+    await user.click(calls()[0]!);
+    await run();
+    expect(value("telephone1")).toBe('"03099"');
+    expect(result().queryByText(/Ein anderes Plugin hat die Werte/)).toBeNull();
+}, 20_000);
+
+test("who waits again gets the values the log has brought meanwhile", async () => {
+    const { world, run, click, user } = await openWaiting((world) => {
+        // Somebody else has the log on, so it goes on after the wait.
+        world.plugintracelogsetting = 2;
+        world.steps[0]!.enablepluginprofiler = true;
+        world.logsAfterMs = 2500;
+    });
+    clickInApp(world, STEP, null, { changedTo: "030 99" });
+    await waitFor(() => expect(value("telephone1")).toBe('"0301234"'), SOON);
+    await click("Selbst eingeben");
+    await waitFor(() => expect(world.log).toHaveLength(1), SOON);
+    await click("Echter Klick in D365");
+    await waitFor(() => expect(calls()).toHaveLength(1), SOON);
+    await user.click(calls()[0]!);
+    expect(result().getByText(/Ein anderes Plugin hat die Werte/)).toBeVisible();
+    await run();
+    expect(value("telephone1")).toBe('"03099"');
 }, 20_000);
 
 test("what the user looks at stays in view while a real call is on its way", async () => {
@@ -248,7 +301,9 @@ test("says when the settings of the environment are not back, and tries again", 
     const acceptAgain = refuseChanges(host);
     await click("Nicht mehr warten");
     const note = await screen.findByRole("alert", undefined, SOON);
-    expect(note).toHaveTextContent("Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.");
+    expect(note).toHaveTextContent(
+        "Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet, oder der Step des Tools und seine Notizen sind noch da.",
+    );
     acceptAgain();
     await click("Erneut versuchen");
     await screen.findByRole("button", { name: "Wieder warten" });

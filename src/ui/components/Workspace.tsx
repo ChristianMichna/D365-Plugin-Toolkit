@@ -83,6 +83,7 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
             known.flatMap(({ order, testCase }) => (order?.isFit ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [])),
         );
     const failure = runs.failure && orderKey(runs.failure.order) === key ? runs.failure : null;
+    const changedRun = work.changed?.run;
     const compare = (run: Run) => shown && runs.show(shown.id, run.id);
     return (
         <div className="workspace">
@@ -139,6 +140,8 @@ export function Workspace({ work, desk, runs, ofProject, debug, isDebugShown, ca
                     isNewBuild={earlier[0] !== undefined && earlier[0].build.builtAt !== shown?.build.builtAt}
                     before={beforeCorrection(work)}
                     onCompare={compare}
+                    hasOldValues={work.changed !== null}
+                    onShowChanged={changedRun ? () => showRun(changedRun) : null}
                     isBeforeEnded={
                         debug.ended !== null &&
                         idOf(debug.ended.target) === idOf(tried) &&

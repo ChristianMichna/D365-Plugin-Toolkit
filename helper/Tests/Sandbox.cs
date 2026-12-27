@@ -34,6 +34,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         new("account", Account) { ["name"] = "Contoso", ["telephone1"] = "030 99" },
         new("sdkmessageprocessingstep", StepId) { ["sdkmessageprocessingstepsecureconfigid"] = new EntityReference("sdkmessageprocessingstepsecureconfig", StepId) },
         new("sdkmessageprocessingstepsecureconfig", StepId) { ["secureconfig"] = "pass-4711" },
+        new("organization", Guid.NewGuid()) { ["maxuploadfilesize"] = 5_242_880 },
         new("con_setting", Guid.NewGuid()) { ["con_name"] = "ApprovalLimit", ["con_value"] = "50000" },
     ];
     public static readonly string Version = typeof(RunApi).Assembly.GetName().Version!.ToString();
@@ -51,6 +52,9 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     public string? Elastic { get; init; }
     /// <summary>Where the rows of a virtual table come from.</summary>
     public Guid? DataProvider { get; set; }
+
+    /// <summary>An environment can forbid files of a kind, and a role can forbid notes.</summary>
+    public bool RefusesNotes { get; set; }
 
     public List<Entity> Rows => rows;
     public Entity Row(string table) => rows.First(row => row.LogicalName == table);
@@ -89,7 +93,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         before = rows.ConvertAll(row => new Entity(row.LogicalName, row.Id) { Attributes = [.. row.Attributes] });
         isTakenBack = false;
         try { new RunApi().Execute(this); }
-        catch (InvalidPluginExecutionException refused)
+        catch (Exception refused) when (refused is InvalidPluginExecutionException or FaultException)
         {
             TakeBack();
             return (true, refused.Message);
@@ -107,6 +111,17 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         rows.Clear();
         rows.AddRange(before);
     }
+
+    /// <summary>Dataverse calls the step that listens along.</summary>
+    public void Listen(string configuration, IPluginExecutionContext call)
+    {
+        Call = call;
+        new Listen(configuration).Execute(this);
+        Call = null;
+    }
+
+    /// <summary>The one Dataverse makes. Null for the Custom API.</summary>
+    IPluginExecutionContext? Call { get; set; }
 
     static FaultException<OrganizationServiceFault> Refusal(string text) => new(new() { ErrorCode = -2147220891, Message = text }, new FaultReason(text));
 
@@ -128,7 +143,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
 
     public static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
-    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : type == typeof(IServiceEndpointNotificationService) ? System.Reflection.DispatchProxy.Create(type, typeof(Notifications)) : type.Name == "ILogger" ? System.Reflection.DispatchProxy.Create(type, typeof(Log)) : null;
+    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? Call ?? context : type.IsInstanceOfType(this) ? this : type == typeof(IServiceEndpointNotificationService) ? System.Reflection.DispatchProxy.Create(type, typeof(Notifications)) : type.Name == "ILogger" ? System.Reflection.DispatchProxy.Create(type, typeof(Log)) : null;
     IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId)
     {
         Users.Add(userId);
@@ -138,6 +153,11 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     Guid IOrganizationService.Create(Entity entity)
     {
         if (isTakenBack) throw Refusal("ISV code reduced the open transaction count.");
+        if (RefusesNotes && entity.LogicalName == "annotation")
+        {
+            TakeBack();
+            throw Refusal("The attachment is not a valid file type.");
+        }
         Created.Add(entity);
         var id = entity.Id == Guid.Empty ? Guid.NewGuid() : entity.Id;
         foreach (var child in entity.RelatedEntities.Values.SelectMany(many => many.Entities)) ((IOrganizationService)this).Create(child);
@@ -162,7 +182,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         return own == null ? row : (Entity)typeof(Entity).GetMethod("ToEntity")!.MakeGenericMethod(own).Invoke(row, null)!;
     }
 
-    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ Values: [Guid id] }] } || row.Id == id)).Select(Typed)]);
+    EntityCollection IOrganizationService.RetrieveMultiple(QueryBase query) => new([.. rows.Where(row => row.LogicalName == ((query as QueryExpression)?.EntityName ?? ((QueryByAttribute)query).EntityName) && (query is not QueryExpression { Criteria.Conditions: [{ AttributeName: var column, Values: [Guid id] }] } || (row.GetAttributeValue<object>(column) is EntityReference other ? other.Id : row.Id) == id)).Select(Typed)]);
     void IOrganizationService.Update(Entity entity)
     {
         if (isTakenBack) throw Refusal("ISV code reduced the open transaction count.");
@@ -171,6 +191,11 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     }
     void IOrganizationService.Delete(string entityName, Guid id)
     {
+        if (entityName == "annotation")
+        {
+            rows.Remove(Find(entityName, id));
+            return;
+        }
         TakeBack();
         throw Refusal("It must stay");
     }
@@ -184,6 +209,12 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
             return new RetrieveEntityResponse { ["EntityMetadata"] = table };
         }
         if (request.RequestName == "WhoAmI") return new OrganizationResponse { ["UserId"] = Users.Last() ?? TheSystem };
+        // The step that listens does everything as the system.
+        if (Users.Last() == null && request.Parameters.TryGetValue("BypassBusinessLogicExecution", out var left))
+        {
+            Assert.Equal("CustomSync,CustomAsync", left);
+            return Plain(request);
+        }
         if (!request.Parameters.ContainsKey("BypassBusinessLogicExecution")) return Plain(request);
         // The helper itself saves for the user who makes the change.
         Assert.Equal(Caller, Users.Last());

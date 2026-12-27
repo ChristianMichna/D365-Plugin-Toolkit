@@ -111,14 +111,14 @@ export const de: Messages = {
         waiting: "Wartet auf einen Klick in D365",
         ending: "Einstellungen werden zurückgestellt …",
         off: "Wartet gerade nicht",
-        hint: (what) =>
-            `Mach es jetzt in der App: ${what}. Jeder Aufruf erscheint hier nach höchstens einer halben Minute von selbst und läuft mit deinem lokalen Code. Wenn nicht, mach es noch einmal.`,
+        hint: (what, isListening) =>
+            `Mach es jetzt in der App: ${what}. Der Aufruf erscheint hier von selbst und läuft mit deinem lokalen Code. ${isListening ? "Das dauert ein, zwei Sekunden, und bis zu einer halben Minute, wenn D365 das Speichern ablehnt." : "Das dauert in dieser Umgebung bis zu einer halben Minute."}`,
         isOff: "Dieser Step ist in der Umgebung ausgeschaltet. In der App löst ihn also nichts aus.",
         isOver: "Zehn Minuten lang kam kein Aufruf, deshalb wartet das Tool nicht mehr.",
         wait: "Wieder warten",
         how: "Wie geht das?",
         about: (environment) =>
-            `Was du in der App speicherst, bleibt. Zurückgerollt wird nur der Lauf mit deinem lokalen Code. Solange du wartest, schaltet das Tool das Plug-in-Ablaufprotokoll von ganz „${environment}“ ein und stellt es danach zurück. Was protokolliert wurde, löscht Dataverse nach einem Tag.`,
+            `Was du in der App speicherst, bleibt. Zurückgerollt wird nur der Lauf mit deinem lokalen Code. Solange du wartest, hört ein eigener Step des Tools mit und schreibt jeden Aufruf in eine Notiz. Außerdem ist das Plug-in-Ablaufprotokoll von ganz „${environment}“ eingeschaltet. Danach löscht das Tool Step und Notizen und stellt das Protokoll zurück. Was protokolliert wurde, löscht Dataverse nach einem Tag.`,
         none: "Noch keine Aufrufe.",
         count: (number) => `${count(number)} Aufrufe`,
         isNew: "Neu",
@@ -255,7 +255,7 @@ export const de: Messages = {
     },
     capture: {
         failed: "Das Tool kann nicht auf einen Aufruf warten.",
-        leftOn: "Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet.",
+        leftOn: "Das Plug-in-Ablaufprotokoll der Umgebung ist vielleicht noch eingeschaltet, oder der Step des Tools und seine Notizen sind noch da.",
         leftBehind: (environment) =>
             `Dieses Fenster hat eine andere Verbindung bekommen, bevor die Einstellungen zurückgestellt waren. Das Plug-in-Ablaufprotokoll von „${environment}“ bleibt an, bis du das Tool wieder für diese Umgebung öffnest, als Dev-Verbindung.`,
         with: (time) => `Mit dem echten Aufruf von ${time}`,
@@ -311,6 +311,8 @@ export const de: Messages = {
         newBuild: (time) => `Erster Lauf mit dem Build von ${time}`,
         isBefore: "Darunter ist noch der Lauf davor zu sehen.",
         isStale: "Die Eingaben sind geändert. Zu sehen ist noch der Lauf davor.",
+        hasOldValues: "Ein anderes Plugin hat die Werte in D365 noch geändert, bevor dieser Step dran war. Dieser Lauf hat noch die alten.",
+        showChanged: "Lauf mit den geänderten Werten zeigen",
         keeps: "Dieser Lauf ändert Daten dauerhaft",
         crashAt: (line, file) => `Absturz in Zeile ${line} von ${file}`,
         crash: "Der Lauf ist fehlgeschlagen",

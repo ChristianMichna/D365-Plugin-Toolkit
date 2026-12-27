@@ -1,5 +1,5 @@
 {
-"durationMs": 270,
+"durationMs": 271,
 "outputs": [{"name":"Visit","type":"EntityReference","text":"task c0a80000-0000-4000-8000-000000000000"}, {"name":"Open","type":"int","text":"0"}],
 "target": [],
 "error": null,
@@ -8,7 +8,8 @@
 {"name":"PlanVisit.Run","file":"C:\\Source\\Contoso\\Sales\\PlanVisit.cs","lines":[12,13,14,16,17,18,19,20,22,23,24,25,27,28,29]},
 {"name":"Account..ctor","file":"C:\\Source\\Contoso\\Sales\\OwnTypes.cs","lines":[20]},
 {"name":"Account.set_Id","file":"C:\\Source\\Contoso\\Sales\\OwnTypes.cs","lines":[32,33,34,35]},
-{"name":"Account.OnPropertyChanged","file":"C:\\Source\\Contoso\\Sales\\OwnTypes.cs","lines":[53,54,55]}
+{"name":"Account.OnPropertyChanged","file":"C:\\Source\\Contoso\\Sales\\OwnTypes.cs","lines":[53,54,55]},
+{"name":"PlanVisit.Run","file":"C:\\Source\\Contoso\\Sales\\PlanVisit.cs","lines":[28]}
 ],
 "events": [
 ["e",1,0],
@@ -65,14 +66,18 @@
 ["l",2,23,145],
 ["v",2,"query","QueryExpression","task\n  columns: subject\n  and\n    regardingobjectid Equal 6f1c2a40-0000-4000-8000-00000000acc0"],
 ["l",2,24,146],
-["c",2,"RetrieveMultiple","task","task\n  columns: subject\n  and\n    regardingobjectid Equal 6f1c2a40-0000-4000-8000-00000000acc0","[0]",null,147,117],
-["v",2,"open","DataCollection<Entity>","[0]"],
+["c",2,"RetrieveMultiple","task","task\n  columns: subject\n  and\n    regardingobjectid Equal 6f1c2a40-0000-4000-8000-00000000acc0","[1]\n  task c0a80000-0000-4000-8000-000000000000\n    subject: \"Visit Contoso\"\n    scheduledend: 2027-01-08 UTC\n    regardingobjectid: account 6f1c2a40-0000-4000-8000-00000000acc0",null,147,117],
+["v",2,"open","DataCollection<Entity>","[1]\n  task c0a80000-0000-4000-8000-000000000000\n    subject: \"Visit Contoso\"\n    scheduledend: 2027-01-08 UTC\n    regardingobjectid: account 6f1c2a40-0000-4000-8000-00000000acc0"],
 ["l",2,25,264],
-["t",2,"0 open visits"],
+["t",2,"1 open visits"],
 ["l",2,27,265],
 ["l",2,28,266],
-["l",2,29,267],
-["l",1,17,268],
-["l",1,23,269]
+["e",6,5],
+["v",6,"task","Entity","task c0a80000-0000-4000-8000-000000000000\n  subject: \"Visit Contoso\"\n  scheduledend: 2027-01-08 UTC\n  regardingobjectid: account 6f1c2a40-0000-4000-8000-00000000acc0"],
+["v",6,"id","Guid","c0a80000-0000-4000-8000-000000000000"],
+["l",6,28,267],
+["l",2,29,268],
+["l",1,17,269],
+["l",1,23,270]
 ]
 }

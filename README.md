@@ -83,16 +83,23 @@ An AI cannot start such a run: PPTB starts programs only for a window.
 ### Real calls of a step
 
 While you wait for a real click, Dataverse records the calls of the step the way it does for Microsoft's own profiler: the tool marks the step
-(`enablepluginprofiler`) and turns on the plug-in trace log of the whole environment, for which your user needs the privilege to change its settings. Both are
-put back when you stop, look at something else, or no call has come for ten minutes. Until then the tool goes on waiting, and runs each new call with your code.
-Calls that a trial of the tool sets off itself are left out.
+(`enablepluginprofiler`) and turns on the plug-in trace log of the whole environment, for which your user needs the privilege to change its settings. Dataverse
+needs up to half a minute to log a call, so the helper also listens along: it registers a step of its own, just like yours, that writes each call into a note
+(table `annotation`) in the same transaction. That way a call is there within a second or two. When the change is refused, Dataverse takes the note back with
+it, and the call comes out of the log. Another plug-in of the same rank can change the values after the helper has heard them and before it is the turn of your
+step. When the log shows that, the call runs once more with those values. Before the helper listens, it tries out whether the environment takes such a note at
+all, because a refused one would end the change it belongs to. Where it does not, only the log is left. The step never makes a change fail, writes nothing any
+more after an hour, and other plug-ins and flows are left out when it writes. When the tool deletes the notes, those that wait for that are set off.
+
+Everything is put back, and the step and its notes are deleted, when you stop, look at something else, or no call has come for ten minutes. Until then the tool
+goes on waiting, and runs each new call with your code. Calls that a trial of the tool sets off itself are left out.
 
 - If the window was closed before that, the next window of the tool for this environment does it. That also ends the wait of a window that is still open, which
   then says so.
 - When PPTB gives a waiting window another connection, the settings of the environment before stay changed until the tool is opened for it again. The window says so, for the last such environment.
 - The tool only knows of its own windows on your computer. When a colleague waits in the same environment, whoever is done first ends the wait of the other.
 
-Once turned on, Dataverse needs up to half a minute until it misses no call. The recorded calls stay in the plug-in trace log, with all values, until Dataverse
+Once turned on, Dataverse can miss a call in the first half a minute. The recorded calls stay in the plug-in trace log, with all values, until Dataverse
 deletes them after a day. Steps of managed solutions are left alone.
 
 A run with a real call has the inputs, images and user of that call, and finds the environment as it is now. For a Create, Update or Delete in PostOperation the

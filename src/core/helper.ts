@@ -2,6 +2,7 @@
 import { dll, version } from "virtual:helper";
 import { messageOf, ProblemError } from "./errors";
 import { packageFile } from "./helperSolution";
+import { endListening } from "./listening";
 import type { DataverseActions, DataverseClient } from "./ports";
 import { collectionUrl, getRows, textLiteral } from "./webApi";
 import { pack, unpack } from "./wire";
@@ -46,6 +47,8 @@ export async function installHelper(actions: DataverseActions): Promise<void> {
 
 /** Deleting its solution removes the helper with everything that came with it. */
 export async function removeHelper(client: DataverseClient, actions: DataverseActions): Promise<void> {
+    // Dataverse keeps a plug-in as long as something uses it.
+    await endListening(client, actions, null);
     const url = collectionUrl("solutions", { select: ["solutionid"], filter: IS_HELPER });
     for (const { solutionid } of await getRows<{ solutionid: string }>(client, url)) await actions.remove("solution", solutionid);
 }
@@ -92,6 +95,8 @@ export interface HelperStep {
 }
 
 export type HelperRequest =
+    /** See `Listen` in helper/Helper. The listener is the id its step gets. */
+    | { do: "listen"; step: { id: string }; listener: string }
     | { do: "describe"; assembly: string; dependencies: string[] }
     | { do: "names"; assembly: string; symbols: string | null; dependencies: string[] }
     | {

@@ -1,5 +1,6 @@
 /** A small company with one plug-in project, for `npm run dev` and the tests. The recordings are real ones, see helper/Tests/DemoTests.cs. */
 import type { Input } from "../../core/helper";
+import { readCall } from "../../core/recordedCall";
 import { targetOf } from "../../core/steps";
 import approve from "../../../helper/Samples/Sales/ApproveOpportunity.cs?raw";
 import cleanPhoneCode from "../../../helper/Samples/Sales/CleanPhone.cs?raw";
@@ -279,6 +280,12 @@ export function demoWorld() {
         plugintracelogsetting: 0,
         /** The calls of plug-ins Dataverse has logged. */
         log: [] as Array<Record<string, string | number | null>>,
+        /** Those of the step of the helper that listens. */
+        notes: [] as Array<Record<string, string>>,
+        /** Dataverse takes its time to log a call. */
+        logsAfterMs: 0,
+        /** The environment forbids files like the notes of the helper. */
+        refusesNotes: false,
         messages: ["Assign", "Create", "Delete", "SetState", "Update"].map((name) => ({ name })),
         /** Columns no later change can set. */
         onlyForNew: ["accountid", "createdby", "createdon", "modifiedby", "modifiedon", "versionnumber"],
@@ -343,34 +350,87 @@ export function demoWorld() {
 
 export type FakeWorld = ReturnType<typeof demoWorld>;
 
-/** Somebody sets the step off in the app, for the account Contoso. Dataverse only records it while it has to. */
+/** What a call holds, in the way Dataverse writes it down. The inputs are in there as only the demo reads them. */
+function inFields(fields: Array<[field: number, value: string | number]>): string {
+    const number = (value: number): string =>
+        value < 128 ? String.fromCharCode(value) : String.fromCharCode((value % 128) + 128) + number(Math.floor(value / 128));
+    return fields
+        .map(([field, value]) => (typeof value === "number" ? number(field * 8) + number(value) : number(field * 8 + 2) + number(value.length) + value))
+        .join("");
+}
+
+const INPUTS = /<inputs>(.*)<\/inputs>/;
+export const inCall = (recorded: string): { message: string; inputs: Input[] } => ({
+    message: readCall(recorded).message,
+    inputs: JSON.parse(INPUTS.exec(atob(recorded))?.[1] ?? "[]") as Input[],
+});
+
+export const writtenCall = (
+    message: string,
+    inputs: Partial<Input>[],
+    { save = "", table = "none", depth = 1, isOfTrial = false, isAsync = false, request = crypto.randomUUID() } = {},
+): string =>
+    btoa(
+        inFields([
+            [5, save],
+            [9, CONTOSO],
+            // An asynchronous step has a system job of its own.
+            ...(isAsync ? ([[1, 1]] satisfies [number, number][]) : []),
+            [12, isAsync ? crypto.randomUUID() : request],
+            [17, `<inputs>${JSON.stringify(inputs)}</inputs>`],
+            [19, request],
+            [20, table],
+            [21, message],
+            [22, depth],
+            ...(isOfTrial ? [[27, inFields([[21, "plugkit_Run"]])] satisfies [number, string]] : []),
+        ]),
+    );
+
+const PHONE = "030 12 34";
+
+/**
+ * Somebody sets the step off in the app, for the account Contoso. The step of the helper hears it at once, but Dataverse takes that back when the change
+ * is refused.
+ * @param changedTo What another plug-in makes of the phone after the step of the helper, and before the step.
+ */
 export function click(
-    { steps, log, plugintracelogsetting }: FakeWorld,
+    world: FakeWorld,
     id: string,
     error: string | null = null,
-    { save = crypto.randomUUID(), depth = 1, isOfTrial = false } = {},
+    { save = crypto.randomUUID(), depth = 1, isOfTrial = false, isAsync = false, changedTo = PHONE } = {},
 ) {
+    const { steps, notes } = world;
     const step = steps.find(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === id);
-    if (!step || plugintracelogsetting !== 2) return;
+    if (!step) return;
     const { name: message } = step.sdkmessageid;
     const table = step.sdkmessagefilterid?.primaryobjecttypecode ?? "account";
-    const phone: Input = { name: "telephone1", type: "String", value: "030 12 34" };
+    const request = crypto.randomUUID();
+    const written = (value: string) =>
+        writtenCall(message, targetOf(message, table, CONTOSO, [{ name: "telephone1", type: "String", value }]), {
+            save,
+            table,
+            depth,
+            isOfTrial,
+            isAsync,
+            request,
+        });
     const now = new Date().toISOString();
-    log.push({
-        plugintracelogid: `6f1c2a40-0000-4000-8000-000000010${String(log.length).padStart(3, "0")}`,
-        pluginstepid: id,
-        messagename: message,
-        primaryentity: table,
-        correlationid: save,
-        depth,
-        exceptiondetails: error && `System.ServiceModel.FaultException\`1[Microsoft.Xrm.Sdk.OrganizationServiceFault]: ${error}\nDetail: …`,
-        createdon: now,
-        performanceexecutionstarttime: now,
-        // In Dataverse only the helper can read it.
-        profile: step.enablepluginprofiler
-            ? btoa(JSON.stringify({ message, inputs: targetOf(message, table, CONTOSO, [phone]), ...(isOfTrial && { within: "plugkit_Run" }) }))
-            : null,
-    });
+    if ((error === null || isAsync) && !isOfTrial)
+        for (const { sdkmessageprocessingstepid: listener } of steps.filter(({ configuration }) => configuration === id))
+            notes.push({ annotationid: crypto.randomUUID(), subject: `plugkit_call ${listener}`, createdon: now, documentbody: written(PHONE) });
+    const log = () => {
+        if (world.plugintracelogsetting !== 2) return;
+        world.log.push({
+            plugintracelogid: crypto.randomUUID(),
+            pluginstepid: id,
+            exceptiondetails: error && `System.ServiceModel.FaultException\`1[Microsoft.Xrm.Sdk.OrganizationServiceFault]: ${error}\nDetail: …`,
+            createdon: now,
+            performanceexecutionstarttime: now,
+            profile: step.enablepluginprofiler ? written(changedTo) : null,
+        });
+    };
+    if (world.logsAfterMs) setTimeout(log, world.logsAfterMs);
+    else log();
 }
 
 /** The user corrects the line at which ApproveOpportunity fails, and builds again. */

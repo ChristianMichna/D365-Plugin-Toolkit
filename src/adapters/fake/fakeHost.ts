@@ -5,7 +5,7 @@ import type { DataverseActions, DataverseClient, Environment, LocalStore, Projec
 import type { RawRecording } from "../../core/recording";
 import { pack, unpack } from "../../core/wire";
 import { createFakeLocal } from "./fakeLocal";
-import { click, correct, demoWorld, ROOT, type FakeWorld } from "./demoWorld";
+import { click, correct, demoWorld, inCall, ROOT, type FakeWorld } from "./demoWorld";
 
 const wait = (ms: number) => (ms ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
 
@@ -36,6 +36,8 @@ function matches(row: Row, filter: string): boolean {
             .includes((contains[2] ?? "").replaceAll("''", "'").toLowerCase());
     const filled = /^(\w+) ne null$/.exec(filter)?.[1];
     if (filled) return row[filled] !== null;
+    const start = /^startswith\((\w+),'(.*)'\)$/.exec(filter);
+    if (start) return String(row[start[1] ?? ""]).startsWith(start[2] ?? "");
     const equals = /^([\w/]+) eq (?:'(.*)'|([\w-]+))$/.exec(filter);
     if (!equals) throw new Error(`The demo does not know this filter: ${filter}`);
     const value = (equals[1] ?? "").split("/").reduce<unknown>((within, name) => (within as Row)[name], row);
@@ -48,6 +50,7 @@ function createClient(world: FakeWorld): DataverseClient {
         if (set === "solutions") return world.helper ? [{ solutionid: HELPER_ID, uniquename: "plugkit_helper", version: world.helper }] : [];
         if (set === "organizations") return [{ organizationid: ORGANIZATION_ID, plugintracelogsetting: world.plugintracelogsetting }];
         if (set === "plugintracelogs") return world.log;
+        if (set === "annotations") return world.notes;
         if (set === "customapis") return world.customApis;
         if (set === "EntityDefinitions")
             return Object.keys(world.columns).map((LogicalName) => ({
@@ -103,7 +106,9 @@ function createClient(world: FakeWorld): DataverseClient {
                 return { ...row };
             }
             const filter = options.get("$filter");
-            const rows = rowsOf(path).filter((row) => !filter || filter.split(" and ").every((part) => matches(row, part)));
+            const rows = rowsOf(path).filter(
+                (row) => !filter || filter.split(" and ").every((part) => part.split(" or ").some((either) => matches(row, either))),
+            );
             const [order, direction] = options.get("$orderby")?.split(" ") ?? [];
             if (order) rows.sort((a, b) => String(a[order]).localeCompare(String(b[order])) * (direction === "desc" ? -1 : 1));
             const found = rows.slice(0, Number(options.get("$top") ?? rows.length));
@@ -125,8 +130,16 @@ function answer(world: FakeWorld, request: HelperRequest): string {
         return JSON.stringify({ assembly: name, version: "1.5.0.0", classes, missing });
     }
     if (request.do === "names") return world.names;
+    if (request.do === "listen") {
+        const like = world.steps.find(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === request.step.id);
+        if (!like) throw new Error("There is no such step.");
+        if (world.refusesNotes) throw new Error("The attachment is not a valid file type.");
+        const plugintypeid = { typename: "PluginToolkit.Listen", assemblyname: "PluginToolkit.Helper" };
+        world.steps.push({ ...like, sdkmessageprocessingstepid: request.listener, configuration: request.step.id, enablepluginprofiler: false, plugintypeid });
+        return "{}";
+    }
     world.asked.push(request);
-    const { message, inputs } = request.call ? (JSON.parse(atob(request.call)) as Pick<typeof request, "message" | "inputs">) : request;
+    const { message, inputs } = request.call ? inCall(request.call) : request;
     const run = world.runs.find(
         ({ className, record, fits }) =>
             className === request.className && (!record || inputs.some(({ value }) => value === record)) && (fits?.(message, inputs) ?? true),
@@ -170,15 +183,18 @@ function createActions(world: FakeWorld): DataverseActions {
             else throw new Error(`${table} With Id = ${id} Does Not Exist`);
             const recorded = world.steps.find(({ enablepluginprofiler }) => enablepluginprofiler)?.sdkmessageprocessingstepid;
             if (!recorded || world.plugintracelogsetting !== 2 || world.clicksAfterMs === null) return;
-            setTimeout(() => click(world, recorded, "The phone number is not complete."), world.clicksAfterMs);
-            // The next one is saved, and one of its plug-ins changes another account.
+            // One of its plug-ins changes another account.
             const save = crypto.randomUUID();
-            for (const depth of [1, 2]) setTimeout(() => click(world, recorded, null, { save, depth }), world.clicksAfterMs * 2 + depth * 100);
+            for (const depth of [1, 2]) setTimeout(() => click(world, recorded, null, { save, depth }), world.clicksAfterMs + depth * 100);
+            setTimeout(() => click(world, recorded, "The phone number is not complete."), world.clicksAfterMs * 2);
         },
         async remove(table, id) {
             await wait(world.delayMs * 4);
             const step = world.steps.findIndex(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === id);
             if (table === "sdkmessageprocessingstep" && step >= 0) return void world.steps.splice(step, 1);
+            const note = world.notes.findIndex(({ annotationid }) => annotationid === id);
+            if (table === "annotation" && note >= 0) return void world.notes.splice(note, 1);
+            if (world.steps.some(({ plugintypeid }) => plugintypeid.assemblyname === "PluginToolkit.Helper")) throw new Error("A step still uses the plug-in.");
             if (table !== "solution" || id !== HELPER_ID) throw new Error(`${table} With Id = ${id} Does Not Exist`);
             world.helper = null;
         },
