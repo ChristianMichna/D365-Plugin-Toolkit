@@ -75,6 +75,14 @@ on your computer).
 
 What the AI reads is real data of the environment, and it goes to whoever runs that AI. Use one your company allows for it.
 
+## Share it with your team (private marketplace)
+
+The team gets this tool and all others from one private marketplace in the ToolBox desktop app. The address, the setup and the rules for the key are in the
+[README of the Dataverse Testdata Designer](https://github.com/ChristianMichna/dataverse-testdata-designer#share-it-with-your-team-private-marketplace).
+
+A merge alone changes nothing for the team: a new version goes out when somebody starts a deployment at Cloudflare. That README says how. Cloudflare has no .NET
+SDK for the helper, so `scripts/cloudflare-build.sh` gets it from Microsoft first.
+
 ## Development
 
 It needs Node 22 and the .NET SDK 8 or newer, on any system. Start with `npm ci` and `npm run helper`, because the window brings the built helper along.
