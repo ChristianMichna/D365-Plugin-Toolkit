@@ -6,7 +6,7 @@ import type { Field } from "../../core/customApis";
 import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
 import type { Target } from "../../core/run";
-import { keyOf, type Draft } from "../draft";
+import { keyOf, type Draft } from "../../app/draft";
 import { useMessages } from "../i18n";
 import { useQuery } from "../query";
 import { ChangeInputs } from "./ChangeInputs";
@@ -69,7 +69,7 @@ function Keep({ draft, environment, isConfirmed, onDraft, onConfirm }: KeepProps
     );
 }
 
-interface Props extends KeepProps, Pick<ComponentProps<typeof RealCalls>, "capture" | "attemptOf" | "runs" | "call" | "onCall"> {
+interface Props extends KeepProps, Pick<ComponentProps<typeof RealCalls>, "capture" | "isAsked" | "attemptOf" | "runs" | "call" | "onCall"> {
     /** Of the form, so that the button that starts it can stand elsewhere. */
     id: string;
     /** With what the user has described for it. */

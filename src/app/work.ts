@@ -1,0 +1,75 @@
+/** What follows from the class in view, what is entered for it, and the runs there are. */
+import type { InputProblem } from "../core/inputs";
+import type { RealCall } from "../core/capture";
+import { idOf, prepare, type Target } from "../core/run";
+import type { DeskState } from "./deskStore";
+import { asDescribed, draftFor, keyOf, type Draft } from "./draft";
+import { earlierRuns, isOfTarget, isSameInput, keyOf as orderKey, type Order, type Run, type RunState } from "./runStore";
+
+export interface Work {
+    /** As it stands in the list. */
+    target: Target;
+    /** With what the user has described for it. */
+    tried: Target;
+    draft: Draft;
+    /** The real call that is chosen. */
+    call: RealCall | null;
+    order: Omit<Order, "keep">;
+    /** Of the order, see `keyOf` of the runs. */
+    key: string;
+    problems: Record<string, InputProblem>;
+    isWrong: boolean;
+    isChecked: boolean;
+    isConfirmed: boolean;
+    /** Of the class, the newest first. */
+    runs: Run[];
+    shown: Run | null;
+    /** Whether the one in view has other inputs than those that are entered. */
+    isStale: boolean;
+    /** Those before the one in view that can be compared with it. */
+    earlier: Run[];
+    compared: Run | null;
+}
+
+/** The class in view. One that nothing called may have got a Custom API or a step since it was chosen. */
+const inView = (targets: Target[], selected: Target | null): Target | undefined =>
+    targets.find((each) => selected && idOf(each) === idOf(selected)) ?? targets.find(({ className }) => className === selected?.className) ?? targets[0];
+
+/** @param runs Those of the project. */
+export function workOf(targets: Target[], desk: DeskState, runs: Run[], { shown: id, comparedWith }: RunState): Work | null {
+    const target = inView(targets, desk.selected);
+    if (!target) return null;
+    const draft = draftFor(target, desk.drafts);
+    const tried = asDescribed(target, draft);
+    const own = runs.filter((run) => isOfTarget(run, target));
+    // One of another class may be the last that was shown. A real call that has come in meanwhile waits for the user in its list.
+    const shown = own.find((run) => run.id === id) ?? own.find(({ isNew }) => !isNew) ?? null;
+    // The first call opens itself, so it is chosen until the user chooses another one.
+    const call = draft.isReal ? (draft.call ?? shown?.call ?? null) : null;
+    const order = { target: tried, inputs: draft.inputs, record: draft.record, call };
+    const key = orderKey(order);
+    const { problems } = prepare(tried, draft.inputs, draft.record?.id ?? null);
+    const earlier = shown ? earlierRuns(own, shown) : [];
+    return {
+        target,
+        tried,
+        draft,
+        call,
+        order,
+        key,
+        // A real call has inputs of its own.
+        problems: draft.isReal ? {} : problems,
+        isWrong: !draft.isReal && Object.keys(problems).length > 0,
+        isChecked: desk.checked === keyOf(target),
+        isConfirmed: desk.confirmed === keyOf(target),
+        runs: own,
+        shown,
+        isStale: shown !== null && orderKey(shown) !== key,
+        earlier,
+        compared: earlier.find((run) => run.id === comparedWith) ?? null,
+    };
+}
+
+/** The last run with the same inputs and another build. What a correction has done shows between the two. */
+export const beforeCorrection = ({ shown, earlier }: Work): Run | null =>
+    (shown && earlier.find((run) => isSameInput(run, shown) && run.build.builtAt !== shown.build.builtAt)) ?? null;

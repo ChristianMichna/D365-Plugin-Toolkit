@@ -4,7 +4,7 @@ import type { ChangeStep, RecordValues } from "../../core/change";
 import type { Field } from "../../core/customApis";
 import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
-import { asInput, type Draft } from "../draft";
+import { asInput, type Draft } from "../../app/draft";
 import { useMessages } from "../i18n";
 import type { Query } from "../query";
 import { Icon } from "./Icon";
@@ -48,7 +48,12 @@ function ChangedValue({ client, index, input, now, problems, onChange, onRemove 
                 </button>
             </div>
             <div className={now === null ? "pair new" : "pair"}>
-                {now !== null && <span className="before">{now}</span>}
+                {now !== null && (
+                    <span className="before">
+                        <span className="unseen">{m.inputs.now} </span>
+                        {now}
+                    </span>
+                )}
                 <InputField
                     client={client}
                     input={input}
@@ -107,7 +112,11 @@ function AllValues({ values, isNew, onPick }: { values: Value[]; isNew: boolean;
                         <>
                             <span className="hint">
                                 {name}
-                                {isListened && <span className="listened" title={m.inputs.isListened} />}
+                                {isListened && (
+                                    <span className="listened" title={m.inputs.isListened}>
+                                        <span className="unseen">{m.inputs.isListened}</span>
+                                    </span>
+                                )}
                             </span>
                             <span className={text === null ? "hint shown" : "shown"}>{text ?? (isNew ? label : m.step.emptied)}</span>
                         </>

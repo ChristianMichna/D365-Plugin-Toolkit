@@ -1,7 +1,7 @@
 /** The code of a file, with what each line has done beside it. */
 import { memo, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { DebugState } from "../../app/debugStore";
-import { insideOf, statementsIn } from "../../core/code";
+import { codeOnly, insideOf, statementsIn } from "../../core/code";
 import { notesOf, visitsOf, type LineNote } from "../../core/lineNotes";
 import type { Recording } from "../../core/recording";
 import type { Source } from "../../core/run";
@@ -45,20 +45,23 @@ function tell(note: LineNote, isNamed: boolean, m: Messages): string {
 
 const isBad = (note: LineNote) => (note.kind === "thrown" && note.isCrash) || (note.kind === "call" && note.call.error !== null);
 
+const inWords = (notes: LineNote[], m: Messages): string[] => {
+    const isNamed = notes.filter(({ kind }) => kind === "value").length > 1;
+    return notes.map((note) => tell(note, isNamed, m));
+};
+
 function Notes({ of }: { of: LineNote[] }) {
-    const m = useMessages();
-    const isNamed = of.filter(({ kind }) => kind === "value").length > 1;
-    return of.map((note, index) => {
-        const text = tell(note, isNamed, m);
-        return (
-            <span key={index} className={`note-${isBad(note) ? "bad" : note.kind}`} title={text}>
-                {cut(text)}
-            </span>
-        );
-    });
+    const texts = inWords(of, useMessages());
+    return of.map((note, index) => (
+        <span key={index} className={`note-${isBad(note) ? "bad" : note.kind}`} title={texts[index]}>
+            {cut(texts[index] ?? "")}
+        </span>
+    ));
 }
 
 interface Props {
+    /** The one that is run. It may stand in another file. */
+    className: string;
     file: string;
     /** Null when the tool cannot read it. */
     source: Source | null;
@@ -76,13 +79,15 @@ interface Props {
 
 const indentOf = (line: string) => line.search(/\S|$/);
 
-export function CodeView({ file, source, recording, step, open, onStep, onMove, debug }: Props) {
+export function CodeView({ className, file, source, recording, step, open, onStep, onMove, debug }: Props) {
     const messages = useMessages();
     const { code: m } = messages;
     const [isWhole, setWhole] = useState(false);
     const lines = useMemo(() => source?.lines ?? [], [source]);
-    const name = fileName(file).replace(/\.\w+$/, "");
-    const inside = useMemo(() => insideOf(lines, name), [lines, name]);
+    const code = useMemo(() => codeOnly(lines), [lines]);
+    const inside = useMemo(() => insideOf(code, [className.split(/[.+]/).at(-1) ?? className, fileName(file).replace(/\.\w+$/, "")]), [code, className, file]);
+    /** Below the bracket that closes the class. */
+    const hasMore = code.slice(inside.last + 1).some((line) => /[^\s}]/.test(line));
     const visits = useMemo(() => (recording ? visitsOf(recording, file) : null), [recording, file]);
     const now = step === null ? undefined : recording?.steps[step];
     const isOutside = now !== undefined && (now.line < inside.first || now.line > inside.last);
@@ -93,11 +98,12 @@ export function CodeView({ file, source, recording, step, open, onStep, onMove, 
         [visits, step],
     );
     const notes = useMemo(
-        () => new Map(recording ? [...times].map(([line, first]) => [line, notesOf(recording, first, lines)] as const) : []),
-        [recording, times, lines],
+        // The lines of a newer file are others than those that ran.
+        () => new Map(recording ? [...times].map(([line, first]) => [line, notesOf(recording, first, source?.isNewer ? [] : code)] as const) : []),
+        [recording, times, source, code],
     );
     const stoppable = recording?.stoppable.get(file);
-    const guessed = useMemo(() => statementsIn(lines, inside), [lines, inside]);
+    const guessed = useMemo(() => statementsIn(code, inside), [code, inside]);
     const current = useRef<HTMLLIElement>(null);
     /** The lines around it matter as well when a run comes into view. After that, only as much moves as has to. */
     const scrolled = useRef<Recording | null>(null);
@@ -134,11 +140,11 @@ export function CodeView({ file, source, recording, step, open, onStep, onMove, 
                     const hasBreakpoint = debug.breakpoints.some((each) => each.file === file && each.line === line);
                     const canStop = hasBreakpoint || (stoppable ? stoppable.has(line) : guessed.has(line));
                     const depth = waitsAt(line);
-                    const isIdle = Boolean(stoppable?.has(line)) && time === undefined && !open.length;
+                    const isIdle = Boolean(stoppable?.has(line)) && time === undefined && !open.length && recording?.skipped === 0;
                     const isCrash = crashLine?.file === file && crashLine.line === line;
                     const colour = [isNow && "now", isNow && depth === 0 && "next", isCrash && "bad", isIdle && "idle"].filter(Boolean).join(" ");
                     const indented = { "--indent": `${Math.max(indentOf(text) - indent, 0)}ch` } as React.CSSProperties;
-                    const code = (
+                    const shown = (
                         <code style={indented}>
                             <Line text={text.trim()} />
                         </code>
@@ -160,14 +166,15 @@ export function CodeView({ file, source, recording, step, open, onStep, onMove, 
                                 <span className="breakpoint">{line}</span>
                             )}
                             {time === undefined ? (
-                                code
+                                shown
                             ) : (
                                 // The arrow keys do the same, so that nobody has to go through all of them.
                                 <button type="button" className="line-text" tabIndex={-1} onClick={() => onStep(time)}>
-                                    {code}
+                                    {shown}
                                 </button>
                             )}
                             <span className="line-notes">
+                                {isIdle && <span className="unseen">{m.didNotRun}</span>}
                                 {depth === undefined ? (
                                     <Notes of={notes.get(line) ?? []} />
                                 ) : (
@@ -178,6 +185,16 @@ export function CodeView({ file, source, recording, step, open, onStep, onMove, 
                     );
                 })}
             </ol>
+            {hasMore && !isOutside && !isWhole && (
+                <button type="button" className="fold" aria-expanded={false} onClick={() => setWhole(true)}>
+                    <Icon name="plus" size={12} />
+                    {m.tail(inside.last + 1, lines.length)}
+                </button>
+            )}
+            {/* For those who hear it: with the arrow keys nothing else tells where they are. */}
+            <p className="unseen" aria-live="polite">
+                {now?.file === file && [m.at(now.line, lines[now.line - 1]?.trim() ?? ""), ...inWords(notes.get(now.line) ?? [], messages)].join(", ")}
+            </p>
         </div>
     );
 }

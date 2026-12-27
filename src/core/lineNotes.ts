@@ -1,6 +1,7 @@
 /** What the lines of a run have done, as far as the recording says so for certain. */
 import { otherLines } from "./outcome";
-import { setBy, type Call, type Recording, type Variable } from "./recording";
+import { closingOf } from "./code";
+import { hasGap, setBy, stepsOfVisit, type Call, type Recording, type Step, type Variable } from "./recording";
 
 export type LineNote =
     | { kind: "thrown"; type: string; message: string; isCrash: boolean }
@@ -11,12 +12,6 @@ export type LineNote =
 
 /** Such as a service, of which the recording only knows what it is. */
 export const saysNothing = ({ type, text }: Variable): boolean => text === type;
-
-type Step = Recording["steps"][number];
-
-/** Whether something between two steps is left out of the recording. */
-const hasGap = ({ events, skipped }: Recording, one: Step, other: Step): boolean =>
-    skipped > 0 && events.some(([kind], at) => kind === "skip" && at > one.at && at < other.at);
 
 /** The times each line of a file was run. Several statements of a line that follow each other are one time. */
 export function visitsOf(recording: Recording, file: string): Map<number, number[]> {
@@ -31,20 +26,6 @@ export function visitsOf(recording: Recording, file: string): Map<number, number
         visits.set(step.line, [...(visits.get(step.line) ?? []), number]);
     });
     return visits;
-}
-
-/** The steps of a time a line was run, beginning with its first one. */
-function stepsOfVisit(recording: Recording, first: number): number[] {
-    const visit: number[] = [];
-    const { steps } = recording;
-    const begin = steps[first];
-    for (let number = first; begin && number < steps.length; number++) {
-        const step = steps[number];
-        if (step?.frame !== begin.frame) continue;
-        if (step.line !== begin.line || hasGap(recording, begin, step)) break;
-        visit.push(number);
-    }
-    return visit;
 }
 
 const GUID = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
@@ -79,41 +60,53 @@ function changeOf({ events, steps }: Recording, number: number, { name, text }: 
     return { before: was.length ? was.join(", ") : null, text: now.join(", ") || inBrief(text) };
 }
 
-const isCode = (line: string) => line.trim() !== "" && !/^\s*\/\//.test(line);
-const withoutTexts = (line: string) => line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)+'/g, (text) => " ".repeat(text.length)).replace(/\/\/.*$/, "");
+interface Body {
+    first: number;
+    last: number;
+    /** The line with the last bracket when something stands behind it, which may belong to the other branch. */
+    shared: number | null;
+}
 
-/** The line at which the condition of an `if` ends, and what follows it there. Null when it does not look like one. */
-function endOfCondition(lines: string[], line: number): { line: number; rest: string } | null {
-    if (!/^\s*(?:\}\s*)?(?:else\s+)?if\s*\(/.test(lines[line - 1] ?? "")) return null;
-    let open = 0;
-    for (let at = line; at <= lines.length; at++) {
-        const text = withoutTexts(lines[at - 1] ?? "");
-        for (let index = 0; index < text.length; index++) {
-            if (text[index] === "(") open++;
-            if (text[index] === ")" && --open === 0) return { line: at, rest: text.slice(index + 1).trim() };
-        }
-    }
-    return null;
+/** The lines of what an `if` runs when its condition is met. Null when it is not clear which those are. The first line is 1. @param code Without texts and comments. */
+function bodyOf(code: string[], line: number): Body | null {
+    // Behind the bracket of another branch the recording may only know the bracket.
+    const [head] = /^\s*(?:else\s+)?if\s*(?=\()/.exec(code[line - 1] ?? "") ?? [];
+    const end = head === undefined ? null : closingOf(code, { line: line - 1, column: head.length }, ["(", ")"]);
+    if (!end) return null;
+    const rest = code[end.line]?.slice(end.column + 1).trim() ?? "";
+    // Both branches in one line look the same.
+    if (/\belse\b/.test(rest)) return null;
+    const isBlock = rest.startsWith("{");
+    const begin = rest ? end.line : code.findIndex((text, index) => index > end.line && text.trim());
+    if (begin < 0) return null;
+    if (!isBlock && !code[begin]?.trim().startsWith("{")) return { first: begin + 1, last: begin + 1, shared: null };
+    const close = closingOf(code, { line: begin, column: rest ? end.column : 0 }, ["{", "}"]);
+    if (!close) return null;
+    const isShared = close.line > begin && code[close.line]?.trim() !== "}";
+    return isShared ? { first: begin + 1, last: close.line, shared: close.line + 1 } : { first: begin + 1, last: close.line + 1, shared: null };
 }
 
 /** Whether the condition of an `if` was met: the line that ran next tells. Null when nobody can know. */
-function conditionOf(recording: Recording, number: number, lines: string[]): boolean | null {
-    const { steps, exceptions } = recording;
+function conditionOf(recording: Recording, number: number, code: string[]): boolean | null {
+    const { steps, exceptions, stoppable } = recording;
     const step = steps[number];
-    const end = step && endOfCondition(lines, step.line);
-    if (!end || exceptions.some((thrown) => thrown.step === number)) return null;
-    const next = steps.find((each, index) => index > number && each.frame === step.frame);
+    const body = step && bodyOf(code, step.line);
+    if (!body) return null;
+    const at = steps.findIndex((each, index) => index > number && each.frame === step.frame);
+    const next = steps[at];
     if (!next || hasGap(recording, step, next)) return null;
-    const following = (line: number) => lines.findIndex((text, index) => index >= line && isCode(text)) + 1;
-    if (end.rest && end.rest !== "{") return next.line === end.line;
-    const first = following(end.line);
-    // Some builds stop at the bracket, too.
-    const inside = lines[first - 1]?.trim() === "{" ? following(first) : first;
-    return [end.line, first, inside].includes(next.line);
+    // The condition itself may have ended with an exception, also one of a method it has called.
+    if (exceptions.some((thrown) => thrown.step === null || (thrown.step >= number && thrown.step < at))) return null;
+    if (next.line >= body.first && next.line <= body.last) return true;
+    if (next.line === body.shared) return null;
+    // Some builds leave out the stop at a `return`, and go straight to the end of the method.
+    if (body.last === step.line) return code[next.line - 1]?.trim() === "}" ? null : false;
+    // Without a stop inside, nobody sees that it ran.
+    return [...(stoppable.get(step.file) ?? [])].some((line) => line >= body.first && line <= body.last && line !== step.line) ? false : null;
 }
 
-/** What a line has done at one of the times it was run. @param first The step that time begins with. @param lines Those of its file, if they are known. */
-export function notesOf(recording: Recording, first: number, lines: string[] = []): LineNote[] {
+/** What a line has done at one of the times it was run. @param first The step that time begins with. @param code Its file as `codeOnly` leaves it, if it is known. */
+export function notesOf(recording: Recording, first: number, code: string[] = []): LineNote[] {
     const { calls, traces, exceptions, crash } = recording;
     const visit = stepsOfVisit(recording, first);
     const isHere = ({ step }: { step: number | null }) => step !== null && visit.includes(step);
@@ -126,7 +119,7 @@ export function notesOf(recording: Recording, first: number, lines: string[] = [
     // What a line changes in the Target also changes in the context that holds it.
     const own = changes.filter(({ isContext }) => !isContext);
     const values = (own.length ? own : changes).map(({ kind, name, before, text }): LineNote => ({ kind, name, before, text }));
-    const isMet = conditionOf(recording, first, lines);
+    const isMet = conditionOf(recording, first, code);
     return [
         ...exceptions
             .filter(isHere)

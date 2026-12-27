@@ -80,7 +80,7 @@ test("an empty value empties the column", async () => {
             .getAllByRole("button")
             .slice(0, 2)
             .map((each) => each.textContent),
-    ).toEqual(["nameContoso", "telephone1030 99"]);
+    ).toEqual([expect.stringMatching(/^name.*Contoso$/), expect.stringMatching(/^telephone1.*030 99$/)]);
     await change("name");
     await user.clear(screen.getByRole("textbox", { name: "name" }));
     await run();

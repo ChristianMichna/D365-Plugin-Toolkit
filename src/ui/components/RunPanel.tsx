@@ -40,6 +40,7 @@ function move({ steps }: Recording, sources: Sources, step: number, by: 1 | -1):
 }
 
 interface CodeProps {
+    className: string;
     recording: Recording;
     sources: Sources;
     /** Null while it is still on its way. */
@@ -54,7 +55,7 @@ interface CodeProps {
 }
 
 /** The code of a recording, and below it what is known at the line in view. */
-function Recorded({ recording, sources, run, open, step, onStep, debug, onOpenRecord, children }: CodeProps) {
+function Recorded({ className, recording, sources, run, open, step, onStep, debug, onOpenRecord, children }: CodeProps) {
     const m = useMessages();
     const { steps, crash, skipped, valuesUntil } = recording;
     const isOver = run !== null;
@@ -88,6 +89,7 @@ function Recorded({ recording, sources, run, open, step, onStep, debug, onOpenRe
             {file !== undefined && (
                 <CodeView
                     key={file}
+                    className={className}
                     file={file}
                     source={sources[file] ?? null}
                     recording={recording}
@@ -102,7 +104,7 @@ function Recorded({ recording, sources, run, open, step, onStep, debug, onOpenRe
                 run={run}
                 recording={recording}
                 step={step}
-                isBefore={open[0]?.step === step}
+                isBefore={open.some(({ step: at }) => at === step)}
                 tab={tab}
                 onTab={setTab}
                 onStep={onStep}
@@ -192,7 +194,17 @@ function Finished({ run, isStale, isBeforeEnded, isNewBuild, before, onCompare, 
     const isKept = keep && !crash;
     const facts = [m.ms(durationMs), ...(isKept ? [] : [m.result.rolledBack])];
     return (
-        <Recorded recording={recording} sources={sources} run={run} open={[]} step={step} onStep={setStep} debug={debug} onOpenRecord={onOpenRecord}>
+        <Recorded
+            className={target.className}
+            recording={recording}
+            sources={sources}
+            run={run}
+            open={[]}
+            step={step}
+            onStep={setStep}
+            debug={debug}
+            onOpenRecord={onOpenRecord}
+        >
             {(onMove) => (
                 <>
                     <Outcome
@@ -288,7 +300,7 @@ function OpenCalls({ recording, open, step, onStep }: Pick<Place, "recording" | 
 }
 
 /** A run on the computer of the user while it is on its way: where it waits, and how it goes on. */
-function Debugged({ debug, onOpenRecord, children }: { debug: DebugState; onOpenRecord: OpenRecordPage; children: ReactNode }) {
+function Debugged({ className, debug, onOpenRecord, children }: { className: string; debug: DebugState; onOpenRecord: OpenRecordPage; children: ReactNode }) {
     const messages = useMessages();
     const { debug: m } = messages;
     const { phase, place, resume, end } = debug;
@@ -332,7 +344,17 @@ function Debugged({ debug, onOpenRecord, children }: { debug: DebugState; onOpen
     const setStep = (step: number) => setViewed({ step, at: number });
     const isWaiting = phase === "stopped" || !isLong;
     return (
-        <Recorded recording={recording} sources={sources} run={null} open={open} step={step} onStep={setStep} debug={debug} onOpenRecord={onOpenRecord}>
+        <Recorded
+            className={className}
+            recording={recording}
+            sources={sources}
+            run={null}
+            open={open}
+            step={step}
+            onStep={setStep}
+            debug={debug}
+            onOpenRecord={onOpenRecord}
+        >
             {(onMove) => (
                 <>
                     <Outcome
@@ -368,6 +390,8 @@ function Debugged({ debug, onOpenRecord, children }: { debug: DebugState; onOpen
 }
 
 interface Props {
+    /** Of the class in view. */
+    className: string;
     /** The one in view. */
     run: Run | null;
     isStale: boolean;
@@ -398,6 +422,7 @@ interface Props {
 }
 
 export function RunPanel({
+    className,
     run,
     isStale,
     isNewBuild,
@@ -419,7 +444,17 @@ export function RunPanel({
     const plain = code && (
         <>
             {code.source.isNewer && <p className="notice">{m.code.isNewer}</p>}
-            <CodeView file={code.file} source={code.source} recording={null} step={null} open={[]} onStep={() => {}} onMove={() => {}} debug={debug} />
+            <CodeView
+                className={className}
+                file={code.file}
+                source={code.source}
+                recording={null}
+                step={null}
+                open={[]}
+                onStep={() => {}}
+                onMove={() => {}}
+                debug={debug}
+            />
         </>
     );
     return (
@@ -427,7 +462,7 @@ export function RunPanel({
             {failure && !isRunning && <FailureNote of={failure} title={m.form.failed} />}
             {failure?.mayHaveWritten && !isRunning && <p className="problem">{m.form.mayHaveWritten}</p>}
             {isDebugged ? (
-                <Debugged debug={debug} onOpenRecord={onOpenRecord}>
+                <Debugged className={className} debug={debug} onOpenRecord={onOpenRecord}>
                     {plain}
                 </Debugged>
             ) : (

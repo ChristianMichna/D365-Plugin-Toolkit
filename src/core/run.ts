@@ -2,6 +2,7 @@
 import { join, readBuild, sourcesOf, type KnownBuild } from "./build";
 import { isChangeStep, isForEveryTable, prepareChange } from "./change";
 import type { RealCall } from "./capture";
+import { codeOnly } from "./code";
 import { loadCustomApis, type CustomApi } from "./customApis";
 import { packRequest, sendToHelper, type HelperStep, type Input } from "./helper";
 import { prepareInputs, type Prepared, type TypedInput } from "./inputs";
@@ -99,16 +100,23 @@ const readSource = async (files: FileReader, path: string, builtAt: number): Pro
 
 /** The file a class of a build stands in, before anything has run. Null when it is nowhere in the project. */
 export async function findCode(files: FileReader, { root, builtAt }: KnownBuild, className: string): Promise<{ file: string; source: Source } | null> {
-    const name = nameOf({ className });
+    // One inside of another is named `Outer+Inner`.
+    const name = className.split(/[.+]/).at(-1) ?? className;
+    const namespace = className.slice(0, Math.max(className.lastIndexOf("."), 0));
     const isNamedLike = ({ name: file }: { name: string }) => file.toLowerCase().startsWith(name.toLowerCase());
     // Most stand in a file of their name, so that one comes first.
     const paths = (await sourcesOf(files, root)).sort((a, b) => Number(isNamedLike(b)) - Number(isNamedLike(a)));
+    let found: { file: string; source: Source } | null = null;
     for (const { folder, name: file } of paths) {
         const path = join(folder, file);
         const source = await readSource(files, path, builtAt).catch(() => null);
-        if (source?.lines.some((line) => new RegExp(`^(?!\\s*(?://|\\*)).*\\bclass\\s+${name}\\b`).test(line))) return { file: path, source };
+        if (!source) continue;
+        const code = codeOnly(source.lines).join("\n");
+        if (!new RegExp(`\\bclass\\s+${name}\\b`).test(code)) continue;
+        if (!namespace || new RegExp(`\\bnamespace\\s+${namespace.replaceAll(".", "\\.")}\\s*[;{]`).test(code)) return { file: path, source };
+        found ??= { file: path, source };
     }
-    return null;
+    return found;
 }
 
 /** The files a run went through. One the tool cannot read is missing: it lies outside the folder, or on the computer that has built it. */

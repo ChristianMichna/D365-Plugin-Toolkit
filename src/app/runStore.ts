@@ -59,6 +59,8 @@ export interface RunState {
     comparedWith: number | null;
     /** On its way. */
     current: Order | null;
+    /** Whether that one will be shown once it is done, because the user has started it. */
+    isAwaited: boolean;
     /** Why the last one has no recording. */
     failure: (Failure & { mayHaveWritten: boolean }) | null;
     /** By `keyOf`. They stay when the recordings are too many to keep. */
@@ -130,7 +132,10 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             });
         const withRun = (run: Run): Run[] => {
             const { runs, shown } = get();
-            return [run, ...runs].filter(({ id }, index) => index < most || id === shown);
+            // Real calls come in by themselves, and must not push out what the user has tried.
+            const isLikeIt = ({ call }: Run) => Boolean(call) === Boolean(run.call);
+            const outdated = new Set(runs.filter(isLikeIt).slice(most - 1));
+            return [run, ...runs.filter((each) => !outdated.has(each) || each.id === shown)];
         };
         const run = async (order: Order): Promise<Loadable<Run>> => {
             set({ current: order });
@@ -174,15 +179,16 @@ export function createRunStore({ files, actions }: { files: ProjectFiles; action
             shown: null,
             comparedWith: null,
             current: null,
+            isAwaited: false,
             failure: null,
             attempts: {},
             async start(order) {
                 if (get().current) return;
-                set({ failure: null });
+                set({ failure: null, isAwaited: true });
                 const done = await run(order);
                 if (done.status === "ready") set({ shown: done.value.id, comparedWith: null, failure: null });
                 if (done.status === "failed") set({ failure: { ...done, mayHaveWritten: order.keep && UNKNOWN_END.has(done.reason) } });
-                set({ current: null });
+                set({ current: null, isAwaited: false });
                 void workspace.checkSources();
                 // Somebody else may have removed or updated the helper.
                 if (done.status === "failed") await workspace.checkHelper();

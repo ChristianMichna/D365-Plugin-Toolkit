@@ -3,6 +3,7 @@
  * and the trace log of the environment is on. Both are only on while the user waits for a call.
  */
 import { ProblemError } from "./errors";
+import { API } from "./helper";
 import type { DataverseActions, DataverseClient, LocalStore } from "./ports";
 import { collectionUrl, getRows } from "./webApi";
 
@@ -148,19 +149,23 @@ const errorOf = (details: string | null): string | null =>
 /** Others are logged without being recorded. */
 const recordedOf = (step: string) => ({ filter: `pluginstepid eq ${step} and profile ne null`, order: "createdon desc", top: MOST_CALLS });
 
-/** Of the same calls as `loadRealCalls`. A recording can be large, so nobody asks for all of them again and again. */
+/** Of the same calls as `loadRealCalls`, and of those of trials. A recording can be large, so nobody asks for all of them again and again. */
 export const loadRealCallIds = async (client: DataverseClient, step: string): Promise<string[]> =>
     (await getRows<Pick<LogRow, "plugintracelogid">>(client, collectionUrl("plugintracelogs", { select: ["plugintracelogid"], ...recordedOf(step) }))).map(
         (row) => row.plugintracelogid,
     );
 
-/** The newest calls of the step in the log, which Dataverse clears after a day. A row can take half a minute to get there. */
+/** A trial can set the step off as well, and Dataverse logs that although it takes the trial back. The recording names the calls it stands within. */
+const isOfTrial = ({ profile }: LogRow) => atob(profile).includes(API);
+
+/** The newest calls of the step in the log, which Dataverse clears after a day, without those of trials. A row can take half a minute to get there. */
 export async function loadRealCalls(client: DataverseClient, step: string): Promise<RealCall[]> {
     const url = collectionUrl("plugintracelogs", {
         select: ["plugintracelogid", "performanceexecutionstarttime", "messagename", "primaryentity", "correlationid", "depth", "exceptiondetails", "profile"],
         ...recordedOf(step),
     });
     return (await getRows<LogRow>(client, url))
+        .filter((row) => !isOfTrial(row))
         .map((row) => ({
             id: row.plugintracelogid,
             at: Date.parse(row.performanceexecutionstarttime),

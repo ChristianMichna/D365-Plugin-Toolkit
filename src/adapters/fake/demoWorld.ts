@@ -213,6 +213,7 @@ export function demoWorld() {
                     "statuscode@OData.Community.Display.V1.FormattedValue": "Active",
                     _ownerid_value: ANNA,
                     "_ownerid_value@OData.Community.Display.V1.FormattedValue": "Anna Berger",
+                    "_ownerid_value@Microsoft.Dynamics.CRM.lookuplogicalname": "systemuser",
                 },
                 { accountid: FABRIKAM, name: "Fabrikam", telephone1: "089 55" },
             ],
@@ -347,7 +348,7 @@ export function click(
     { steps, log, plugintracelogsetting }: FakeWorld,
     id: string,
     error: string | null = null,
-    { save = crypto.randomUUID(), depth = 1 } = {},
+    { save = crypto.randomUUID(), depth = 1, isOfTrial = false } = {},
 ) {
     const step = steps.find(({ sdkmessageprocessingstepid }) => sdkmessageprocessingstepid === id);
     if (!step || plugintracelogsetting !== 2) return;
@@ -366,7 +367,9 @@ export function click(
         createdon: now,
         performanceexecutionstarttime: now,
         // In Dataverse only the helper can read it.
-        profile: step.enablepluginprofiler ? JSON.stringify({ message, inputs: targetOf(message, table, CONTOSO, [phone]) }) : null,
+        profile: step.enablepluginprofiler
+            ? btoa(JSON.stringify({ message, inputs: targetOf(message, table, CONTOSO, [phone]), ...(isOfTrial && { within: "plugkit_Run" }) }))
+            : null,
     });
 }
 

@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import type { DataverseClient } from "../../core/ports";
 import { STAGES, type Stage } from "../../core/steps";
 import { loadTables, type Table } from "../../core/tables";
-import type { Draft } from "../draft";
+import type { Draft } from "../../app/draft";
 import { useMessages } from "../i18n";
 import { useQuery, type Query } from "../query";
 import { ProblemNote } from "./InputFields";

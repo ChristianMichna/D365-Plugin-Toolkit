@@ -58,8 +58,8 @@ the plug-in runs without the operation itself, with the parameters it is given.
 
 ### Run with breakpoints
 
-"Start with breakpoints" runs the same code on your computer instead of in the sandbox. It stops before every line you mark with a click next
-to its number, or in the first line when you have marked none, and where you step to. The keys are those of Visual Studio: F5 goes on, F10 to the next line, F11
+Mark lines with a click on their number. The next start then runs the same code on your computer instead of in the sandbox, and stops before each of them, and
+where you step to. The keys are those of Visual Studio: F5 goes on, F10 to the next line, F11
 into a call, Shift+F11 out of it, and Shift+F5 ends the run.
 While it waits you see the open calls and all variables, and can look back at every line before. At the end there is a recording like after any other run.
 
@@ -83,7 +83,8 @@ An AI cannot start such a run: PPTB starts programs only for a window.
 
 While you wait for a real click, Dataverse records the calls of the step the way it does for Microsoft's own profiler: the tool marks the step
 (`enablepluginprofiler`) and turns on the plug-in trace log of the whole environment, for which your user needs the privilege to change its settings. Both are
-put back as soon as a call is there, when you stop, or after ten minutes.
+put back when you stop, look at something else, or no call has come for ten minutes. Until then the tool goes on waiting, and runs each new call with your code.
+Calls that a trial of the tool sets off itself are left out.
 
 - If the window was closed before that, the next window of the tool for this environment does it. That also ends the wait of a window that is still open, which
   then says so.

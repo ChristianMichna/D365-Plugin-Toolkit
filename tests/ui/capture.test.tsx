@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor, within } from "@testing-library/
 import { expect, test } from "vitest";
 import { click as clickInApp, type FakeWorld } from "../../src/adapters/fake/demoWorld";
 import { App } from "../../src/ui/App";
-import { inputs, openProject, result, value } from "../support/openWindow";
+import { inputs, openProject, result, runs, value } from "../support/openWindow";
 
 const STEP = "6f1c2a40-0000-4000-8000-0000000057e0";
 /** The window looks every two seconds. */
@@ -16,6 +16,19 @@ async function openWaiting(change?: (world: FakeWorld) => void) {
     // There is nothing to start yet.
     expect(screen.getByRole("button", { name: "Aufruf erneut starten" })).toBeDisabled();
     return opened;
+}
+
+/** Until the function is called, everything the tool runs stays on its way. */
+function holdRuns({ actions }: Pick<Awaited<ReturnType<typeof openWaiting>>["host"], "actions">) {
+    const { execute } = actions;
+    let goOn = () => {};
+    const held = new Promise<void>((resolve) => (goOn = resolve));
+    let started = 0;
+    actions.execute = (...order) => {
+        started++;
+        return held.then(() => execute(...order));
+    };
+    return { isStarted: () => started > 0, goOn: () => act(() => Promise.resolve(goOn())) };
 }
 
 const calls = () => inputs().getAllByRole("button", { name: /ausgelöst/i });
@@ -59,6 +72,50 @@ test("runs the new code with every real call by itself, and the newest does not 
     await waitFor(() => expect(world.plugintracelogsetting).toBe(0), SOON);
 }, 20_000);
 
+test("what the user looks at stays in view while a real call is on its way", async () => {
+    const { world, host, click, choose } = await openWaiting();
+    const { isStarted, goOn } = holdRuns(host);
+    clickInApp(world, STEP);
+    await waitFor(() => expect(isStarted()).toBe(true), SOON);
+    // Nobody has started that one.
+    expect(result().getByRole("heading", { name: "Noch nicht gelaufen" })).toBeVisible();
+    await click("Selbst eingeben");
+    await goOn();
+    expect(await screen.findByRole("button", { name: "Frühere Läufe" })).toBeVisible();
+    expect(result().getByRole("heading", { name: "Noch nicht gelaufen" })).toBeVisible();
+    await choose(/^CleanPhone/);
+    expect(screen.getByRole("heading", { name: "CleanPhone" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Frühere Läufe" })).toBeNull();
+}, 15_000);
+
+test("says why a real call could not run, and lets the user start it again", async () => {
+    const { world, host, run, user } = await openWaiting();
+    const { execute } = host.actions;
+    host.actions.execute = () => Promise.reject(new Error("The sandbox is busy."));
+    clickInApp(world, STEP);
+    expect(await inputs().findByText(/The sandbox is busy/, undefined, SOON)).toBeVisible();
+    host.actions.execute = execute;
+    await user.click(calls()[0]!);
+    await run();
+    expect(world.asked).toMatchObject([{ call: world.log[0]!.profile }]);
+    expect(inputs().queryByText(/The sandbox is busy/)).toBeNull();
+}, 15_000);
+
+test("a look at the run of an earlier real call changes nothing in the environment", async () => {
+    const { world, click, user } = await openWaiting();
+    clickInApp(world, STEP);
+    await waitFor(() => expect(result().getByText(/Mit dem echten Aufruf von/)).toBeVisible(), SOON);
+    await click("Selbst eingeben");
+    await waitFor(() => expect(world.plugintracelogsetting).toBe(0), SOON);
+    await click("Frühere Läufe");
+    await user.click(runs()[0]!);
+    expect(await inputs().findByText("Wartet gerade nicht")).toBeVisible();
+    expect(calls()).toHaveLength(1);
+    expect(world.plugintracelogsetting).toBe(0);
+    await click("Wieder warten");
+    await waitFor(() => expect(world.plugintracelogsetting).toBe(2));
+}, 15_000);
+
 test("a step for every table can take a real call", async () => {
     const { world } = await openWaiting((world) => (world.steps[0]!.sdkmessagefilterid = null));
     clickInApp(world, STEP);
@@ -74,12 +131,18 @@ test("a class without a step cannot wait for a real call, and says why", async (
 });
 
 test("a call can stop at a breakpoint", async () => {
-    const { world, click } = await openWaiting();
+    const { world, click, run } = await openWaiting();
     clickInApp(world, STEP);
     await waitFor(() => expect(result().getByText(/Mit dem echten Aufruf von/)).toBeVisible(), SOON);
+    // The first one is chosen by itself, so that it can start again at once.
+    await run();
+    expect(world.asked).toHaveLength(2);
+    expect(world.asked[1]).toEqual(world.asked[0]);
     await click("Haltepunkt in Zeile 21");
     await click("Starten, hält an 1 Haltepunkt");
     expect(await screen.findByRole("heading", { name: "Angehalten in Zeile 21 von WatchAccount.cs" })).toBeVisible();
+    await click(/^Weiter/);
+    await waitFor(() => expect(result().getByText(/Mit dem echten Aufruf von.*Auf deinem Rechner/)).toBeVisible());
 }, 15_000);
 
 test("says that the log of the environment before is still on when the window gets another connection", async () => {

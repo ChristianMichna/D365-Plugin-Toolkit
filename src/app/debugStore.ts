@@ -47,79 +47,83 @@ export function createDebugStore(
     let current: { session?: DebugSession } | null = null;
     /** The last one that was started. PPTB runs one at a time, so it has to be gone before the next one. */
     let last: DebugSession | undefined;
-    return createStore<DebugState>((set, get) => ({
-        phase: "off",
-        order: null,
-        at: 0,
-        place: null,
-        ended: null,
-        breakpoints: [],
-        async start(order) {
-            if (current) return;
-            const own: { session?: DebugSession } = {};
-            current = own;
-            const isWanted = () => current === own;
-            const at = Date.now();
-            set({ phase: "starting", order, at, place: null, ended: null });
-            runs.getState().fail(null);
-            let stops = 0;
-            let exceptions = 0;
-            let sources: Record<string, Source> = {};
-            const readNew = async (recording: Recording, build: KnownBuild) => {
-                const steps = recording.steps.filter(({ file }) => !(file in sources));
-                sources = { ...sources, ...(await readSources(host.files, { ...recording, steps }, build.builtAt)) };
-                return sources;
-            };
-            try {
-                const build = await workspace.refresh();
-                await last?.end();
-                if (!isWanted()) return;
-                const session = startDebugging(host, { ...order, build, inputs: sent(order) }, get().breakpoints, {
-                    onStart: () => isWanted() && set({ phase: "running" }),
-                    onStop(stop) {
-                        const number = ++stops;
-                        const thrown = stop.recording.exceptions.slice(exceptions);
-                        exceptions = stop.recording.exceptions.length;
-                        void readNew(stop.recording, build).then((sources) => {
-                            if (isWanted() && number === stops)
-                                set({ phase: "stopped", place: { ...stop, target: order.target, build, sources, number, thrown } });
-                        });
-                    },
-                });
-                own.session = last = session;
-                const recording = await session.done;
-                const read = await readNew(recording, build);
-                if (!isWanted()) return;
-                get().end();
-                set({ ended: null });
-                runs.getState().add({ ...order, keep: false, at, build, recording, sources: read, stops });
-            } catch (error) {
-                if (!isWanted()) return;
-                get().end();
-                set({ ended: null });
-                runs.getState().fail(failureOf(error));
-                // Somebody else may have removed or updated the helper.
-                await workspace.checkHelper();
-            }
-        },
-        resume(how) {
-            if (get().phase !== "stopped") return;
-            set({ phase: "running" });
-            current?.session?.resume(how);
-        },
-        toggle(breakpoint) {
-            const { breakpoints } = get();
-            const others = breakpoints.filter((each) => !isSame(each, breakpoint));
-            const changed = others.length < breakpoints.length ? others : [...breakpoints, breakpoint];
-            set({ breakpoints: changed });
-            current?.session?.stopAt(changed);
-        },
-        end() {
-            const session = current?.session;
+    return createStore<DebugState>((set, get) => {
+        const finish = () => {
             current = null;
-            const { order } = get();
-            set({ phase: "off", order: null, place: null, ended: order && { target: order.target, at: Date.now() } });
-            void session?.end().catch((error: unknown) => runs.getState().fail(failureOf(error)));
-        },
-    }));
+            set({ phase: "off", order: null, place: null });
+        };
+        return {
+            phase: "off",
+            order: null,
+            at: 0,
+            place: null,
+            ended: null,
+            breakpoints: [],
+            async start(order) {
+                if (current) return;
+                const own: { session?: DebugSession } = {};
+                current = own;
+                const isWanted = () => current === own;
+                const at = Date.now();
+                set({ phase: "starting", order, at, place: null, ended: null });
+                runs.getState().fail(null);
+                let stops = 0;
+                let exceptions = 0;
+                let sources: Record<string, Source> = {};
+                const readNew = async (recording: Recording, build: KnownBuild) => {
+                    const steps = recording.steps.filter(({ file }) => !(file in sources));
+                    sources = { ...sources, ...(await readSources(host.files, { ...recording, steps }, build.builtAt)) };
+                    return sources;
+                };
+                try {
+                    const build = await workspace.refresh();
+                    await last?.end();
+                    if (!isWanted()) return;
+                    const session = startDebugging(host, { ...order, build, inputs: sent(order) }, get().breakpoints, {
+                        onStart: () => isWanted() && set({ phase: "running" }),
+                        onStop(stop) {
+                            const number = ++stops;
+                            const thrown = stop.recording.exceptions.slice(exceptions);
+                            exceptions = stop.recording.exceptions.length;
+                            void readNew(stop.recording, build).then((sources) => {
+                                if (isWanted() && number === stops)
+                                    set({ phase: "stopped", place: { ...stop, target: order.target, build, sources, number, thrown } });
+                            });
+                        },
+                    });
+                    own.session = last = session;
+                    const recording = await session.done;
+                    const read = await readNew(recording, build);
+                    if (!isWanted()) return;
+                    finish();
+                    runs.getState().add({ ...order, keep: false, at, build, recording, sources: read, stops });
+                } catch (error) {
+                    if (!isWanted()) return;
+                    finish();
+                    runs.getState().fail(failureOf(error));
+                    // Somebody else may have removed or updated the helper.
+                    await workspace.checkHelper();
+                }
+            },
+            resume(how) {
+                if (get().phase !== "stopped") return;
+                set({ phase: "running" });
+                current?.session?.resume(how);
+            },
+            toggle(breakpoint) {
+                const { breakpoints } = get();
+                const others = breakpoints.filter((each) => !isSame(each, breakpoint));
+                const changed = others.length < breakpoints.length ? others : [...breakpoints, breakpoint];
+                set({ breakpoints: changed });
+                current?.session?.stopAt(changed);
+            },
+            end() {
+                const session = current?.session;
+                const { order } = get();
+                finish();
+                if (order) set({ ended: { target: order.target, at: Date.now() } });
+                void session?.end().catch((error: unknown) => runs.getState().fail(failureOf(error)));
+            },
+        };
+    });
 }

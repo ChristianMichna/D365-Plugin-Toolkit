@@ -59,6 +59,20 @@ test("hands over each call that comes in until the user stops it, but none from 
     expect(store.getState().calls).toMatchObject({ value: [{ error: null }, { error: "The phone number is not complete." }, { error: "From before." }] });
 });
 
+test("what a trial sets off itself is no real call, and gives no new time", async () => {
+    vi.useFakeTimers();
+    const { world, store, isWaiting, came } = await openCapture();
+    const done = store.getState().wait();
+    await isWaiting();
+    for (let minute = 0; minute < 11; minute++) {
+        click(world, STEP, null, { depth: 2, isOfTrial: true });
+        await vi.advanceTimersByTimeAsync(60_000);
+    }
+    await done;
+    expect(came).toEqual([]);
+    expect(store.getState()).toMatchObject({ isOver: true, calls: { value: [] } });
+});
+
 test("waits again after the settings of the wait before are back, but not when the user has left", async () => {
     vi.useFakeTimers();
     const { store, settings, isWaiting } = await openCapture();
@@ -113,7 +127,7 @@ test.each(["sdkmessageprocessingstep", "organization"])("puts everything back wh
     const done = store.getState().wait();
     await vi.advanceTimersByTimeAsync(65_000);
     await done;
-    expect(store.getState()).toMatchObject({ phase: "off", isBack: false, failure: { reason: "timeLimit" }, leftOn: { reason: "timeLimit" } });
+    expect(store.getState()).toMatchObject({ phase: "off", failure: { reason: "timeLimit" }, leftOn: { reason: "timeLimit" } });
     await vi.advanceTimersByTimeAsync(10_000);
     expect(settings()).toEqual({ log: 0, isMarked: false });
     expect(store.getState().leftOn).toBeNull();
@@ -184,7 +198,7 @@ test("keeps the warning while the settings are not back, whatever the user tries
     await next.getState().open(STEP);
     await next.getState().wait();
     expect(settings()).toEqual({ log: 2, isMarked: true });
-    expect(next.getState()).toMatchObject({ phase: "off", isBack: false, failure: { message: "No answer." }, leftOn: { message: "No answer." } });
+    expect(next.getState()).toMatchObject({ phase: "off", failure: { message: "No answer." }, leftOn: { message: "No answer." } });
     host.actions.update = update;
     await next.getState().restore();
     expect(settings()).toEqual({ log: 0, isMarked: false });
@@ -239,7 +253,7 @@ test("does not say that the settings are back when only an earlier try has put t
     store.getState().stop();
     await vi.advanceTimersByTimeAsync(3000);
     await done;
-    expect(store.getState()).toMatchObject({ isBack: false, leftOn: { message: "No answer." } });
+    expect(store.getState()).toMatchObject({ leftOn: { message: "No answer." } });
 });
 
 test("does not say so either when the settings are now those of another window", async () => {
@@ -257,7 +271,7 @@ test("does not say so either when the settings are now those of another window",
     await vi.advanceTimersByTimeAsync(3000);
     await done;
     expect(settings()).toEqual({ log: 2, isMarked: true });
-    expect(store.getState()).toMatchObject({ phase: "off", isBack: false });
+    expect(store.getState()).toMatchObject({ phase: "off" });
 });
 
 test("a step that somebody else has marked stays so", async () => {
@@ -280,7 +294,7 @@ test("a window says so when another one ends its wait, and leaves the wait of th
     const othersDone = other.getState().wait();
     await vi.advanceTimersByTimeAsync(5000);
     await done;
-    expect(store.getState()).toMatchObject({ phase: "off", isBack: false, failure: { reason: "endedElsewhere" } });
+    expect(store.getState()).toMatchObject({ phase: "off", failure: { reason: "endedElsewhere" } });
     expect(other.getState().phase).toBe("waiting");
     expect(settings()).toEqual({ log: 2, isMarked: true });
     other.getState().stop();
@@ -305,7 +319,7 @@ test("a query without an answer now and then does not end the wait", async () =>
     store.getState().stop();
     await vi.advanceTimersByTimeAsync(3000);
     await done;
-    expect(store.getState()).toMatchObject({ failure: null, isBack: true, calls: { value: [{}] } });
+    expect(store.getState()).toMatchObject({ failure: null, calls: { value: [{}] } });
 });
 
 test("a setting somebody else has changed in the meantime stays", async () => {

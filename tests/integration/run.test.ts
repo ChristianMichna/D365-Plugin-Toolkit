@@ -112,13 +112,19 @@ test("runs what is built last, and says that the code has changed since", async 
 });
 
 test("finds the code of a class before anything has run", async () => {
-    const { host, workspace } = await openRuns();
+    const { host, workspace, world } = await openRuns();
     const { build } = workspace.getState();
     if (build.status !== "ready") throw new Error("not ready");
     const found = await findCode(host.files, build.value, "Contoso.Sales.ApproveOpportunity");
     expect(found?.file).toBe(SOURCE);
     expect(found?.source.lines[5]).toContain("class ApproveOpportunity");
     expect(await findCode(host.files, build.value, "Contoso.Sales.Unknown")).toBeNull();
+    // The same name can stand in another namespace, and a class inside of another one.
+    const other = SOURCE.replace("ApproveOpportunity", "Approve");
+    world.files.set(SOURCE.replace("ApproveOpportunity", "Steps"), { text: "namespace Contoso.Old;\nclass Outer { class Approve { } }", changedAt: 1 });
+    world.files.set(other, { text: "// class Approve\nnamespace Contoso.Sales\n{\n    class Outer\n    {\n        class Approve { }\n    }\n}", changedAt: 1 });
+    expect((await findCode(host.files, build.value, "Contoso.Sales.Outer+Approve"))?.file).toBe(other);
+    expect((await findCode(host.files, build.value, "Contoso.Old.Outer+Approve"))?.file).toBe(SOURCE.replace("ApproveOpportunity", "Steps"));
 });
 
 test("real calls run one after the other, and only the first one shows itself", async () => {
@@ -126,7 +132,7 @@ test("real calls run one after the other, and only the first one shows itself", 
     const { target } = await start(WORKING);
     const call = (id: string) => ({
         ...{ id, at: 0, message: "", table: null, save: "", depth: 1, error: null },
-        recorded: JSON.stringify({ message: "con_ApproveOpportunity", inputs: [{ value: WORKING }] }),
+        recorded: btoa(JSON.stringify({ message: "con_ApproveOpportunity", inputs: [{ value: WORKING }] })),
     });
     const follow = (id: string, isInView = true) => store.getState().follow({ target, inputs: [], record: null, call: call(id) }, () => isInView);
     // The user starts one at the same time.

@@ -4,31 +4,26 @@ import { bindToEnvironment } from "../app/boundHost";
 import { createCaptureStore, type CaptureState } from "../app/captureStore";
 import { createCaseStore } from "../app/caseStore";
 import { createDebugStore } from "../app/debugStore";
-import { createRunStore, earlierRuns, isOfTarget, isSameInput, keyOf as orderKey, type Attempt, type Run } from "../app/runStore";
+import { createDeskStore } from "../app/deskStore";
+import { undescribed } from "../app/draft";
+import { createRunStore, isOfTarget } from "../app/runStore";
+import { workOf } from "../app/work";
 import { createWorkspaceStore, type WorkspaceHost } from "../app/workspaceStore";
 import type { KnownBuild } from "../core/build";
-import type { RealCall } from "../core/capture";
-import { caseTarget } from "../core/cases";
 import type { Environment, ProjectFiles } from "../core/ports";
-import { findCode, idOf, nameOf, prepare, targetsOf, type Target } from "../core/run";
-import { triggerOf } from "../core/steps";
+import { findCode, nameOf, targetsOf, type Target } from "../core/run";
 import { recordUrl } from "../core/webApi";
-import { caseInView, isCurrent, knownCases, type KnownCase } from "./cases";
+import { knownCases } from "./cases";
 import { AiGuide } from "./components/AiGuide";
-import { CaseBox } from "./components/CaseBox";
-import { CaseList } from "./components/CaseList";
-import { CompareView } from "./components/CompareView";
 import { Header } from "./components/Header";
-import { History } from "./components/History";
 import { Icon } from "./components/Icon";
-import { InputPanel } from "./components/InputPanel";
 import { FailureNote } from "./components/LoadState";
 import { PluginBar } from "./components/PluginBar";
-import { RunPanel, type ClassCode } from "./components/RunPanel";
+import type { ClassCode } from "./components/RunPanel";
 import { Setup } from "./components/Setup";
 import { StepFacts } from "./components/StepFacts";
 import { TriggerFields } from "./components/TriggerFields";
-import { asDescribed, draftFor, keyOf, NEW_DRAFT, undescribed, type Draft } from "./draft";
+import { Workspace } from "./components/Workspace";
 import { CATALOGS, MessagesContext, useMessages, type Locale } from "./i18n";
 
 export const LANGUAGE = "language";
@@ -48,6 +43,7 @@ function createStores(host: WorkspaceHost) {
         capture,
         debug: createDebugStore(host, workspace.getState(), runs),
         cases: createCaseStore(host.localStore, workspace),
+        desk: createDeskStore(),
         client: host.client,
         onConnectionChange: host.onConnectionChange,
     };
@@ -119,17 +115,7 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     const cases = useStore(stores.cases);
     const capture = useStore(stores.capture);
     const debug = useStore(stores.debug);
-    /** The user can look at something else while the code waits. */
-    const [isDebugInView, setDebugInView] = useState(false);
-    const [selected, setSelected] = useState<Target | null>(null);
-    const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-    /** The saved inputs the user has opened last. */
-    const [opened, setOpened] = useState<string | null>(null);
-    /** Where the user has tried to start, so that problems show from now on. */
-    const [checked, setChecked] = useState<string | null>(null);
-    /** The user wants to change data for good, for this one run. */
-    const [isConfirmed, setConfirmed] = useState(false);
-    const [isHistoryOpen, setHistoryOpen] = useState(false);
+    const desk = useStore(stores.desk);
     const formId = useId();
     const [isSetup, setSetup] = useState(false);
     const m = useMessages();
@@ -171,108 +157,52 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
     useEffect(() => void stores.cases.getState().load(), [stores, environment, assembly]);
     const areCallersKnown = workspace.callers.status === "ready" || workspace.callers.status === "failed";
     const isReady = helper.status === "ready" && helper.value.kind === "ready" && build !== null && !isSetup;
-    // A class that nothing called may have got a Custom API or a step since.
-    const target =
-        targets.find((each) => selected && idOf(each) === idOf(selected)) ??
-        targets.find(({ className }) => className === selected?.className) ??
-        targets[0] ??
-        null;
-    const draft = target ? draftFor(target, drafts) : NEW_DRAFT;
-    /** The target with what the user has described for it. */
-    const tried = target && asDescribed(target, draft);
-    const setDraft = (changed: Draft) => {
-        if (target) setDrafts({ ...drafts, [keyOf(target)]: changed });
-    };
     const ofProject = runs.runs.filter((run) => run.build.assembly === build?.assembly);
     const runsOf = (of: Target) => ofProject.filter((run) => isOfTarget(run, of));
-    const ofTarget = target ? runsOf(target) : [];
-    const shown = ofTarget.find(({ id }) => id === runs.shown) ?? null;
-    const earlier = shown ? earlierRuns(ofTarget, shown) : [];
-    /** The same with the build before. What a correction has done shows between the two. */
-    const before = shown && (earlier.find((run) => isSameInput(run, shown) && run.build.builtAt !== shown.build.builtAt) ?? null);
-    const compared = earlier.find(({ id }) => id === runs.comparedWith) ?? null;
-    const isDebugShown = isDebugInView && debug.phase !== "off";
+    const work = workOf(targets, desk, ofProject, runs);
+    const isDebugShown = desk.isDebugInView && debug.phase !== "off";
 
-    const code = useCode(host.files, build, target?.className ?? null);
-    const files = new Set([...(code ? [code.file] : []), ...Object.keys(shown?.sources ?? {})]);
+    const code = useCode(host.files, build, work?.target.className ?? null);
+    const files = new Set([...(code ? [code.file] : []), ...Object.keys(work?.shown?.sources ?? {})]);
     /** Those the user can see. One in the file of another class would only surprise. */
-    const stops = draft.keep ? 0 : debug.breakpoints.filter(({ file }) => files.has(file)).length;
+    const stops = work?.draft.keep ? 0 : debug.breakpoints.filter(({ file }) => files.has(file)).length;
 
     const known =
         cases.cases.status === "ready" && build
             ? knownCases(cases.cases.value, targets, workspace.callers.status === "ready", runs.attempts, build.builtAt)
             : [];
-    const order = tried && { target: tried, inputs: draft.inputs, record: draft.record, call: draft.isReal ? draft.call : null };
-    const key = order && orderKey(order);
-    const problems = order && !draft.isReal ? prepare(order.target, order.inputs, order.record?.id ?? null).problems : {};
-    const isWrong = Object.keys(problems).length > 0;
-    const isChecked = target !== null && checked === keyOf(target);
-    const inView = order && key && !draft.isReal ? caseInView(known, opened, order.target, key) : null;
-    const attempt = runs.attempts[key ?? ""];
-    const isSame = shown !== null && orderKey(shown) === key;
-    // On the computer of the user .NET writes some values in another way, so only a run in the environment says what to expect.
-    const outcome = attempt && tried && build && isCurrent(attempt, tried, build.builtAt) ? attempt.outcome : null;
-    const lastRun = ofTarget.find(({ id }) => id === attempt?.run);
-    const attemptOf = (call: RealCall): Attempt | undefined => (tried ? runs.attempts[orderKey({ target: tried, inputs: [], record: null, call })] : undefined);
-
-    const select = (each: Target) => {
-        setDebugInView(false);
-        setConfirmed(false);
-        setSelected(each);
-        setOpened(null);
-        runs.show(runsOf(each)[0]?.id ?? null);
-    };
-    // The first real call has opened itself, so it is the one that is chosen.
-    const followed = draft.isReal && !draft.call ? shown?.call : null;
-    const call = draft.call ?? followed ?? null;
-    const canStart = !runs.current && !(draft.isReal && !call) && !(draft.keep && !isConfirmed) && !(stops > 0 && debug.phase !== "off");
+    const canStart =
+        work !== null &&
+        !runs.current &&
+        !(work.draft.isReal && !work.call) &&
+        !(work.draft.keep && !work.isConfirmed) &&
+        !(stops > 0 && debug.phase !== "off");
     const start = () => {
         // The Enter key gets here without the button.
-        if (!target || !order || !canStart) return;
-        setChecked(keyOf(target));
-        if (isWrong) return;
-        // For this one run only.
-        setConfirmed(false);
-        if (!stops) return void runs.start({ ...order, keep: draft.keep });
-        setDebugInView(true);
-        void debug.start({ ...order, keep: false });
+        if (!canStart) return;
+        const { target, order, draft } = work;
+        desk.check(target);
+        if (work.isWrong) return;
+        desk.begin(stops > 0);
+        if (stops) void debug.start({ ...order, keep: false });
+        else void runs.start({ ...order, keep: draft.keep });
     };
-    /** Its inputs come back with it, so that both sides belong together. */
-    const showRun = ({ id, target: of, inputs, record, call = null }: Run) => {
-        if (!target) return;
-        const trigger = triggerOf(of.step) ?? draft.trigger;
-        // A run that keeps its data is only started after the user has said so again.
-        setDraft({ inputs, record, call, trigger: target.api || target.step || of.step ? trigger : null, isReal: call !== null, keep: false });
-        setDebugInView(false);
-        setOpened(null);
-        setConfirmed(false);
-        runs.show(id);
+    const select = (target: Target) => {
+        desk.show(target);
+        runs.show(runsOf(target)[0]?.id ?? null);
     };
-    const openCase = ({ testCase, order, key }: KnownCase) => {
-        if (!order) return;
-        const { target: of, trigger } = undescribed(order.target);
-        setDrafts({ ...drafts, [keyOf(of)]: { ...NEW_DRAFT, inputs: order.typed, record: testCase.record, trigger } });
-        setSelected(of);
-        setDebugInView(false);
-        setConfirmed(false);
-        setOpened(testCase.id);
-        const last = runs.attempts[key ?? ""]?.run ?? runsOf(of)[0]?.id;
-        runs.show(last ?? null);
-    };
-    const openCall = (call: RealCall) => {
-        setDraft({ ...draft, call });
-        setDebugInView(false);
-        const run = attemptOf(call)?.run;
-        if (run != null) runs.show(run);
-    };
-    const runAll = () =>
-        void runs.startAll(
-            known.flatMap(({ order, testCase }) => (order?.isFit ? [{ target: order.target, inputs: order.typed, record: testCase.record }] : [])),
-        );
     const openRecord = async (table: string, id: string) => {
         if (environment) await host.openPage(recordUrl(environment.address, table, id));
     };
-    const label = runs.current ? m.form.running : draft.keep ? m.form.startKeep : stops ? m.debug.start(stops) : draft.isReal ? m.calls.again : m.form.start;
+    const startLabel = runs.current
+        ? m.form.running
+        : work?.draft.keep
+          ? m.form.startKeep
+          : stops
+            ? m.debug.start(stops)
+            : work?.draft.isReal
+              ? m.calls.again
+              : m.form.start;
     const next = debug.place?.recording.steps[debug.place.open[0]?.step ?? -1];
     return (
         <div className="app">
@@ -291,25 +221,25 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                         onFindCallers={() => void workspace.findCallers()}
                         environment={environment?.name ?? ""}
                         targets={targets}
-                        selected={areCallersKnown ? target : null}
-                        isAsking={!selected && targets.length > 1}
-                        tried={tried}
-                        keep={draft.keep}
+                        selected={areCallersKnown ? (work?.target ?? null) : null}
+                        isAsking={!desk.selected && targets.length > 1}
+                        tried={work?.tried ?? null}
+                        keep={work?.draft.keep ?? false}
                         lastRunOf={(of) => runsOf(of)[0]}
                         onSelect={select}
-                        isTriggerOpen={target !== null && !target.api && !target.step && tried?.step?.table === null}
+                        isTriggerOpen={work !== null && !work.target.api && !work.target.step && work.tried.step?.table === null}
                         trigger={
-                            tried && (
+                            work && (
                                 <div className="when-details">
-                                    {!target.step && (
+                                    {!work.target.step && (
                                         <TriggerFields
                                             client={stores.client}
-                                            draft={draft}
-                                            isTableMissing={isChecked && problems.table === "trigger"}
-                                            onDraft={setDraft}
+                                            draft={work.draft}
+                                            isTableMissing={work.isChecked && work.problems.table === "trigger"}
+                                            onDraft={(draft) => desk.enter(work.target, draft)}
                                         />
                                     )}
-                                    {tried.step && tried.step.table !== null && <StepFacts step={tried.step} draft={draft} />}
+                                    {work.tried.step && work.tried.step.table !== null && <StepFacts step={work.tried.step} draft={work.draft} />}
                                 </div>
                             )
                         }
@@ -318,16 +248,13 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                             <button
                                 type="button"
                                 className="button"
-                                onClick={() => {
-                                    if (debug.order) setSelected(undescribed(debug.order.target).target);
-                                    setDebugInView(true);
-                                }}
+                                onClick={() => debug.order && desk.show(undescribed(debug.order.target).target, { isDebugInView: true })}
                             >
                                 <Icon name={debug.phase === "stopped" ? "pause" : "play"} />
                                 {next && debug.phase === "stopped" ? m.debug.waits(nameOf(debug.order.target), next.line) : m.debug.running}
                             </button>
                         )}
-                        {target && areCallersKnown && (
+                        {work && areCallersKnown && (
                             <button
                                 type="submit"
                                 form={formId}
@@ -336,109 +263,31 @@ function Workbench({ host, locale, onLocale, leftOn, onMoved }: Props) {
                                 disabled={!canStart}
                             >
                                 <Icon name="play" />
-                                {label}
+                                {startLabel}
                             </button>
                         )}
                     </PluginBar>
-                    {target && tried && areCallersKnown && (
-                        <div className="workspace">
-                            <InputPanel
-                                id={formId}
-                                target={tried}
-                                client={stores.client}
-                                environment={environment?.name ?? ""}
-                                draft={draft}
-                                problems={isChecked ? problems : {}}
-                                isConfirmed={isConfirmed}
-                                onDraft={(changed) => {
-                                    setDraft(changed);
-                                    if (changed.keep !== draft.keep) setConfirmed(false);
-                                }}
-                                onConfirm={setConfirmed}
-                                onOpenRecord={openRecord}
-                                onStart={start}
-                                capture={capture}
-                                attemptOf={attemptOf}
-                                runs={ofTarget}
-                                call={call}
-                                onCall={openCall}
-                            >
-                                <CaseList
-                                    store={cases}
-                                    cases={known}
-                                    selected={inView}
-                                    changed={workspace.changed}
-                                    canRun={runs.current === null && known.some(({ order }) => order?.isFit)}
-                                    isRunning={runs.current !== null}
-                                    className={target.className}
-                                    onOpen={openCase}
-                                    onRunAll={runAll}
-                                >
-                                    {order && cases.cases.status === "ready" && (
-                                        <CaseBox
-                                            key={key}
-                                            store={cases}
-                                            order={isWrong ? null : { of: caseTarget(order.target), inputs: order.inputs, record: order.record }}
-                                            outcome={outcome}
-                                            known={inView}
-                                            isChanged={inView?.key !== key || !inView.order?.isFit}
-                                            names={known.map(({ testCase }) => testCase.name)}
-                                            onShowRun={outcome && lastRun && lastRun !== shown ? () => runs.show(lastRun.id) : null}
-                                        />
-                                    )}
-                                </CaseList>
-                            </InputPanel>
-                            {shown && compared && !isDebugShown ? (
-                                <CompareView
-                                    before={compared}
-                                    after={shown}
-                                    earlier={earlier}
-                                    failure={runs.failure}
-                                    onBefore={(run) => runs.show(shown.id, run.id)}
-                                    onBack={() => runs.show(shown.id)}
-                                />
-                            ) : (
-                                <RunPanel
-                                    run={shown}
-                                    isStale={!isSame && !followed}
-                                    isNewBuild={earlier[0] !== undefined && earlier[0].build.builtAt !== shown?.build.builtAt}
-                                    before={before}
-                                    onCompare={(run) => shown && runs.show(shown.id, run.id)}
-                                    isBeforeEnded={debug.ended !== null && idOf(debug.ended.target) === idOf(target) && debug.ended.at > (shown?.at ?? 0)}
-                                    isRunning={runs.current !== null}
-                                    isDebugged={isDebugShown}
-                                    debug={debug}
-                                    onOpenRecord={openRecord}
-                                    code={code}
-                                    failure={runs.failure}
-                                    environment={environment?.name ?? ""}
-                                    stops={stops}
-                                    actions={
-                                        ofTarget.length > 0 && (
-                                            <button
-                                                type="button"
-                                                className="button bare"
-                                                aria-expanded={isHistoryOpen}
-                                                onClick={() => setHistoryOpen(!isHistoryOpen)}
-                                            >
-                                                <Icon name="history" />
-                                                {m.list.runs}
-                                            </button>
-                                        )
-                                    }
-                                >
-                                    {isHistoryOpen && (
-                                        <History
-                                            runs={ofTarget}
-                                            shown={shown}
-                                            earlier={earlier}
-                                            onShow={showRun}
-                                            onCompare={(run) => shown && runs.show(shown.id, run.id)}
-                                        />
-                                    )}
-                                </RunPanel>
-                            )}
-                        </div>
+                    {work && areCallersKnown && (
+                        <Workspace
+                            work={work}
+                            desk={desk}
+                            runs={runs}
+                            ofProject={ofProject}
+                            debug={debug}
+                            isDebugShown={isDebugShown}
+                            capture={capture}
+                            cases={cases}
+                            known={known}
+                            client={stores.client}
+                            build={build}
+                            environment={environment?.name ?? ""}
+                            code={code}
+                            stops={stops}
+                            changed={workspace.changed}
+                            formId={formId}
+                            onStart={start}
+                            onOpenRecord={openRecord}
+                        />
                     )}
                 </>
             ) : (

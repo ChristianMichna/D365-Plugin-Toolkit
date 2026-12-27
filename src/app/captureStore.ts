@@ -14,16 +14,14 @@ export interface CaptureState {
     phase: "off" | "starting" | "waiting" | "ending";
     /** Nothing of this tool is on in the environment, as far as its notes on this computer say. */
     isClean: boolean;
-    /** The tool has waited, and the settings of the environment are as before. */
-    isBack: boolean;
     /** Nobody has set the step off for so long that the tool does not wait any more. */
     isOver: boolean;
     /** Why there is nothing to wait for. */
     failure: Failure | null;
     /** Why the settings of the environment are not back yet. */
     leftOn: Failure | null;
-    /** Shows the calls of another step. */
-    open: (step: string) => Promise<void>;
+    /** Shows the calls of a step. Null when the user looks at something else, which ends the wait. */
+    open: (step: string | null) => Promise<void>;
     /** Until the user stops it, or nothing comes any more. */
     wait: () => Promise<void>;
     stop: () => void;
@@ -59,6 +57,8 @@ export function createCaptureStore(
         const { place } = workspace.getState();
         return (place.status === "ready" && place.value.environment?.address) || "";
     };
+    /** The calls of a step that was just opened, so that a wait does not ask for them again. */
+    let listed: Promise<RealCall[]> | null = null;
     return createStore<CaptureState>((set, get) => {
         const load = async (step: string): Promise<RealCall[]> => {
             const calls = await within(QUERY_LIMIT_MS, loadRealCalls(host.client, step));
@@ -80,15 +80,15 @@ export function createCaptureStore(
             const ids = await within(QUERY_LIMIT_MS, loadRealCallIds(host.client, step));
             if (ids.every((id) => known.has(id))) return false;
             const added = (await load(step)).filter(({ id }) => !known.has(id));
-            for (const call of added.reverse()) {
-                known.add(call.id);
-                onCall(step, call);
-            }
+            // Also those of trials, which are not among the calls.
+            for (const id of [...ids, ...added.map(({ id }) => id)]) known.add(id);
+            for (const call of added.reverse()) onCall(step, call);
             return added.length > 0;
         };
         const waitFor = async (step: string, wait: string) => {
             let until = Date.now() + LONGEST_WAIT_MS;
-            const known = new Set((await load(step)).map(({ id }) => id));
+            const known = new Set((await (listed ?? load(step))).map(({ id }) => id));
+            listed = null;
             await within(
                 QUERY_LIMIT_MS,
                 inTurn(() => startCapture(host, address(), step, wait)),
@@ -113,14 +113,15 @@ export function createCaptureStore(
             calls: { status: "idle" },
             phase: "off",
             isClean: false,
-            isBack: false,
             isOver: false,
             failure: null,
             leftOn: null,
             async open(step) {
                 get().stop();
-                set({ step, calls: { status: "loading" }, isBack: false, isOver: false, failure: null });
-                const calls = await loaded(QUERY_LIMIT_MS, load(step));
+                set({ step, calls: { status: step ? "loading" : "idle" }, isOver: false, failure: null });
+                listed = step ? load(step) : null;
+                if (!listed) return;
+                const calls = await loaded(QUERY_LIMIT_MS, listed);
                 if (calls.status === "failed" && get().step === step) set({ calls });
             },
             async wait() {
@@ -130,13 +131,12 @@ export function createCaptureStore(
                 await ended;
                 if (own !== turn) return;
                 const work = async () => {
-                    set({ phase: "starting", isClean: false, isBack: false, isOver: false, failure: null });
+                    set({ phase: "starting", isClean: false, isOver: false, failure: null });
                     const wait = crypto.randomUUID();
                     await waitFor(step, wait).catch((error: unknown) => get().step === step && set({ failure: failureOf(error) }));
                     set({ phase: "ending" });
                     await putBack(wait);
-                    const { isClean, failure } = get();
-                    set({ phase: "off", isBack: isClean && !failure && get().step === step });
+                    set({ phase: "off" });
                 };
                 await (ended = work());
             },

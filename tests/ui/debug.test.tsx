@@ -131,6 +131,21 @@ test("the user can look at something else while the code waits", async () => {
     await expect.poll(() => host.localPrograms()).toBe(0);
 });
 
+test("who has confirmed to keep data has to do it again after a look at another class", async () => {
+    const { choose, click, user } = await openWithBreakpoint();
+    await click(START);
+    await stopped(10);
+    await choose(/^PlanVisit/);
+    await user.click(screen.getByRole("checkbox", { name: "Daten behalten" }));
+    await user.click(screen.getByRole("checkbox", { name: /„Contoso“ dauerhaft ändern/ }));
+    const keep = () => bar().getByRole("button", { name: "Ausführen und Daten behalten" });
+    expect(keep()).toBeEnabled();
+    await click("ApproveOpportunity hält in Zeile 10");
+    await stopped(10);
+    await choose(/^PlanVisit/);
+    expect(keep()).toBeDisabled();
+});
+
 test("another connection ends the run, and the code asks nothing of the new environment", async () => {
     const { click, host, world } = await openWithBreakpoint();
     await click(START);

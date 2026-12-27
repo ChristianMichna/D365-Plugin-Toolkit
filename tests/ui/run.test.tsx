@@ -101,6 +101,37 @@ test("says that the code is newer than the build", async () => {
     expect(screen.getByText(/nach dem Build geändert/)).toBeVisible();
 });
 
+test("says which lines did not run, but only when the recording knows all of them", async () => {
+    const { start, world } = await openProject();
+    await start("Framework 2027");
+    expect(line(18)).toContain("nicht gelaufen");
+    expect(line(14)).not.toContain("nicht gelaufen");
+    const run = world.runs.find(({ className, recording }) => className.endsWith("ApproveOpportunity") && recording.includes("NullReference"))!;
+    const recording = JSON.parse(run.recording) as { events: unknown[][] };
+    recording.events.splice(-1, 0, ["skip", 900]);
+    run.recording = JSON.stringify(recording);
+    await start("Framework 2027");
+    expect(screen.getByText(/900/)).toBeVisible();
+    expect(line(18)).not.toContain("nicht gelaufen");
+});
+
+test("shows the class that is run when there is another one in its file", async () => {
+    const { click } = await openProject((world) => {
+        const file = world.files.get("C:\\Source\\Contoso\\Sales\\ApproveOpportunity.cs")!;
+        // Above the class and below it.
+        file.text =
+            file.text.replace(/^(.*class ApproveOpportunity)/m, "public class Limits\n{\n    public int Most;\n}\n\n$1") +
+            "\npublic class Last\n{\n    public int Least;\n}\n";
+    });
+    await screen.findByRole("group", { name: "Code von ApproveOpportunity.cs" });
+    expect(screen.queryByText(/Most/)).toBeNull();
+    expect(line(21)).toContain("value.Value > limit");
+    await click(/^Zeilen \d+ bis \d+ ausgeblendet \(unter der Klasse\)/);
+    expect(screen.getByRole("group", { name: /^Code von/ })).toHaveTextContent(/Most.*Least/s);
+    await click("Nur die Klasse zeigen");
+    expect(screen.getByRole("group", { name: /^Code von/ })).not.toHaveTextContent(/Most|Least/);
+});
+
 test("without a PDB there are only the calls", async () => {
     const { start, click, world } = await openProject((demo) => {
         for (const path of [...demo.files.keys()]) if (path.endsWith(".pdb")) demo.files.delete(path);

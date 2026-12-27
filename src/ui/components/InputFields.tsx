@@ -3,7 +3,7 @@ import { useId } from "react";
 import { INPUT_TYPES, type InputType } from "../../core/helper";
 import type { InputProblem, TypedInput } from "../../core/inputs";
 import type { DataverseClient } from "../../core/ports";
-import { newInput } from "../draft";
+import { newInput } from "../../app/draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
 import { RecordField } from "./RecordField";

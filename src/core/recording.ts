@@ -46,7 +46,7 @@ export interface ChangedColumn {
 }
 
 /** A line that is about to run. */
-interface Step {
+export interface Step {
     /** Its place in the events. */
     at: number;
     frame: number;
@@ -212,10 +212,30 @@ export function variablesAt(recording: Recording, number: number): Variable[] {
     return [...variables.values()].reverse();
 }
 
+/** Whether something between two steps is left out. */
+export const hasGap = ({ events, skipped }: Recording, one: Step, other: Step): boolean =>
+    skipped > 0 && events.some(([kind], at) => kind === "skip" && at > one.at && at < other.at);
+
+/** The steps of a time a line was run. A line can hold several statements. @param first The step it begins with. */
+export function stepsOfVisit(recording: Recording, first: number): number[] {
+    const visit: number[] = [];
+    const { steps } = recording;
+    const begin = steps[first];
+    for (let number = first; begin && number < steps.length; number++) {
+        const step = steps[number];
+        if (step?.frame !== begin.frame) continue;
+        if (step.line !== begin.line || hasGap(recording, begin, step)) break;
+        visit.push(number);
+    }
+    return visit;
+}
+
 /** The variables of the method once the line of a step is done. */
 export function variablesAfter(recording: Recording, number: number): Variable[] {
     if (!stepWithValues(recording, number)) return [];
-    const set = setBy(recording, number).reverse();
+    const all = stepsOfVisit(recording, number).flatMap((each) => setBy(recording, each));
+    /** The last one first, and each only once. */
+    const set = all.reverse().filter(({ name }, index) => all.findIndex((each) => each.name === name) === index);
     const before = variablesAt(recording, number).filter(({ name }) => !set.some((each) => each.name === name));
     return [...set, ...before.map((each) => ({ ...each, isNew: false }))];
 }

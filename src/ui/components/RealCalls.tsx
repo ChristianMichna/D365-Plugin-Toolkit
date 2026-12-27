@@ -1,5 +1,5 @@
 /** The real calls of a step, each with what came of it with the code of the user. New ones come in by themselves. */
-import { useEffect } from "react";
+import { Fragment, useEffect } from "react";
 import type { CaptureState } from "../../app/captureStore";
 import type { Attempt, Run } from "../../app/runStore";
 import type { RealCall } from "../../core/capture";
@@ -11,6 +11,8 @@ interface Props {
     step: PluginStep;
     environment: string;
     capture: CaptureState;
+    /** The user wants to wait. Whoever only looks at an earlier call changes nothing in the environment. */
+    isAsked: boolean;
     /** What became of a call with the code of the user. */
     attemptOf: (call: RealCall) => Attempt | undefined;
     runs: Run[];
@@ -28,22 +30,24 @@ function bySave(calls: RealCall[]): RealCall[][] {
 
 function tell(run: Run | undefined, attempt: Attempt | undefined, m: Messages): { text: string; tone: string } {
     if (attempt?.failure) return { text: m.calls.notRun, tone: "bad" };
+    if (attempt && !run) return { text: m.calls.isGone, tone: "idle" };
     if (!run) return { text: m.calls.open, tone: "idle" };
     const { crash, steps } = run.recording;
     const text = crash ? m.list.crashed(steps[crash.origin.step ?? -1]?.line ?? null) : m.calls.good;
     return { text: run.isNew ? `${m.calls.isNew}, ${text}` : text, tone: crash ? "bad" : "good" };
 }
 
-export function RealCalls({ step, environment, capture, attemptOf, runs, call, onCall }: Props) {
+export function RealCalls({ step, environment, capture, isAsked, attemptOf, runs, call, onCall }: Props) {
     const m = useMessages();
     const { calls, phase, isOver, failure, open, wait, stop } = capture;
     const { id, isActive } = step;
     useEffect(() => {
-        if (!id) return;
         void open(id);
-        if (isActive) void wait();
-        return stop;
-    }, [id, isActive, open, wait, stop]);
+        return () => void open(null);
+    }, [id, open]);
+    useEffect(() => {
+        if (id && isActive && isAsked) void wait();
+    }, [id, isActive, isAsked, wait]);
     const saves = calls.status === "ready" ? bySave(calls.value) : [];
     const isWaiting = phase === "waiting" || phase === "starting";
     return (
@@ -97,22 +101,24 @@ export function RealCalls({ step, environment, capture, attemptOf, runs, call, o
                                 m,
                             );
                             return (
-                                <button
-                                    key={each.id}
-                                    type="button"
-                                    className={each.depth > 1 ? "row nested-call" : "row"}
-                                    aria-pressed={each.id === call?.id}
-                                    onClick={() => onCall(each)}
-                                >
-                                    <span className={`light ${tone}`} />
-                                    <span className="row-text">
-                                        <span>{text}</span>
-                                        <span className="secondary whole">
-                                            {each.depth > 1 ? m.calls.byPlugin(each.depth) : m.calls.byClick}
-                                            {each.error !== null && `. ${m.calls.wasRefused(each.error)}`}
+                                <Fragment key={each.id}>
+                                    <button
+                                        type="button"
+                                        className={each.depth > 1 ? "row nested-call" : "row"}
+                                        aria-pressed={each.id === call?.id}
+                                        onClick={() => onCall(each)}
+                                    >
+                                        <span className={`light ${tone}`} />
+                                        <span className="row-text">
+                                            <span>{text}</span>
+                                            <span className="secondary whole">
+                                                {each.depth > 1 ? m.calls.byPlugin(each.depth) : m.calls.byClick}
+                                                {each.error !== null && `. ${m.calls.wasRefused(each.error)}`}
+                                            </span>
                                         </span>
-                                    </span>
-                                </button>
+                                    </button>
+                                    {attempt?.failure && <FailureNote of={attempt.failure} title={m.calls.notRun} />}
+                                </Fragment>
                             );
                         })}
                     </section>
