@@ -7,11 +7,10 @@ on:
 
 permissions:
     contents: read
-    id-token: write
-    attestations: write
 
 jobs:
-    publish:
+    # Tests and packages run code of others, so this job may neither sign nor publish.
+    build:
         if: github.ref == 'refs/heads/main'
         runs-on: ubuntu-latest
         timeout-minutes: 15
@@ -24,11 +23,31 @@ jobs:
             - run: dotnet test helper/Tests
             - run: dotnet pack -c Release -p:ContinuousIntegrationBuild=true -o package helper/Local
             # nuget.org adds its own signature to the package, so the file inside is what can be checked later.
+            - run: cp helper/Local/bin/Release/net8.0/D365PluginToolkit.Local.dll package
+            - uses: actions/upload-artifact@v4
+              with:
+                  name: package
+                  path: package
+                  if-no-files-found: error
+
+    publish:
+        needs: build
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/download-artifact@v4
+              with:
+                  name: package
+                  path: package
             - uses: actions/attest-build-provenance@v2
               with:
-                  subject-path: |
-                      package/*.nupkg
-                      helper/Local/bin/Release/net8.0/D365PluginToolkit.Local.dll
+                  subject-path: package/*
+            - uses: actions/setup-dotnet@v4
+              with:
+                  dotnet-version: 8.0.x
             - uses: NuGet/login@v1
               id: login
               with:

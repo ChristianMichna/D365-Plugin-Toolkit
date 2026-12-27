@@ -3,6 +3,8 @@ using System.Linq;
 using System.Runtime.Caching;
 using System.Runtime.Serialization;
 using System.ServiceModel;
+using System.Text;
+using System.Threading.Tasks;
 using Microsoft.Xrm.Sdk;
 using Microsoft.Xrm.Sdk.Client;
 using Microsoft.Xrm.Sdk.Messages;
@@ -42,8 +44,61 @@ namespace Contoso.Sales
 
             try { service.Delete("account", made.Id); }
             catch (FaultException<OrganizationServiceFault> refused) { trace.Trace("{0}: {1}", refused.Detail.ErrorCode, refused.Message); }
+            var key = new UpsertRequest { Target = new Entity("account", "accountnumber", "4711") { ["name"] = "By key" } };
+            var kept = ((UpsertResponse)service.Execute(key)).Target;
+            var byKey = service.Retrieve("account", kept.Id, new ColumnSet("name", "accountnumber"));
+            var isThere = !((UpsertResponse)service.Execute(key)).RecordCreated;
+
+            var parent = new Entity("account") { ["name"] = "Parent" };
+            parent.RelatedEntities[new Relationship("account_letters")] = new EntityCollection(new[] { new Entity("letter") { ["subject"] = "Child", ["activityid"] = Guid.Empty } });
+            service.Create(parent);
+            var child = service.RetrieveMultiple(new QueryExpression("letter") { ColumnSet = new ColumnSet("subject") }).Entities[0];
+            var again = service.Retrieve("letter", child.Id, new ColumnSet("subject"))["subject"];
+
+            var reading = new ExecuteMultipleRequest { Requests = new OrganizationRequestCollection(), Settings = new ExecuteMultipleSettings { ReturnResponses = true } };
+            reading.Requests.Add(new RetrieveRequest { Target = made.ToEntityReference(), ColumnSet = new ColumnSet("name") });
+            var read = (Account)((RetrieveResponse)((ExecuteMultipleResponse)service.Execute(reading)).Responses[0].Response).Entity;
+            trace.Trace("{0} {1} {2} {3} {4}", byKey["accountnumber"], isThere, again, read.Name, 1.5m + " " + decimal.Parse("1.5") + " " + Encoding.GetEncoding(1252).GetByteCount("ä"));
+
+            var notifications = (IServiceEndpointNotificationService)provider.GetService(typeof(IServiceEndpointNotificationService));
             MemoryCache.Default.Set("stars", stars, DateTimeOffset.Now.AddMinutes(1));
             trace.Trace("{0} {1} {2} {3}", isSame, stars, subject, renamed);
+        }
+    }
+
+    /// <summary>Does not look at what goes wrong.</summary>
+    public class Careless : PluginBase
+    {
+        protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
+        {
+            service.Create(new Entity("task") { ["subject"] = "Call" });
+            var name = "nobody";
+            try { name = service.Retrieve("account", context.PrimaryEntityId, new ColumnSet("name")).GetAttributeValue<string>("name"); }
+            catch (Exception) { }
+            trace.Trace("It is {0}", name);
+        }
+    }
+
+    /// <summary>Works on another thread and waits for it.</summary>
+    public class Parallel : PluginBase
+    {
+        protected override void Run(IPluginExecutionContext context, IOrganizationService service, ITracingService trace)
+        {
+            var sum = 1;
+            Task.Run(() =>
+            {
+                sum++;
+            }).Wait();
+            sum += Later().Result;
+            trace.Trace("{0}", sum);
+        }
+
+        static async Task<int> Later()
+        {
+            var two = 2;
+            await Task.Delay(1);
+            two++;
+            return two;
         }
     }
 

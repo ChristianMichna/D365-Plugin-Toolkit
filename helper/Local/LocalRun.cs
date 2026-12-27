@@ -5,20 +5,25 @@ namespace PluginToolkit;
 
 /// <summary>One run on the computer of the user. It stops before a line until it is told how to go on.</summary>
 /// <param name="environment">Asks the helper in the environment. Request and answer are packed.</param>
-/// <param name="stopped">Gets the packed recording so far. Its last line is the one that is next.</param>
-public sealed class LocalRun(Func<string, string> environment, Action<string> stopped, (string File, int Line)[] breakpoints) : IDebugger
+/// <param name="stopped">Gets the packed recording so far and the calls that are open, the innermost first. The last line of that one is next.</param>
+public sealed class LocalRun(Func<string, string> environment, Action<string, int[]> stopped, (string File, int Line)[] breakpoints) : IDebugger
 {
     readonly SemaphoreSlim resumed = new(0);
     readonly object oneAtATime = new();
     volatile (string File, int Line)[] breakpoints = breakpoints;
     /// <summary>"start", "continue", "into", "over" or "out".</summary>
     volatile string how = "start";
-    int stoppedDepth;
+    volatile bool isWaiting;
+    /// <summary>The method the run has stopped in last, and the calls that were open then, the innermost first.</summary>
+    Method? stoppedIn;
+    int[] stoppedFrames = [];
+    int stoppedThread, runThread;
     string className = "";
 
     public string Run(string packed)
     {
         Assemblies.Install();
+        runThread = Environment.CurrentManagedThreadId;
         var request = Wire.Read<Request>(packed);
         className = request.ClassName.Split('.', '+').Last();
         return Wire.Write(Runner.Run(request, new RemoteServices(Ask), this));
@@ -26,6 +31,9 @@ public sealed class LocalRun(Func<string, string> environment, Action<string> st
 
     public void Resume(string how)
     {
+        // Who presses a key twice wants to go on only once.
+        if (!isWaiting) return;
+        isWaiting = false;
         this.how = how;
         resumed.Release();
     }
@@ -35,28 +43,36 @@ public sealed class LocalRun(Func<string, string> environment, Action<string> st
     Answer Ask(Request request)
     {
         request.Helper = Work.Version;
-        return Wire.Read<Answer>(environment(Wire.Write(request)));
+        string answer;
+        try { answer = environment(Wire.Write(request)); }
+        catch (Exception problem) { throw new RunEndedException(problem.Message); }
+        return Wire.Read<Answer>(answer);
     }
 
-    void IDebugger.Before(Recorder recorder, int depth, Method method, int line)
+    void IDebugger.Before(Recorder recorder, IEnumerable<int> frames, Method method, int line)
     {
         // Another thread of the code waits until this one goes on.
         lock (oneAtATime)
         {
-            if (!breakpoints.Contains((method.File, line)) && !IsStep(depth, method)) return;
-            stoppedDepth = depth;
-            stopped(Wire.Write(recorder.Finish([], null)));
+            if (!breakpoints.Contains((method.File, line)) && !IsStep(recorder, frames.First(), method)) return;
+            (stoppedIn, stoppedFrames, stoppedThread) = (method, frames.ToArray(), Environment.CurrentManagedThreadId);
+            isWaiting = true;
+            stopped(Wire.Write(recorder.Finish([], null)), stoppedFrames);
             resumed.Wait();
         }
     }
 
-    bool IsStep(int depth, Method method) => how switch
+    /// <summary>From another thread, it goes back to the code that waits for it.</summary>
+    bool IsBack => stoppedThread != runThread && Environment.CurrentManagedThreadId == runThread;
+
+    bool IsStep(Recorder recorder, int frame, Method method) => how switch
     {
         // Without a breakpoint the user begins in the class itself, not in what it is built on.
-        "start" => breakpoints.Length == 0 && method.Name.StartsWith(className + ".", StringComparison.Ordinal) && !method.Name.EndsWith("ctor", StringComparison.Ordinal),
+        "start" => breakpoints.Length == 0 && method.Name.StartsWith(className + ".", StringComparison.Ordinal) && !method.Name.EndsWith(".ctor", StringComparison.Ordinal) && !method.Name.EndsWith(".cctor", StringComparison.Ordinal),
         "into" => true,
-        "over" => depth <= stoppedDepth,
-        "out" => depth < stoppedDepth,
+        // An async method goes on after an await as a new call.
+        "over" => stoppedFrames.Contains(frame) || method == stoppedIn && !recorder.IsOpen(stoppedFrames[0]) || IsBack,
+        "out" => stoppedFrames.Skip(1).Contains(frame) || IsBack,
         _ => false,
     };
 }

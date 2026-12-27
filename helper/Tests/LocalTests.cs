@@ -21,6 +21,7 @@ public class LocalTests
         { "crash", Sandbox.Run("WatchAccount") },
         { "step before saving", StepTests.Run("Update", 20, StepTests.Change(("telephone1", "030 1")), StepTests.Before) },
         { "step after saving", StepTests.Run("Create", 40, StepTests.Change(("telephone1", "030 1")), new Image { Alias = "after", Type = 1 }) },
+        { "real call", RealCallTests.Refused },
     };
 
     [Theory]
@@ -33,6 +34,9 @@ public class LocalTests
         var here = await local.Finish(request, Nowhere);
         Assert.Equal(Written(there), Written(here));
         Assert.DoesNotContain(environment.Rows, row => row.LogicalName == "task");
+        // An SDK that does not know the newest contexts and columns of the metadata.
+        using var old = new Local(new Sandbox().WithValue(80000), OldSdk);
+        Assert.Equal(Written(there), Written(await old.Finish(request, Nowhere)));
     }
 
     [Fact]
@@ -56,7 +60,7 @@ public class LocalTests
         Assert.Equal(33, await Go("over"));
         Assert.Equal(16, await Go("out"));
         local.Resume("over");
-        var stopped = await local.Stop();
+        var (stopped, _) = await local.Stop();
         Assert.Equal("50000", stopped.Values("ApproveOpportunity.Run", "limit").Single());
         Assert.Null(stopped.Error);
         local.Resume("continue");
@@ -70,9 +74,9 @@ public class LocalTests
         var end = local.Start(Sandbox.Run("ApproveOpportunity", Sandbox.Target), (Approve, 20));
         var first = await local.Stop();
         Assert.Equal((Approve, 20), Place(first));
-        Assert.Equal(["1"], first.Values("ApproveOpportunity.Run", "step"));
+        Assert.Equal(["1"], first.Run.Values("ApproveOpportunity.Run", "step"));
         local.Resume("continue");
-        Assert.Equal(["1", "2"], (await local.Stop()).Values("ApproveOpportunity.Run", "step"));
+        Assert.Equal(["1", "2"], (await local.Stop()).Run.Values("ApproveOpportunity.Run", "step"));
         local.SetBreakpoints((Approve, 27));
         local.Resume("continue");
         Assert.Equal((Approve, 27), Place(await local.Stop()));
@@ -81,10 +85,47 @@ public class LocalTests
     }
 
     [Fact]
-    public async Task It_works_with_an_sdk_that_does_not_know_the_newest_context()
+    public async Task A_step_over_does_not_stop_on_another_thread_but_after_an_await()
     {
-        using var local = new Local(new Sandbox(), typeof(LocalTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(entry => entry.Key == "OldSdk").Value!);
-        Assert.Equal("0", (await local.Finish(Sandbox.Run("PlanVisit", new Input { Name = "Account", Type = "EntityReference", Table = "account", Value = Sandbox.Account.ToString() }), Nowhere)).Output("Open"));
+        using var local = new Local(new Sandbox());
+        var end = local.Start(Sandbox.Run("Parallel"));
+        List<int> lines = [];
+        async Task Go(string how)
+        {
+            local.Resume(how);
+            lines.Add(Place(await local.Stop()).Line);
+        }
+        lines.Add(Place(await local.Stop()).Line);
+        foreach (var how in new[] { "over", "over", "over", "into", "over", "over", "over", "over", "over" }) await Go(how);
+        var first = lines[0];
+        // Past the task, into the async method, over its await, to its end and back.
+        Assert.Equal([0, 1, 2, 6, 11, 12, 13, 14, 15, 16], lines.Select(line => line - first));
+        // Told twice, it goes on once.
+        local.Resume("over");
+        local.Resume("over");
+        Assert.Equal(7, Place(await local.Stop()).Line - first);
+        Assert.False(end.IsCompleted);
+        local.Resume("continue");
+        Assert.Equal("5", (await end).Events("t").Single()[2]);
+    }
+
+    [Fact]
+    public async Task What_a_run_in_the_middle_cannot_get_ends_it_whatever_the_code_does_with_errors()
+    {
+        // The context and the first call still work.
+        using var local = new Local(new Sandbox()) { Failure = "The connection is gone", FailsAfter = 2 };
+        var run = await local.Finish(Sandbox.Run("Careless"), Nowhere);
+        Assert.Equal("The connection is gone", run.Error);
+        Assert.Empty(run.Events("t"));
+    }
+
+    [Fact]
+    public async Task What_Dataverse_could_not_take_back_is_not_done()
+    {
+        var environment = new Sandbox { TableType = "Elastic" };
+        using var local = new Local(environment);
+        Assert.Contains("task is an elastic or virtual table", (await local.Finish(Sandbox.Run("Careless"), Nowhere)).Error);
+        Assert.Empty(environment.Created);
     }
 
     [Fact]
@@ -104,13 +145,15 @@ public class LocalTests
         await local.Close();
     }
 
+    static readonly string OldSdk = typeof(LocalTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(entry => entry.Key == "OldSdk").Value!;
+
     static string Source(string name) => Path.GetFullPath(Path.Combine(Sandbox.Here(), "../Samples/Sales", name));
 
     /// <summary>The line that is next.</summary>
-    static (string File, int Line) Place(Recorded stopped)
+    static (string File, int Line) Place((Recorded Run, int[] Frames) at)
     {
-        var last = stopped.Raw.Events.Last();
-        Assert.Equal("l", last[0]);
+        var (stopped, frames) = at;
+        var last = stopped.Events("l").Last(entry => Convert.ToInt32(entry[1]) == frames[0]);
         var method = stopped.Raw.Methods[Convert.ToInt32(stopped.Events("e").Last(entry => Equals(entry[1], last[1]))[2])];
         Assert.Contains(Convert.ToInt32(last[2]), method.Lines);
         return (method.File, Convert.ToInt32(last[2]));
@@ -133,19 +176,27 @@ public class LocalTests
         readonly Process process;
         readonly Rpc rpc;
         readonly string sdk;
-        readonly Channel<Recorded> stops = Channel.CreateUnbounded<Recorded>();
+        readonly Channel<(Recorded, int[])> stops = Channel.CreateUnbounded<(Recorded, int[])>();
         /// <summary>What the environment says instead of an answer.</summary>
         public string? Failure { get; init; }
+        public int FailsAfter { get; init; }
+        int asked;
 
         public Local(Sandbox environment, string? sdk = null)
         {
             this.sdk = sdk ?? Path.GetFullPath(Path.Combine(Sandbox.Here(), "../Samples/Sales/bin/Debug/net462"));
-            process = Process.Start(new ProcessStartInfo("dotnet", [Program]) { RedirectStandardInput = true, RedirectStandardOutput = true })!;
+            process = Process.Start(new ProcessStartInfo("dotnet", [Program])
+            {
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                // The computer of the user speaks another language than Dataverse.
+                Environment = { ["DOTNET_SYSTEM_GLOBALIZATION_INVARIANT"] = "0", ["LC_ALL"] = "de_DE.UTF-8" },
+            })!;
             rpc = new Rpc(process.StandardOutput.BaseStream, process.StandardInput.BaseStream, (method, given) =>
             {
-                if (method == "stopped") stops.Writer.TryWrite(Read(given));
+                if (method == "stopped") stops.Writer.TryWrite((Read(given), given.GetProperty("frames").Deserialize<int[]>()!));
                 if (method != "environment") return Task.FromResult<object?>(null);
-                var (isRolledBack, text) = Failure == null ? environment.Send(given.GetProperty("request").GetString()!) : (true, Failure);
+                var (isRolledBack, text) = Failure == null || asked++ < FailsAfter ? environment.Send(given.GetProperty("request").GetString()!) : (true, Failure);
                 if (isRolledBack && !text.StartsWith(Wire.Mark)) throw new InvalidOperationException(text);
                 return Task.FromResult<object?>(new { answer = text.Replace(Wire.Mark, "") });
             });
@@ -167,7 +218,7 @@ public class LocalTests
         }
 
         public Task<Recorded> Finish(Request request, params (string File, int Line)[] breakpoints) => Start(request, breakpoints).WaitAsync(Longest);
-        public Task<Recorded> Stop() => stops.Reader.ReadAsync().AsTask().WaitAsync(Longest);
+        public Task<(Recorded Run, int[] Frames)> Stop() => stops.Reader.ReadAsync().AsTask().WaitAsync(Longest);
         public void Resume(string how) => rpc.Tell("resume", new { how });
         public void SetBreakpoints(params (string File, int Line)[] breakpoints) => rpc.Tell("breakpoints", new { breakpoints = Plain(breakpoints) });
 

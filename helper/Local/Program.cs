@@ -1,4 +1,5 @@
 #nullable enable
+using System.Text;
 using System.Text.Json;
 using PluginToolkit;
 
@@ -6,6 +7,8 @@ using PluginToolkit;
 var (input, output) = (Console.OpenStandardInput(), Console.OpenStandardOutput());
 Console.SetOut(TextWriter.Null);
 Console.SetIn(TextReader.Null);
+// The .NET Framework knows the old code pages of Windows without being told.
+Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
 Rpc? window = null;
 // Of the class LocalRun, but of the copy that fits the SDK of the user.
@@ -21,7 +24,7 @@ window = new Rpc(input, output, async (method, given) =>
             return null;
         case "start":
             run = OwnCopy.For(given.GetProperty("sdk").EnumerateArray().Select(file => file.GetBytesFromBase64())).CreateInstance(typeof(LocalRun).FullName!, false, default, null,
-                [(Func<string, string>)Ask, (Action<string>)(recording => window!.Tell("stopped", new { recording })), Breakpoints(given)], null, null);
+                [(Func<string, string>)Ask, (Action<string, int[]>)((recording, frames) => window!.Tell("stopped", new { recording, frames })), Breakpoints(given)], null, null);
             // One program is there for one run.
             var recording = await Task.Factory.StartNew(() => (string)run!.Run(given.GetProperty("request").GetString()!), TaskCreationOptions.LongRunning);
             return new { recording };

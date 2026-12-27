@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -28,13 +29,15 @@ namespace PluginToolkit
         {
             var bytes = new MemoryStream();
             // The binary form keeps every character of a text as it is.
-            using (var xml = XmlDictionaryWriter.CreateBinaryWriter(bytes)) Serializer.WriteObject(xml, value);
+            using (var zip = new GZipStream(bytes, CompressionLevel.Fastest))
+            using (var xml = XmlDictionaryWriter.CreateBinaryWriter(zip)) Serializer.WriteObject(xml, value);
             return Convert.ToBase64String(bytes.ToArray());
         }
 
         public static object Read(string text)
         {
-            using (var xml = XmlDictionaryReader.CreateBinaryReader(Convert.FromBase64String(text), XmlDictionaryReaderQuotas.Max)) return Serializer.ReadObject(xml);
+            using (var zipped = new GZipStream(new MemoryStream(Convert.FromBase64String(text)), CompressionMode.Decompress))
+            using (var xml = XmlDictionaryReader.CreateBinaryReader(zipped, XmlDictionaryReaderQuotas.Max)) return Serializer.ReadObject(xml);
         }
 
         public override bool TryResolveType(Type type, Type declaredType, DataContractResolver knownTypeResolver, out XmlDictionaryString typeName, out XmlDictionaryString typeNamespace)

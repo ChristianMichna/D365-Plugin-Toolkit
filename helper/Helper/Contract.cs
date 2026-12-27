@@ -48,7 +48,7 @@ namespace PluginToolkit
         [DataMember(Name = "stage")] public int Stage { get; set; }
         /// <summary>0 runs with the change, 1 later on its own.</summary>
         [DataMember(Name = "mode")] public int Mode { get; set; }
-        /// <summary>The one everybody may read. The helper gets the secure one itself, so that it does not travel. In the recording it is hidden as a whole.</summary>
+        /// <summary>The one everybody may read. The secure one is read when the run begins, so that the tool never holds it. In the recording it is hidden as a whole.</summary>
         [DataMember(Name = "configuration")] public string Configuration { get; set; }
         /// <summary>The user the step runs as. Null for the one who has made the change.</summary>
         [DataMember(Name = "userId")] public string UserId { get; set; }
@@ -98,6 +98,8 @@ namespace PluginToolkit
         [DataMember(Name = "error")] public string Error { get; set; }
         /// <summary>The details of Dataverse for the error. Null when it has none.</summary>
         [DataMember(Name = "fault")] public string Fault { get; set; }
+        /// <summary>Why the helper itself does not do it. That ends the run.</summary>
+        [DataMember(Name = "end")] public string End { get; set; }
         /// <summary>The place of the refused call in the list.</summary>
         [DataMember(Name = "at")] public int At { get; set; }
     }

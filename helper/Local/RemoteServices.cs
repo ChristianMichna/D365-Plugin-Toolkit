@@ -1,4 +1,5 @@
 #nullable enable
+using System.Globalization;
 using System.Reflection;
 using System.ServiceModel;
 using Microsoft.Xrm.Sdk;
@@ -9,18 +10,36 @@ using Microsoft.Xrm.Sdk.Query;
 namespace PluginToolkit;
 
 /// <summary>Stands in for what Dataverse gives a plug-in. Every call goes to the helper in the environment.</summary>
-sealed class RemoteServices(Func<Request, Answer> ask) : IServiceProvider, IOrganizationServiceFactory, IProxyTypesAssemblyProvider
+sealed class RemoteServices : IServiceProvider, IOrganizationServiceFactory, IProxyTypesAssemblyProvider
 {
-    readonly IPluginExecutionContext context = RemoteContext.Of((ParameterCollection)SdkText.Read(Checked(ask(new Request { Do = "context" })).Response));
+    readonly Func<Request, Answer> ask;
+    readonly IPluginExecutionContext context;
     /// <summary>What has changed something so far. The helper takes everything back, so each new call brings them along.</summary>
     readonly List<Call> done = [];
+    OwnTypes? own;
 
-    public Assembly? ProxyTypesAssembly { get; set; }
+    public RemoteServices(Func<Request, Answer> ask)
+    {
+        this.ask = ask;
+        var known = (ParameterCollection)SdkText.Read(Checked(ask(new Request { Do = "context" })).Response);
+        var culture = CultureInfo.GetCultureInfo((string)known[Calls.Culture]);
+        CultureInfo.CurrentCulture = CultureInfo.DefaultThreadCurrentCulture = culture;
+        CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
+        context = RemoteContext.Of(known);
+    }
+
+    public Assembly? ProxyTypesAssembly
+    {
+        get => own?.Build;
+        set => own = value == null ? null : new OwnTypes(value);
+    }
 
     public object? GetService(Type type) =>
         type.IsInstanceOfType(context) ? context
         : type == typeof(IOrganizationServiceFactory) ? this
         : type.FullName == "Microsoft.Xrm.Sdk.PluginTelemetry.ILogger" ? DispatchProxy.Create(type, typeof(Silent))
+        // Many base classes ask for all there are, and use none of them.
+        : type.IsInterface && type.Assembly == typeof(Entity).Assembly ? DispatchProxy.Create(type, typeof(Absent))
         : null;
 
     public IOrganizationService CreateOrganizationService(Guid? userId) => new RemoteService(request => Execute(userId, request));
@@ -34,32 +53,45 @@ sealed class RemoteServices(Func<Request, Answer> ask) : IServiceProvider, IOrga
         lock (done)
         {
             var answer = ask(new Request { Do = "calls", Calls = [.. done, call] });
-            if (answer.Error != null && answer.At < done.Count) throw new InvalidPluginExecutionException("The environment has changed during the run. It now refuses a call that worked before: " + answer.Error);
-            Checked(answer);
-            if (!IsReading(sent.RequestName)) done.Add(call);
-            return OwnTypes.Of((OrganizationResponse)SdkText.Read(answer.Response), ProxyTypesAssembly);
+            if (answer.Error != null && answer.At < done.Count) throw new RunEndedException("The environment has changed during the run. It now refuses a call that worked before: " + answer.Error);
+            var response = (OrganizationResponse)SdkText.Read(Checked(answer).Response);
+            if (Created(sent, response) is { } created) call.Request = SdkText.Write(created);
+            if (!Calls.IsReading(sent)) done.Add(call);
+            return own?.Of(response) ?? response;
         }
     }
 
     static Answer Checked(Answer answer)
     {
+        if (answer.End != null) throw new RunEndedException(answer.End);
         if (answer.Fault != null) throw new FaultException<OrganizationServiceFault>((OrganizationServiceFault)SdkText.Read(answer.Fault), new FaultReason(answer.Error));
         return answer.Error == null ? answer : throw new InvalidPluginExecutionException(answer.Error);
     }
 
-    static bool IsReading(string message) => message.StartsWith("Retrieve", StringComparison.Ordinal) || message == "WhoAmI";
-
     /// <summary>A record that is created again with a later call has to be the same one.</summary>
     static void ChooseIds(OrganizationRequest request)
     {
-        foreach (var record in request.Parameters.Values.SelectMany(value => value switch
-        {
-            Entity one when request.RequestName == "Create" => [one],
-            EntityCollection many when request.RequestName == "CreateMultiple" => many.Entities,
-            _ => Enumerable.Empty<Entity>(),
-        }))
-            if (record.Id == Guid.Empty && !record.Attributes.Any(column => column.Value is Guid && (column.Key == record.LogicalName + "id" || column.Key == "activityid"))) record.Id = Guid.NewGuid();
-        foreach (var inner in request.Parameters.Values.OfType<OrganizationRequestCollection>().SelectMany(requests => requests)) ChooseIds(inner);
+        if (request is ExecuteMultipleRequest or ExecuteTransactionRequest)
+            foreach (var inner in request.Parameters.Values.OfType<OrganizationRequestCollection>().SelectMany(requests => requests)) ChooseIds(inner);
+        else if (request.RequestName is "Create" or "CreateMultiple")
+            foreach (var record in Calls.Records(request).Where(record => record.Id == Guid.Empty))
+            {
+                var column = new[] { record.LogicalName + "id", "activityid" }.FirstOrDefault(name => record.Attributes.TryGetValue(name, out var value) && value is Guid);
+                record.Id = column != null && (Guid)record[column] != Guid.Empty ? (Guid)record[column] : Guid.NewGuid();
+                if (column != null) record[column] = record.Id;
+            }
+    }
+
+    /// <summary>Dataverse chooses the id of a record that an Upsert creates. From then on, it is created with that id.</summary>
+    static CreateRequest? Created(OrganizationRequest request, OrganizationResponse response)
+    {
+        if (request is not UpsertRequest { Target: var record } || response is not UpsertResponse { RecordCreated: true, Target: var made }) return null;
+        foreach (var key in record.KeyAttributes) record[key.Key] = key.Value;
+        record.KeyAttributes.Clear();
+        record.Id = made.Id;
+        var create = new CreateRequest();
+        foreach (var parameter in request.Parameters) create[parameter.Key] = parameter.Value;
+        return create;
     }
 }
 
@@ -103,4 +135,11 @@ public class Silent : DispatchProxy
 {
     protected override object? Invoke(MethodInfo? method, object?[]? args) =>
         method!.ReturnType.IsValueType && method.ReturnType != typeof(void) ? Activator.CreateInstance(method.ReturnType) : null;
+}
+
+/// <summary>A service of Dataverse that is not there on the computer of the user.</summary>
+public class Absent : DispatchProxy
+{
+    protected override object? Invoke(MethodInfo? method, object?[]? args) =>
+        throw new RunEndedException($"{method!.DeclaringType!.Name} works only in Dataverse. Start a trial run without breakpoints.");
 }

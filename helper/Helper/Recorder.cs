@@ -12,8 +12,14 @@ namespace PluginToolkit
     /// <summary>Lets a run on the computer of the user wait before a line. It stops the thread of the code by not coming back.</summary>
     interface IDebugger
     {
-        /// <param name="depth">How many methods of the build are open on this thread.</param>
-        void Before(Recorder recorder, int depth, Method method, int line);
+        /// <param name="frames">The calls that are open on this thread, the innermost first.</param>
+        void Before(Recorder recorder, IEnumerable<int> frames, Method method, int line);
+    }
+
+    /// <summary>Something of the tool, not of the code, keeps the run from going on. It ends at the next line, even when the code catches this.</summary>
+    sealed class RunEndedException : Exception
+    {
+        public RunEndedException(string message) : base(message) { }
     }
 
     /// <summary>
@@ -56,7 +62,7 @@ namespace PluginToolkit
         volatile bool ended;
         /// <summary>The error of a run that was stopped, even when the code has made nothing of it.</summary>
         volatile Exception stopped;
-        int frames;
+        int frames, paused;
 
         internal Recorder(List<Method> methods, TimeSpan? longest = null, IDebugger debugger = null)
         {
@@ -97,6 +103,12 @@ namespace PluginToolkit
             }
         }
 
+        /// <summary>Whether the call of the method has not ended yet.</summary>
+        internal bool IsOpen(int frame)
+        {
+            lock (log) return last.ContainsKey(frame);
+        }
+
         /// <summary>The frame this thread is in.</summary>
         int Inside => open.Value.Count == 0 ? 0 : open.Value.Peek();
 
@@ -130,7 +142,8 @@ namespace PluginToolkit
 
         internal void Line(int frame, int line, bool endsCalls = true)
         {
-            if (clock.Elapsed > longest) throw stopped = new TimeoutException("The run was stopped because it took too long. Dataverse allows two minutes.");
+            if (stopped == null && clock.Elapsed > longest) stopped = new TimeoutException("The run was stopped because it took too long. Dataverse allows two minutes.");
+            if (stopped != null) throw stopped;
             Frame known;
             lock (log)
             {
@@ -141,11 +154,12 @@ namespace PluginToolkit
                 known.Line = line;
             }
             busy = true;
-            clock.Stop();
-            try { debugger.Before(this, open.Value.Count, known.Method, line); }
+            // Several threads can be here. The time counts again when none is.
+            if (Interlocked.Increment(ref paused) == 1) clock.Stop();
+            try { debugger.Before(this, open.Value, known.Method, line); }
             finally
             {
-                clock.Start();
+                if (Interlocked.Decrement(ref paused) == 0) clock.Start();
                 busy = false;
             }
         }
@@ -153,8 +167,8 @@ namespace PluginToolkit
         internal void Value(int frame, string name, object value, Type type)
         {
             if (reading.Elapsed > LongestReading) return;
-            // A service of the recorder stands in for several of the SDK. The code knows which one it has.
-            var isStandIn = value is RunServices || value is RunService;
+            // A service of the tool stands in for several of the SDK. The code knows which one it has.
+            var isStandIn = value is RunServices || value is RunService || value?.GetType().Assembly.IsDynamic == true;
             lock (log)
             {
                 if (!last.TryGetValue(frame, out var known)) return;
@@ -226,6 +240,7 @@ namespace PluginToolkit
         void Thrown(object sender, FirstChanceExceptionEventArgs args)
         {
             if (Current != this) return;
+            if (args.Exception is RunEndedException) stopped = args.Exception;
             lock (log)
             {
                 // Thrown again on its way up, it is still the same one.

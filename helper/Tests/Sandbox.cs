@@ -17,6 +17,8 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     /// <summary>Where Dataverse looks for early-bound classes.</summary>
     public Assembly? ProxyTypesAssembly { get; set; }
 
+    static Sandbox() => System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+
     static readonly string Build = Path.Combine(Here(), "../Samples/{1}/bin/{0}/net462/");
     public static readonly Guid Opportunity = new("6f1c2a40-0000-4000-8000-000000009be2");
 
@@ -111,7 +113,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
 
     public static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
 
-    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : null;
+    object? IServiceProvider.GetService(Type type) => type.IsInstanceOfType(context) ? context : type.IsInstanceOfType(this) ? this : type == typeof(IServiceEndpointNotificationService) ? System.Reflection.DispatchProxy.Create(type, typeof(Notifications)) : null;
     IOrganizationService IOrganizationServiceFactory.CreateOrganizationService(Guid? userId)
     {
         Users.Add(userId);
@@ -122,6 +124,7 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
     {
         Created.Add(entity);
         var id = entity.Id == Guid.Empty ? Guid.NewGuid() : entity.Id;
+        foreach (var child in entity.RelatedEntities.Values.SelectMany(many => many.Entities)) ((IOrganizationService)this).Create(child);
         rows.Add(new(entity.LogicalName, id) { Attributes = [.. entity.Attributes] });
         return id;
     }
@@ -184,6 +187,10 @@ sealed class Sandbox : IServiceProvider, IOrganizationServiceFactory, IProxyType
         IOrganizationService service = this;
         switch (request)
         {
+            case UpsertRequest { Target: var record }:
+                var found = rows.Find(row => row.LogicalName == record.LogicalName && record.KeyAttributes.All(key => Equals(row.GetAttributeValue<object>(key.Key), key.Value)));
+                var id = found?.Id ?? service.Create(new Entity(record.LogicalName) { Attributes = [.. record.Attributes, .. record.KeyAttributes.Select(key => KeyValuePair.Create(key.Key, key.Value))] });
+                return new UpsertResponse { ["RecordCreated"] = found == null, ["Target"] = new EntityReference(record.LogicalName, id) };
             case CreateRequest { Target: var record }: return new CreateResponse { ["id"] = service.Create(record) };
             case RetrieveRequest { Target: var target, ColumnSet: var columns }: return new RetrieveResponse { ["Entity"] = service.Retrieve(target.LogicalName, target.Id, columns) };
             case RetrieveMultipleRequest { Query: var query }: return new RetrieveMultipleResponse { ["EntityCollection"] = service.RetrieveMultiple(query) };
@@ -268,4 +275,10 @@ sealed class Recorded(Recording recording)
 
     HashSet<int> Frames(string method) => Events("e").Where(entry => recording.Methods[Number(entry[2])].Name == method).Select(entry => Number(entry[1])).ToHashSet();
     static int Number(object value) => Convert.ToInt32(value);
+}
+
+/// <summary>The code only asks for it.</summary>
+public class Notifications : System.Reflection.DispatchProxy
+{
+    protected override object? Invoke(System.Reflection.MethodInfo? method, object?[]? args) => throw new NotSupportedException();
 }

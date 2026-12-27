@@ -11,16 +11,33 @@ no use on its own.
 - It gets the plug-in assembly you have built, its PDB and the DLLs next to it from the window of the tool, over its standard input.
 - It runs the class you have chosen. Before every line it writes down the variables, and at a breakpoint it waits.
 - When the code calls Dataverse, it hands the call to the window. The window sends it to the environment with the connection you have chosen in the ToolBox.
-- It ends with the run, or when the window closes.
+- The window ends it after each run, and it ends by itself when the window is gone.
 
 ## What it does not do
 
 - It opens no connection to anything: no web service, no telemetry, no updates. Your plug-in code can do so itself, as it could anywhere else.
-- It never gets a password, a token or the address of your environment.
+- It never gets your password, a token or the address of your environment.
 - It writes no files. What it has recorded goes to the window and is gone when that closes.
 - It contains no code or data of any customer, and not the SDK of Microsoft: that one comes from your own build folder.
 
 Your plug-in code runs with the rights of your user, like a unit test in Visual Studio. Only run code that you trust.
+
+## What it gets to see
+
+Everything the plug-in would see in Dataverse: the inputs, the rows it reads, and for a registered step also its configurations, **the secure one included**. They
+are in the memory of this program for as long as it runs. The recording says "(secure configuration)" instead, but shows the parts the code takes out.
+
+## What is different from a run in Dataverse
+
+- **Nothing stays, and therefore writes happen more than once.** Dataverse rolls back after every single call. Each new call brings all earlier writes of the run along, in one
+  transaction, so that the code finds them. Other plug-ins on these tables run again each time, and what cannot be rolled back happens again: numbers of autonumber
+  columns, and calls of other services by those plug-ins.
+- Records the code creates keep their id during the run. What Dataverse creates for other messages, such as `QualifyLead`, gets a new id with each call.
+- The run cannot write to elastic and virtual tables, because Dataverse takes nothing back there. It ends with a message that says so.
+- The code runs on .NET 8 or newer instead of the .NET Framework. What exists only there does not work, such as `AppDomain.CreateDomain`. Numbers and dates are written like in Dataverse, but the
+  time zone is the one of your computer.
+- After a write that Dataverse refuses, the code can go on here when it catches the error. In Dataverse the next call may then fail.
+- Services besides the tracing service and the organization service, such as the one for service endpoints, are not there. The run ends when the code uses one.
 
 ## Check it yourself
 

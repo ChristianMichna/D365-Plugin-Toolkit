@@ -10,6 +10,10 @@
         <Version>$(HelperVersion)</Version>
         <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
         <NoWarn>CS8002;NU1701</NoWarn>
+        <!-- A library with a known hole stops the build, also one that another library brings along. -->
+        <NuGetAudit>true</NuGetAudit>
+        <NuGetAuditMode>all</NuGetAuditMode>
+        <NuGetAuditLevel>low</NuGetAuditLevel>
         <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     </PropertyGroup>
     <!-- The ToolBox starts programs only from a public package of nuget.org. See PACKAGE.md for what is in it. -->
@@ -31,13 +35,16 @@
     <ItemGroup>
         <Compile Include="../Helper/*.cs" LinkBase="Helper" />
         <!-- The SDK of Microsoft may not be given away. The program takes the one that lies next to the build of the user. -->
-        <PackageReference Include="Microsoft.CrmSdk.CoreAssemblies" Version="9.0.2.56" ExcludeAssets="all" GeneratePathProperty="true" PrivateAssets="all" />
-        <Reference Include="$(PkgMicrosoft_CrmSdk_CoreAssemblies)/lib/net462/Microsoft.Xrm.Sdk.dll" Private="false" />
-        <Reference Include="$(PkgMicrosoft_CrmSdk_CoreAssemblies)/lib/net462/Microsoft.Crm.Sdk.Proxy.dll" Private="false" />
+        <PackageDownload Include="Microsoft.CrmSdk.CoreAssemblies" Version="[9.0.2.56]" />
+        <Reference Include="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/9.0.2.56/lib/net462/Microsoft.Xrm.Sdk.dll" Private="false" />
+        <Reference Include="$(NuGetPackageRoot)microsoft.crmsdk.coreassemblies/9.0.2.56/lib/net462/Microsoft.Crm.Sdk.Proxy.dll" Private="false" />
         <PackageReference Include="Mono.Cecil" Version="0.11.6" />
         <!-- Parts of the .NET Framework that the SDK and many plug-ins use, and modern .NET has only as packages. -->
         <PackageReference Include="System.Configuration.ConfigurationManager" Version="8.0.1" />
         <PackageReference Include="System.Runtime.Caching" Version="8.0.1" />
         <PackageReference Include="System.ServiceModel.Primitives" Version="8.1.2" />
+        <!-- System.ServiceModel.Primitives alone brings versions with known holes. -->
+        <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+        <PackageReference Include="System.Security.Cryptography.Xml" Version="8.0.5" />
     </ItemGroup>
 </Project>
