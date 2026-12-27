@@ -56,10 +56,13 @@ export const onPptbConnectionChange =
 const START_PROBLEMS: Record<string, Problem> = {
     HOST_NOT_FOUND: "noRuntime",
     RUNTIME_NOT_FOUND: "noRuntime",
+    ARCHITECTURE_MISMATCH: "noRuntime",
+    ARCHITECTURE_UNSUPPORTED: "noRuntime",
     APPROVAL_DENIED: "notApproved",
     CONSENT_REJECTED: "notApproved",
     DOWNLOAD_FAILED: "noDownload",
     PACKAGE_NOT_FOUND: "noDownload",
+    ALREADY_STARTED: "notEnded",
 };
 
 /** The windows of PPTB get errors without their `code`, only with "Worker API: RUNTIME_NOT_FOUND". */

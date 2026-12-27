@@ -3,7 +3,7 @@
 A part of the [D365 Plugin Toolkit](https://github.com/ChristianMichna/D365-Plugin-Toolkit), a tool for the Power Platform ToolBox (PPTB). It runs plug-in code
 of Dynamics 365 / Dataverse on your own computer, so that the run can stop at breakpoints and go on line by line.
 
-The ToolBox downloads and starts it when you choose "Start with breakpoints" in the tool, after asking you once for each version. You do not need to install it, and it is of
+The ToolBox downloads and starts it when you choose "Start with breakpoints" in the tool. It asks you before: you allow it once, or for this version of the tool. You do not need to install it, and it is of
 no use on its own.
 
 ## What it does
@@ -33,12 +33,11 @@ are in the memory of this program for as long as it runs. The recording says "(s
   transaction, so that the code finds them. Other plug-ins on these tables run again each time, and what cannot be rolled back happens again: numbers of autonumber
   columns, calls of other services by those plug-ins, and what those plug-ins or Custom APIs write to elastic and virtual tables. That stays, as after any call that Dataverse rolls back.
 - Records the code creates keep their id during the run, whether with a Create or an Upsert. Those that Dataverse creates for other messages, such as `QualifyLead`, get a new id with each
-  call, and so do those of an Upsert in a batch that does not return its responses, and new related records inside an Update or an Upsert.
+  call, and so do those of an Upsert in a batch that does not return its responses, and new related records inside an Upsert.
 - The code itself cannot create, change, delete or connect rows of elastic and virtual tables, because Dataverse takes nothing back there. The run ends with a message that says so.
 - The code runs on .NET 8 or newer instead of the .NET Framework. What exists only there does not work, such as `AppDomain.CreateDomain`.
   `OrganizationServiceContext.AddObject` of the SDK needs Windows. The language is the one of Dataverse, but modern .NET writes some values differently
-  (`0.1 + 0.2` becomes `0.30000000000000004` instead of `0.3`), and the time zone is the one of your computer.
-- After a write that Dataverse refuses, the code can go on here when it catches the error. In Dataverse the next call may then fail.
+  (`0.1 + 0.2` becomes `0.30000000000000004` instead of `0.3`), and the time zone is the one of your computer instead of UTC.
 - The code gets the context, the tracing service and the organization service. An `ILogger` is there: it runs what the code gives it to run, but writes nothing. The run ends when
   the code uses another service, such as the one for service endpoints.
 

@@ -82,7 +82,12 @@ export function startDebugging(
         checkIsWanted();
         return new Promise((resolve, reject) => {
             const started = startLocal({
-                environment: async ({ request }) => ({ answer: await sendToHelper(actions, request) }),
+                environment({ request }) {
+                    const answer = sendToHelper(actions, request);
+                    // The program only passes on the words. What the tool knows about the error would be lost.
+                    answer.catch(reject);
+                    return answer.then((answer) => ({ answer }));
+                },
                 stopped: (at) => void Promise.resolve(at).then(readStop).then(onStop).catch(reject),
                 // PPTB also says so when it could not even start it. Then `ready` knows why.
                 exited: () => void started.ready.then(() => reject(new ProblemError("programEnded", "The program on the computer has ended.")), reject),

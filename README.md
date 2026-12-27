@@ -59,7 +59,7 @@ into a call, Shift+F11 out of it, and Shift+F5 ends the run.
 While it waits you see the open calls and all variables, and can look back at every line before. At the end there is a recording like after any other run.
 
 The program behind it (`helper/Local`) needs the .NET runtime 8 or newer and a version of PPTB that can start such programs (1.2.9 or newer). PPTB asks you
-before it starts one and gets it from [nuget.org](https://www.nuget.org/packages/D365PluginToolkit.Local). [Its page](helper/Local/PACKAGE.md) says what it does, what it gets
+before it starts one, once or for each version, and gets it from [nuget.org](https://www.nuget.org/packages/D365PluginToolkit.Local). [Its page](helper/Local/PACKAGE.md) says what it does, what it gets
 to see, and how to check that it was built from this repository. In short:
 
 - It has no connection and no sign-in of its own. Its calls go through the window to the helper in the environment. For a registered step that includes the secure
@@ -68,7 +68,8 @@ to see, and how to check that it was built from this repository. In short:
   these tables therefore run several times**, and numbers of autonumber columns are used up.
 - The ids Dataverse gives to the records of other messages, such as `QualifyLead`, change with every call.
 - It runs under modern .NET with the time zone of your computer, not under the .NET Framework. Code that only works there needs the normal run.
-- After a write that Dataverse refuses, code that catches the error can go on. In Dataverse the next call may then fail.
+- After a write that Dataverse refuses it behaves like there: many of them end the transaction, and then Dataverse finds nothing of what the code has saved and
+  refuses to save more, also when the code catches the error.
 - Your code cannot write to elastic and virtual tables, because nothing could be taken back there. The run then ends and says so.
 
 An AI cannot start such a run: PPTB starts programs only for a window.
