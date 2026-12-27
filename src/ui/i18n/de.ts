@@ -144,8 +144,11 @@ export const de: Messages = {
         goodToKnow: "Gut zu wissen",
         nothingStays: "Gespeichert wird nichts",
         beforeSaving: "Nach deinem Plugin endet der Lauf. Du siehst, wie es das Target verändert hat.",
-        beforeCreate:
-            "Nach deinem Plugin endet der Lauf. Du siehst, wie es das Target verändert hat. Anders als in Dataverse fehlen im Target noch Besitzer, Status, Benutzer, Zeiten und Standardwerte.",
+        lacks: "Das Target ist nicht vollständig",
+        lacksHint: {
+            system: "Anders als in Dataverse fehlen Besitzer, Status, Benutzer, Zeiten und Standardwerte anderer Spalten.",
+            defaults: "Anders als in Dataverse fehlen Standardwerte anderer Spalten.",
+        },
         beforeDelete: "Nach deinem Plugin endet der Lauf, bevor der Datensatz gelöscht würde.",
         afterSaving: "Das Tool macht die Änderung vorher, damit dein Plugin sie in der Umgebung findet. Danach wird alles zurückgerollt.",
         operationMissing: (message) =>

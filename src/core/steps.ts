@@ -9,6 +9,10 @@ export type Stage = keyof typeof STAGES;
 /** Dataverse deletes as the system, so from the transaction on a step finds that user. */
 export const runsAsSystem = ({ message, stage, userId }: PluginStep): boolean => message === "Delete" && stage !== "PreValidation" && userId === null;
 
+/** What the Target of a new record has in Dataverse and lacks in a run. Everything else of a change is there. */
+export const lacksOf = ({ message, stage }: PluginStep): "system" | "defaults" | null =>
+    message !== "Create" ? null : stage === "PreOperation" ? "system" : "defaults";
+
 /** By the number Dataverse gives them. */
 export const IMAGE_TYPES = ["PreImage", "PostImage", "Both"] as const;
 

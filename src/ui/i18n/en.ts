@@ -181,8 +181,11 @@ export const en = {
         goodToKnow: "Good to know",
         nothingStays: "Nothing is saved",
         beforeSaving: "The run ends after your plug-in. You see how it has changed the Target.",
-        beforeCreate:
-            "The run ends after your plug-in. You see how it has changed the Target. Unlike in Dataverse, the Target still lacks the owner, status, users, times and default values.",
+        lacks: "The Target is not complete",
+        lacksHint: {
+            system: "Unlike in Dataverse, it lacks the owner, status, users, times and default values of other columns.",
+            defaults: "Unlike in Dataverse, it lacks default values of other columns.",
+        },
         beforeDelete: "The run ends after your plug-in, before the record would be deleted.",
         afterSaving: "The tool makes the change first, so that your plug-in finds it in the environment. Afterwards everything is rolled back.",
         operationMissing: (message: string) =>

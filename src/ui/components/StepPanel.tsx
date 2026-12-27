@@ -1,6 +1,6 @@
 /** What a step gets from Dataverse, and what a trial of it leaves out. */
 import { isChangeStep } from "../../core/change";
-import { imagesOf, namesRecord, runsAsSystem, STAGES, type PluginStep } from "../../core/steps";
+import { imagesOf, lacksOf, namesRecord, runsAsSystem, STAGES, type PluginStep } from "../../core/steps";
 import type { Draft } from "../draft";
 import { useMessages } from "../i18n";
 import { Icon } from "./Icon";
@@ -26,9 +26,11 @@ export function StepPanel({ step, draft }: { step: PluginStep; draft: Draft }) {
         ...images.map(({ alias, moment, columns, isMissing }) => [`${moment} "${alias}"`, isMissing ? m.missing : countOf(columns)] as const),
         [m.user, runsAsSystem(step) ? m.system : userId ? m.otherUser : m.me],
     ] as const;
-    const beforeSaving = message === "Create" ? m.beforeCreate : message === "Delete" ? m.beforeDelete : m.beforeSaving;
+    const beforeSaving = message === "Delete" ? m.beforeDelete : m.beforeSaving;
+    const lacks = lacksOf(step);
     const notes: Array<[string, string]> = [
         [m.nothingStays, !isChange ? m.operationMissing(message) : stage === "PostOperation" ? m.afterSaving : beforeSaving],
+        ...(lacks ? [[m.lacks, m.lacksHint[lacks]] as [string, string]] : []),
         ...(missing.length ? [[m.missingImages, m.missingHint] as [string, string]] : []),
         ...(isAsync ? [[m.async, m.asyncHint] as [string, string]] : []),
         [m.alone, m.aloneHint],

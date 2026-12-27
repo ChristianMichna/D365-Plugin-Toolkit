@@ -103,6 +103,38 @@ public class StepTests
         Assert.Contains($"accountid: {run.Output("id")}", run.Values("WatchAccount.Run", "target").Last());
     }
 
+    [Fact]
+    public void In_the_transaction_a_change_already_says_who_makes_it_and_when()
+    {
+        string Given(int stage, bool isTracked)
+        {
+            var sandbox = new Sandbox();
+            if (isTracked)
+            {
+                sandbox.Row("account")["modifiedby"] = new EntityReference("systemuser", Sandbox.TheSystem);
+                sandbox.Row("account")["modifiedon"] = new DateTime(2020, 1, 31, 0, 0, 0, DateTimeKind.Utc);
+            }
+            var run = sandbox.Record(Run("Update", stage, Change(("telephone1", "1"))));
+            // It is no work of the plug-in.
+            Assert.DoesNotContain(run.Raw.Target, column => column.Name.StartsWith("modified"));
+            return run.Values("WatchAccount.Run", "target").First();
+        }
+        Assert.Contains($"modifiedby: systemuser {Sandbox.Caller}", Given(20, true));
+        Assert.Contains($"modifiedon: {DateTime.UtcNow:yyyy}", Given(20, true));
+        Assert.DoesNotContain("modified", Given(10, true));
+        // Not every table has the columns.
+        Assert.DoesNotContain("modified", Given(20, false));
+    }
+
+    [Fact]
+    public void An_empty_id_is_no_id()
+    {
+        var target = Change(("telephone1", "1"));
+        target.Value = null!;
+        target.Items.Add(new Input { Name = "accountid", Type = "Guid", Value = Guid.Empty.ToString() });
+        Assert.Matches("^account (?!0{8})", new Sandbox().Record(Run("Create", 20, target)).Values("WatchAccount.Run", "target").First());
+    }
+
     [Theory]
     [InlineData(10)]
     [InlineData(20)]

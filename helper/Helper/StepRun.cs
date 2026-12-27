@@ -63,8 +63,16 @@ namespace PluginToolkit
             var isNew = Step.Message == "Create" && record != null;
             // Dataverse chooses an id before the first step where the change has none, and puts it into the columns when the transaction begins.
             if (isNew && Record == Guid.Empty)
-                Record = record.Id = record.Attributes.TryGetValue(table.PrimaryIdAttribute, out var chosen) && chosen is Guid id ? id : Guid.NewGuid();
+                Record = record.Id = record.Attributes.TryGetValue(table.PrimaryIdAttribute, out var chosen) && chosen is Guid id && id != Guid.Empty ? id : Guid.NewGuid();
             if (record != null && table != null && Record != Guid.Empty && !(isNew && Step.Stage < InTransaction)) record[table.PrimaryIdAttribute] = Record;
+            if (Step.Message == "Update" && Step.Stage == InTransaction && record != null)
+            {
+                // Dataverse already says who saves, and when.
+                var saved = system.Retrieve(Table, Record, new ColumnSet(true));
+                if (saved.Contains("modifiedby")) saved["modifiedby"] = new EntityReference("systemuser", caller);
+                if (saved.Contains("modifiedon")) saved["modifiedon"] = DateTime.UtcNow;
+                FillIn(record, saved, FilledAlways);
+            }
             if (!IsBeforeSaving && Save(Step.Message, target) is OrganizationRequest request)
             {
                 if (table.DataProviderId != null || (table.TableType ?? "Standard") != "Standard")

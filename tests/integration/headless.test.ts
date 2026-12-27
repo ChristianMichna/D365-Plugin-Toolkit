@@ -213,6 +213,18 @@ describe("steps", () => {
         expect(world.asked.map((each) => (each as { message: string }).message)).toEqual(["Create", "Update", "Delete", "SetState", "SetState", "Update"]);
     });
 
+    test.each([
+        ["PreValidation", /Target lacks default values/],
+        ["PreOperation", /Target lacks ownerid, statecode, statuscode, createdby, createdon, modifiedby, modifiedon and default values of other columns/],
+        ["PostOperation", /Target lacks default values/],
+    ])("say what the Target of a new record lacks in %s", async (stage, message) => {
+        connect();
+        const trigger = { message: "Create", table: "account", stage };
+        const changes = [{ name: "accountid", value: SERVICE }];
+        const { warnings } = (await resultOf({ ...update, target: "WatchAccount", trigger, record: null, changes })) as { warnings: string[] };
+        expect(warnings).toEqual([expect.stringMatching(message)]);
+    });
+
     test("that are registered for every table have to be described with one", async () => {
         const { world } = connect((each) => {
             each.steps[0]!.sdkmessagefilterid = null;
@@ -244,7 +256,10 @@ describe("steps", () => {
         [{ trigger: "Update", target: "WatchAccount" }, /trigger must be an object/],
         [{ trigger: { message: "Update", table: "account" }, target: "WatchAccount" }, /stage must be one of PreValidation, PreOperation, PostOperation/],
         [{ trigger: { message: "Update", table: "accountx", stage: "PreOperation" }, target: "WatchAccount" }, /no table "accountx"/],
-        [{ trigger: { message: "Create", table: "account", stage: "PreOperation" }, target: "WatchAccount" }, /has no id yet/],
+        [
+            { trigger: { message: "Create", table: "account", stage: "PreOperation" }, target: "WatchAccount" },
+            /Leave out record\. To choose the id, name the id column of account in changes/,
+        ],
         [{ trigger: { message: "Update", stage: "PreOperation" }, target: "WatchAccount" }, /trigger needs table for Update/],
         [{ trigger: { message: "Updaet", stage: "PreOperation" }, target: "WatchAccount" }, /no message "Updaet"/],
         [{ changes: [{ name: "createdon", value: "2026-01-31T10:00:00Z" }] }, /"createdon" that can be set here/],

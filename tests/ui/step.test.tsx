@@ -109,7 +109,7 @@ test("says when Dataverse would not call the step", async () => {
     expect(screen.queryByText(/nicht aufrufen/)).toBeNull();
 });
 
-test("a new record has no id, and a deleted one no new values", async () => {
+test("a step asks for no record of a new one, and for no new values of a deleted one", async () => {
     const { click, user, world, pickColumn, pickRecord } = await openStep((each) => {
         each.steps.push({
             ...each.steps[0]!,
@@ -155,15 +155,16 @@ test.each([
     expect(gets().getByText("Benutzer").nextElementSibling).toHaveTextContent(expected);
 });
 
-test("says what the target of a new record lacks before it is saved", async () => {
-    const { click } = await openStep((world) => {
-        world.steps[1]!.sdkmessageid = { name: "Create" };
-        world.steps[1]!.stage = 10;
-    });
+test.each([
+    [10, /fehlen Standardwerte/, /^0 Spalten$/],
+    [20, /fehlen Besitzer, Status, Benutzer, Zeiten und Standardwerte/, /von dir, dazu Spalten von Dataverse$/],
+    [40, /fehlen Standardwerte/, /von dir, dazu Spalten von Dataverse$/],
+])("says what the target of a new record has and lacks in stage %i", async (stage, lacks, has) => {
+    const { click } = await openStep((world) => Object.assign(world.steps[1]!, { sdkmessageid: { name: "Create" }, stage }));
+    expect(gets().queryByText(/fehlen/)).toBeNull();
     await click(/^WatchAccount\s*Create/);
-    expect(gets().getByText(/fehlen im Target noch Besitzer, Status, Benutzer, Zeiten und Standardwerte/)).toBeVisible();
-    // Dataverse adds nothing yet that the tool could hand over.
-    expect(gets().getByText("Target").nextElementSibling).toHaveTextContent(/^0 Spalten$/);
+    expect(gets().getByText(lacks)).toBeVisible();
+    expect(gets().getByText("Target").nextElementSibling).toHaveTextContent(has);
 });
 
 test("a step on another message gets inputs of the user", async () => {
