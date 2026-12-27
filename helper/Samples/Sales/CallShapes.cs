@@ -23,6 +23,8 @@ namespace Contoso.Sales
             var service = ((IOrganizationServiceFactory)provider.GetService(typeof(IOrganizationServiceFactory))).CreateOrganizationService(context.UserId);
             var log = (ILogger)provider.GetService(typeof(ILogger));
             log.LogInformation("begins");
+            log.BeginScope("scope").Dispose();
+            if (log.IsEnabled(LogLevel.Information)) trace.Trace("the log is on");
             log.Execute("inside", () => trace.Trace("inside the log"));
             log.ExecuteAsync("inside", () => Task.Run(() => trace.Trace("inside the log, later"))).Wait();
             Console.WriteLine("begins");

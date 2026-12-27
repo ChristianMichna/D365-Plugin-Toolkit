@@ -76,7 +76,7 @@
     },
     "features": {
         "connections": 1,
-        "minAPI": "1.2.2"
+        "minAPI": "1.2.9"
     },
     "keywords": [
         "powerplatform",

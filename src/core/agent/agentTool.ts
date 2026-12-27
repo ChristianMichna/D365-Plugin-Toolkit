@@ -180,7 +180,7 @@ export function createAgentTool() {
 
     /** Runs a target as a trial and keeps the recording. */
     async function record(host: AgentHost, { environment, folder, files, build, changed }: Opened, target: Target, inputs: PluginInput[]): Promise<AgentRun> {
-        const recording = await runTarget(files, host.actions, build, target, inputs, false);
+        const recording = await runTarget(files, host.actions, { build, target, inputs, keep: false });
         const sources = await readSources(files, recording, build.builtAt);
         // The code of a run can also come from beside the project, or change while it runs.
         const unread = [...new Set(recording.steps.map(({ file }) => file))].filter((path) => !sources[path]);

@@ -13,6 +13,11 @@ const PATHS = {
     code: "M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5",
     folder: "M2 4h4.500l1.500 1.500H14V13H2z",
     info: "M8 2a6 6 0 1 1 0 12a6 6 0 0 1 0-12M8 7.5v3.5M8 5v.1",
+    pause: "M5.500 3.500v9M10.500 3.500v9",
+    stop: "M4 4h8v8H4z",
+    over: "M2.500 9a5.500 5.500 0 0 1 11 0M13.500 9l-3-1M13.500 9l1-3M8 13v.1",
+    into: "M8 2v8M5 7l3 3 3-3M8 13.500v.1",
+    out: "M8 10V2M5 5l3-3 3 3M8 13.500v.1",
     chat: "M2.500 3h11v8H7l-3 2.500V11H2.500z",
 };
 export type IconName = keyof typeof PATHS;

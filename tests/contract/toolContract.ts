@@ -28,7 +28,7 @@ export interface ContractHost extends Pick<WorkspaceHost, "client" | "actions" |
 
 export const planVisit = (host: ContractHost, build: KnownBuild, keep = false): Promise<Recording> => {
     const inputs: Input[] = [{ name: "Account", type: "EntityReference", table: "account", value: host.account.id }];
-    return runTarget(host.files, host.actions, build, { className: "Contoso.Sales.PlanVisit", api: null, step: null }, inputs, keep);
+    return runTarget(host.files, host.actions, { build, target: { className: "Contoso.Sales.PlanVisit", api: null, step: null }, inputs, keep });
 };
 
 /** Runs WatchAccount as a step that gets a new phone number, of the account of the host or of a new one with this id. */
@@ -51,7 +51,7 @@ export function watchAccount(host: ContractHost, build: KnownBuild, stage: Stage
         { name: "telephone1", type: "String", value: "030 12 34" },
         ...(newId ? [{ name: "accountid", type: "Guid" as const, value: newId }] : []),
     ]);
-    return runTarget(host.files, host.actions, build, { className: step.className, api: null, step }, inputs, false);
+    return runTarget(host.files, host.actions, { build, target: { className: step.className, api: null, step }, inputs, keep: false });
 }
 
 export async function openBuild({ files, actions, folder }: ContractHost): Promise<KnownBuild> {
@@ -92,7 +92,7 @@ export async function repeatRealCall(host: ContractHost, message: "Create" | "Up
         expect(await loadRealCallIds(client, id)).toContain(calls[0]?.id);
         expect(calls[0]).toMatchObject({ message, table: "account", error: expect.not.stringContaining("Exception") as string });
         const target = { className: "Contoso.Sales.WatchAccount", api: null, step };
-        return await runTarget(host.files, actions, await openBuild(host), target, [], false, calls[0]);
+        return await runTarget(host.files, actions, { build: await openBuild(host), target, inputs: [], keep: false, call: calls[0] });
     } finally {
         await actions.remove("sdkmessageprocessingstep", id);
     }

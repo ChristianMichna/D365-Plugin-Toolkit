@@ -1,5 +1,6 @@
 /** The tool inside the Power Platform ToolBox. The host signs in and attaches the token; the tool never sees it. */
-import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../../core/ports";
+import { messageOf, ProblemError, type Problem } from "../../core/errors";
+import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles, StartLocalProgram } from "../../core/ports";
 
 /** True when the tool runs inside PPTB. */
 export const hasPptbHost = () => "dataverseAPI" in window && "toolboxAPI" in window;
@@ -49,4 +50,34 @@ export const onPptbConnectionChange =
         });
         // `events.off` of PPTB 1.2.9 does not find the listener again.
         return () => (isWanted = false);
+    };
+
+/** What PPTB says when the program cannot start, where the user can do something about it. */
+const START_PROBLEMS: Record<string, Problem> = {
+    HOST_NOT_FOUND: "noRuntime",
+    RUNTIME_NOT_FOUND: "noRuntime",
+    APPROVAL_DENIED: "notApproved",
+    CONSENT_REJECTED: "notApproved",
+    DOWNLOAD_FAILED: "noDownload",
+    PACKAGE_NOT_FOUND: "noDownload",
+};
+
+/** PPTB gets the program from nuget.org, asks the user before it starts the first time, and ends it with the window. See `workers` in pptb.config.json. */
+export const createPptbLocalStart =
+    (workers: Pick<ToolBoxAPI.WorkersAPI, "connect">): StartLocalProgram =>
+    async ({ environment, stopped, exited }) => {
+        let session: ToolBoxAPI.WorkerSession | undefined;
+        try {
+            session = await workers.connect("local", {
+                requests: { environment: (asked) => environment(asked as Parameters<typeof environment>[0]) },
+                notifications: { stopped: (at) => stopped(at as Parameters<typeof stopped>[0]) },
+                onExit: exited,
+            });
+            await session.ready;
+            return session;
+        } catch (error) {
+            void session?.stop().catch(() => {});
+            const problem = START_PROBLEMS[(error as { code?: string }).code ?? ""];
+            throw problem ? new ProblemError(problem, messageOf(error)) : error;
+        }
     };

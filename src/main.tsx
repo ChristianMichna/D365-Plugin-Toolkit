@@ -11,6 +11,7 @@ import { createFakeHost } from "./adapters/fake/fakeHost";
 import {
     createPptbDataverseActions,
     createPptbDataverseClient,
+    createPptbLocalStart,
     createPptbLocalStore,
     createPptbProjectFiles,
     hasPptbHost,
@@ -26,6 +27,7 @@ const createPptbHost = (): WorkspaceHost => ({
     actions: createPptbDataverseActions(window.dataverseAPI),
     files: createPptbProjectFiles(window.toolboxAPI.fileSystem),
     localStore: createPptbLocalStore(window.toolboxAPI.settings),
+    startLocal: createPptbLocalStart(window.toolboxAPI.workers),
     loadEnvironment: () => pptbEnvironment(window.toolboxAPI.connections),
     onConnectionChange: onPptbConnectionChange(window.toolboxAPI.events),
 });

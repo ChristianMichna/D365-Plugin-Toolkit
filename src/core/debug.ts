@@ -1,0 +1,87 @@
+/** A run on the computer of the user that stops at breakpoints (helper/Local). The window passes its calls on to the helper in the environment. */
+import { join, readFile, type KnownBuild } from "./build";
+import type { RealCall } from "./capture";
+import { ProblemError } from "./errors";
+import { sendToHelper, type Input } from "./helper";
+import type { DataverseActions, FileReader, StartLocalProgram } from "./ports";
+import { readRecording, type RawRecording, type Recording } from "./recording";
+import { requestFor, type Target } from "./run";
+import { unpack } from "./wire";
+
+export interface Breakpoint {
+    file: string;
+    line: number;
+}
+
+/** How a run goes on: to the next breakpoint, or to the next line anywhere, in the same method, or in the one that has called it. */
+export type Resume = "continue" | "into" | "over" | "out";
+
+/** A run that waits. */
+export interface Stop {
+    recording: Recording;
+    /** The calls of methods that are open, the innermost first. */
+    open: OpenCall[];
+}
+
+interface OpenCall {
+    frame: number;
+    /** The step it is in. That of the first one is next, the others wait for the one before. */
+    step: number;
+}
+
+export interface DebugSession {
+    /** The whole recording, once the code has come to its end. */
+    done: Promise<Recording>;
+    resume: (how: Resume) => void;
+    stopAt: (breakpoints: Breakpoint[]) => void;
+    end: () => Promise<void>;
+}
+
+/** Those of Microsoft may not be given away, so the program takes the ones next to the build. */
+const SDK = ["Microsoft.Xrm.Sdk.dll", "Microsoft.Crm.Sdk.Proxy.dll"];
+
+async function readSdk(files: FileReader, { folder }: KnownBuild): Promise<string[]> {
+    const beside = await files.list(folder);
+    return Promise.all(
+        SDK.map((wanted) => {
+            const found = beside.find(({ name }) => name.toLowerCase() === wanted.toLowerCase());
+            if (!found) throw new ProblemError("noSdk", `${wanted}, ${folder}`);
+            return readFile(files, join(folder, found.name));
+        }),
+    );
+}
+
+function readStop({ recording: packed, frames }: { recording: string; frames: number[] }): Stop {
+    const recording = readRecording(unpack(packed) as RawRecording);
+    const open = frames.map((frame) => ({ frame, step: recording.steps.findLastIndex((step) => step.frame === frame) }));
+    return { recording, open: open.filter(({ step }) => step >= 0) };
+}
+
+export async function startDebugging(
+    { files, actions, startLocal }: { files: FileReader; actions: DataverseActions; startLocal: StartLocalProgram },
+    order: { build: KnownBuild; target: Target; inputs: Input[]; call?: RealCall | null },
+    breakpoints: Breakpoint[],
+    onStop: (stop: Stop) => void,
+): Promise<DebugSession> {
+    const [request, sdk] = await Promise.all([requestFor(files, { ...order, keep: false }), readSdk(files, order.build)]);
+    let onExit = () => {};
+    const exit = new Promise<never>((_resolve, reject) => (onExit = () => reject(new Error("The program on your computer has ended."))));
+    // Nobody waits for it before the program has started.
+    exit.catch(() => {});
+    const program = await startLocal({
+        environment: async ({ request }) => ({ answer: await sendToHelper(actions, request) }),
+        stopped: (at) => onStop(readStop(at)),
+        exited: () => onExit(),
+    });
+    const finished = program.request("start", { request, sdk, breakpoints }).then((answer) => {
+        const { recording } = answer as { recording: string };
+        return readRecording(unpack(recording) as RawRecording);
+    });
+    const tell = (method: string, parameters: object) => void program.notify(method, parameters).catch(() => {});
+    return {
+        done: Promise.race([finished, exit]),
+        resume: (how) => tell("resume", { how }),
+        stopAt: (breakpoints) => tell("breakpoints", { breakpoints }),
+        end: () => program.stop(),
+    };
+}

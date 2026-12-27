@@ -1,5 +1,6 @@
 /** The code of a run, one step at a time. */
 import { memo, useEffect, useMemo, useRef } from "react";
+import type { DebugState } from "../../app/debugStore";
 import type { Run } from "../../app/runStore";
 import { valuesByLine, type Recording, type Variable } from "../../core/recording";
 import { fileName, firstLine } from "../file";
@@ -69,7 +70,16 @@ function Marks({ recording, step, onStep }: { recording: Recording; step: number
     );
 }
 
-export function CodeView({ run, step, onStep }: { run: Run; step: number; onStep: (step: number) => void }) {
+interface Props {
+    run: Pick<Run, "recording" | "sources">;
+    step: number;
+    onStep: (step: number) => void;
+    debug: Pick<DebugState, "breakpoints" | "toggle">;
+    /** The one that is next while the code waits. Null for a run that is over. */
+    next: number | null;
+}
+
+export function CodeView({ run, step, onStep, debug, next }: Props) {
     const m = useMessages().code;
     const { recording, sources } = run;
     const { steps, crash } = recording;
@@ -88,6 +98,9 @@ export function CodeView({ run, step, onStep }: { run: Run; step: number; onStep
         const next = steps.findIndex((each, index) => index > step && isHere(each));
         return next < 0 ? steps.findIndex(isHere) : next;
     };
+    const stoppable = recording.stoppable.get(now.file);
+    const colour = isCrash ? "now bad" : step === next ? "now next" : "now";
+    const position = step === next ? m.stepNow(step + 1) : m.step(step + 1, steps.length);
     const visited = new Set(steps.filter(({ file }) => file === now.file).map(({ line }) => line));
     return (
         <>
@@ -102,13 +115,21 @@ export function CodeView({ run, step, onStep }: { run: Run; step: number; onStep
                         const line = index + 1;
                         const isNow = line === now.line;
                         const set = values.get(line);
+                        const hasBreakpoint = debug.breakpoints.some((each) => each.file === now.file && each.line === line);
                         return (
-                            <li
-                                key={line}
-                                ref={isNow ? current : null}
-                                className={isNow ? (isCrash ? "now bad" : "now") : undefined}
-                                aria-current={isNow ? "step" : undefined}
-                            >
+                            <li key={line} ref={isNow ? current : null} className={isNow ? colour : undefined} aria-current={isNow ? "step" : undefined}>
+                                {stoppable?.has(line) || hasBreakpoint ? (
+                                    <button
+                                        type="button"
+                                        className="breakpoint"
+                                        aria-label={m.breakpoint(line)}
+                                        title={m.breakpoint(line)}
+                                        aria-pressed={hasBreakpoint}
+                                        onClick={() => debug.toggle({ file: now.file, line })}
+                                    />
+                                ) : (
+                                    <span className="breakpoint" />
+                                )}
                                 {visited.has(line) ? (
                                     <button type="button" className="line-number" aria-label={m.goTo(line)} onClick={() => onStep(stepAt(line))}>
                                         {line}
@@ -143,11 +164,11 @@ export function CodeView({ run, step, onStep }: { run: Run; step: number; onStep
                     >
                         <Icon name="right" />
                     </button>
-                    <span className="position">{m.step(step + 1, steps.length)}</span>
+                    <span className="position">{position}</span>
                     <input
                         type="range"
                         aria-label={m.slider}
-                        aria-valuetext={m.step(step + 1, steps.length)}
+                        aria-valuetext={position}
                         min={0}
                         max={steps.length - 1}
                         value={step}

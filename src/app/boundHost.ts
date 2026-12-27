@@ -24,6 +24,10 @@ export function bindToEnvironment(host: WorkspaceHost): WorkspaceHost {
                 return host.client.getJson(url);
             },
         },
+        startLocal: async (listeners) => {
+            await check();
+            return host.startLocal(listeners);
+        },
         actions: {
             execute: async (...call) => {
                 await check();

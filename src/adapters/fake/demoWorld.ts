@@ -130,6 +130,8 @@ export function demoWorld() {
             [`${BIN}\\Contoso.Sales.dll`]: { text: "Contoso.Sales", ...fresh },
             [`${BIN}\\Contoso.Sales.pdb`]: { text: "symbols", ...fresh },
             [`${BIN}\\Contoso.Pricing.dll`]: { text: "Contoso.Pricing", ...fresh },
+            [`${BIN}\\Microsoft.Crm.Sdk.Proxy.dll`]: { text: "Microsoft.Crm.Sdk.Proxy", ...old },
+            [`${BIN}\\Microsoft.Xrm.Sdk.dll`]: { text: "Microsoft.Xrm.Sdk", ...old },
             [`${BIN}\\Newtonsoft.Json.dll`]: { text: "Newtonsoft.Json", ...old },
             [`${ROOT}\\Pricing\\Contoso.Pricing.csproj`]: { text: `<Project Sdk="Microsoft.NET.Sdk"></Project>`, ...old },
             [`${ROOT}\\Tests\\Contoso.Sales.Tests.csproj`]: {

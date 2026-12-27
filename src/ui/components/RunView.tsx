@@ -1,5 +1,6 @@
 /** A run: how it has ended, and what it did on the way. */
 import { useState, type ReactNode } from "react";
+import type { DebugState } from "../../app/debugStore";
 import type { Failure } from "../../app/loadable";
 import type { Run } from "../../app/runStore";
 import { changesTarget } from "../../core/change";
@@ -8,11 +9,9 @@ import { nameOf } from "../../core/run";
 import type { PluginStep } from "../../core/steps";
 import { fileName } from "../file";
 import { useMessages } from "../i18n";
-import { CodeView } from "./CodeView";
 import { Icon } from "./Icon";
 import { FailureNote } from "./LoadState";
-import { Timeline } from "./Timeline";
-import { ValuesPanel } from "./ValuesPanel";
+import { RecordingView } from "./RecordingView";
 
 function Values({ label, of }: { label: string; of: ChangedColumn[] }) {
     const m = useMessages();
@@ -41,7 +40,7 @@ function TargetChange({ step, target, isReal }: { step: PluginStep; target: Chan
     );
 }
 
-function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "caseBox">) {
+function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "caseBox" | "debug">) {
     const m = useMessages();
     const { recording } = run;
     const { crash, outputs, target, steps } = recording;
@@ -56,6 +55,7 @@ function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "
             <div className="stack tight">
                 <h1>{!crash ? m.result.success : step ? m.result.crashAt(step.line, fileName(step.file)) : m.result.crash}</h1>
                 {run.call && <p className="hint">{m.capture.with(m.exactTime(run.call.at))}</p>}
+                {run.stops !== null && <p className="hint">{m.debug.wasLocal(run.stops)}</p>}
                 {crash && (
                     <p>
                         {crash.origin.message} <span className="technical">{crash.origin.type}</span>
@@ -87,6 +87,13 @@ function Result({ run, earlier, onCompare, onChange }: Omit<Props, "failure" | "
     );
 }
 
+/** The first line that does something, and neither the constructor nor the base class that most projects have in front of their own code. */
+const firstStep = ({ recording, sources, target }: Run): number => {
+    const isFirst = ({ method, file, line }: Run["recording"]["steps"][number]) =>
+        method.startsWith(`${nameOf(target)}.`) && !method.endsWith(".ctor") && sources[file]?.lines[line - 1]?.trim() !== "{";
+    return Math.max(recording.steps.findIndex(isFirst), 0);
+};
+
 interface Props {
     run: Run;
     /** Why the run after this one has no recording. */
@@ -95,56 +102,20 @@ interface Props {
     earlier: Run | null;
     /** Its test case, or a way to make one of it. */
     caseBox: ReactNode;
+    debug: DebugState;
     onCompare: (earlier: Run) => void;
     onChange: () => void;
 }
 
-export function RunView({ run, failure, caseBox, ...actions }: Props) {
+export function RunView({ run, failure, caseBox, debug, ...actions }: Props) {
     const m = useMessages();
-    const { recording } = run;
-    const { steps, crash } = recording;
-    const [view, setView] = useState<"code" | "timeline">(steps.length ? "code" : "timeline");
-    const [step, setStep] = useState(() => {
-        // The first line that does something, and neither the constructor nor the base class that most projects have in front of their own code.
-        const first = steps.findIndex(
-            ({ method, file, line }) =>
-                method.startsWith(`${nameOf(run.target)}.`) && !method.endsWith(".ctor") && run.sources[file]?.lines[line - 1]?.trim() !== "{",
-        );
-        return crash?.origin.step ?? Math.max(first, 0);
-    });
-    const segment = (each: "code" | "timeline") => (
-        <button type="button" aria-pressed={view === each} disabled={each === "code" && !steps.length} onClick={() => setView(each)}>
-            {m.result[each]}
-        </button>
-    );
+    const { crash } = run.recording;
+    const [step, setStep] = useState(() => crash?.origin.step ?? firstStep(run));
     return (
-        <>
-            <main className="run">
-                {failure && <FailureNote of={failure} title={m.form.failed} />}
-                <Result run={run} {...actions} />
-                {caseBox}
-                <section className="panel recording">
-                    <div className="segments" role="group" aria-label={m.result.view}>
-                        {segment("code")}
-                        {segment("timeline")}
-                    </div>
-                    {!steps.length && <p className="notice">{run.build.pdb ? m.result.noLines : m.result.noSteps}</p>}
-                    {recording.skipped > 0 && <p className="notice">{m.result.skipped(recording.skipped)}</p>}
-                    {recording.valuesUntil !== null && <p className="notice">{m.result.noValues(recording.valuesUntil + 1)}</p>}
-                    {view === "code" ? (
-                        <CodeView run={run} step={step} onStep={setStep} />
-                    ) : (
-                        <Timeline
-                            run={run}
-                            onStep={(number) => {
-                                setStep(number);
-                                setView("code");
-                            }}
-                        />
-                    )}
-                </section>
-            </main>
-            {view === "code" && steps.length > 0 && <ValuesPanel recording={recording} step={step} />}
-        </>
+        <RecordingView run={run} step={step} onStep={setStep} debug={debug} next={null}>
+            {failure && <FailureNote of={failure} title={m.form.failed} />}
+            <Result run={run} {...actions} />
+            {caseBox}
+        </RecordingView>
     );
 }

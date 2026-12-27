@@ -3,7 +3,7 @@ import { createStore, type StoreApi } from "zustand/vanilla";
 import { changedSince, describeBuild, findBuild, findProjects, canBeCompleted, type KnownBuild, type Project } from "../core/build";
 import { isDev } from "../core/environment";
 import { installHelper, loadHelperState, removeHelper, type HelperState } from "../core/helper";
-import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles } from "../core/ports";
+import type { DataverseActions, DataverseClient, Environment, LocalStore, ProjectFiles, StartLocalProgram } from "../core/ports";
 import { loadCallers, type Callers } from "../core/run";
 import { failureOf, loaded, type Loadable } from "./loadable";
 import { QUERY_LIMIT_MS, RUN_LIMIT_MS } from "./within";
@@ -13,6 +13,7 @@ export interface WorkspaceHost {
     actions: DataverseActions;
     files: ProjectFiles;
     localStore: LocalStore;
+    startLocal: StartLocalProgram;
     loadEnvironment: () => Promise<Environment | null>;
     /** Calls the listener when the window may have another connection, until the function it returns is called. */
     onConnectionChange: (listener: () => void) => () => void;

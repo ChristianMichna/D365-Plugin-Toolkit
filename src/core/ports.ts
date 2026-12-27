@@ -44,3 +44,19 @@ export interface Environment {
     /** What the user has called it in PPTB: "Dev", "Test", "UAT" or "Production". */
     stage: string;
 }
+
+/** The program that runs on the computer of the user (helper/Local). It gets what it needs from the window and opens no connection itself. */
+interface LocalProgram {
+    request: (method: string, parameters: object) => Promise<unknown>;
+    notify: (method: string, parameters: object) => Promise<void>;
+    stop: () => Promise<void>;
+}
+
+/** Starts it, once the user has allowed that. Rejects when it cannot run there. */
+export type StartLocalProgram = (listeners: {
+    /** The code calls Dataverse. Request and answer are those of the helper. */
+    environment: (asked: { request: string }) => Promise<{ answer: string }>;
+    /** It waits before a line. */
+    stopped: (at: { recording: string; frames: number[] }) => void;
+    exited: () => void;
+}) => Promise<LocalProgram>;

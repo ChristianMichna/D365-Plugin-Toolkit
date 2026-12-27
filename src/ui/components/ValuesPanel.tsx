@@ -1,5 +1,5 @@
 /** What is known at a step: the variables, and what the line asked of the environment. */
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { variablesAt, type Call, type Recording } from "../../core/recording";
 import { useMessages } from "../i18n";
 
@@ -20,7 +20,7 @@ export function CallDetails({ call }: { call: Call }) {
     );
 }
 
-export function ValuesPanel({ recording, step }: { recording: Recording; step: number }) {
+export function ValuesPanel({ recording, step, children }: { recording: Recording; step: number; children?: ReactNode }) {
     const m = useMessages().code;
     const variables = useMemo(() => variablesAt(recording, step), [recording, step]);
     const now = recording.steps[step];
@@ -30,6 +30,7 @@ export function ValuesPanel({ recording, step }: { recording: Recording; step: n
     const exceptions = recording.exceptions.filter((thrown) => thrown.step === step);
     return (
         <aside className="panel values" aria-label={m.values(now.line)}>
+            {children}
             {(exceptions.length > 0 || calls.length > 0 || traces.length > 0) && (
                 <section className="stack">
                     <h2>{m.here}</h2>

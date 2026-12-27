@@ -3,11 +3,12 @@ import { readBuild, type KnownBuild } from "./build";
 import { isChangeStep, prepareChange } from "./change";
 import type { RealCall } from "./capture";
 import { loadCustomApis, type CustomApi } from "./customApis";
-import { askHelper, type HelperStep, type Input } from "./helper";
+import { packRequest, sendToHelper, type HelperStep, type Input } from "./helper";
 import { prepareInputs, type Prepared, type TypedInput } from "./inputs";
 import type { DataverseActions, DataverseClient, FileReader } from "./ports";
 import { readRecording, type RawRecording, type Recording } from "./recording";
 import { loadSteps, STAGES, type PluginStep } from "./steps";
+import { unpack } from "./wire";
 
 /** What can be run: a class of the build, with the Custom API or the step that calls it, if there is one. */
 export interface Target {
@@ -57,19 +58,24 @@ const forHelper = ({ id, name, message, table, stage, isAsync, configuration, us
     images,
 });
 
-export async function runTarget(
-    files: FileReader,
-    actions: DataverseActions,
-    build: KnownBuild,
-    { className, api, step }: Target,
-    inputs: Input[],
-    keep: boolean,
-    call?: RealCall | null,
-): Promise<Recording> {
+interface Order {
+    build: KnownBuild;
+    target: Target;
+    inputs: Input[];
+    keep: boolean;
+    call?: RealCall | null;
+}
+
+/** What the helper needs for a run, packed. */
+export async function requestFor(files: FileReader, { build, target: { className, api, step }, inputs, keep, call }: Order): Promise<string> {
     const message = step?.message ?? api?.name ?? nameOf({ className });
     const how = { className, message, inputs, step: step && forHelper(step), call: call?.recorded ?? null, keep };
-    const answer = await askHelper(actions, { do: "run", ...(await readBuild(files, build)), ...how });
-    return readRecording(answer as RawRecording);
+    return packRequest({ do: "run", ...(await readBuild(files, build)), ...how });
+}
+
+export async function runTarget(files: FileReader, actions: DataverseActions, order: Order): Promise<Recording> {
+    const answer = await sendToHelper(actions, await requestFor(files, order));
+    return readRecording(unpack(answer) as RawRecording);
 }
 
 export interface Source {

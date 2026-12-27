@@ -15,7 +15,7 @@ const MOST_ROWS = 200;
 
 const TICKS = [0, 0.25, 0.5, 0.75];
 
-export function Timeline({ run, onStep }: { run: Run; onStep: (step: number) => void }) {
+export function Timeline({ run, onStep }: { run: Pick<Run, "recording" | "target">; onStep: (step: number) => void }) {
     const m = useMessages();
     const { recording } = run;
     const { steps, calls, traces, crash } = recording;
