@@ -1,8 +1,0 @@
-{
-    "extends": "./tsconfig.json",
-    "compilerOptions": {
-        "types": ["@pptb/types", "vite/client", "node"],
-        "allowJs": false
-    },
-    "include": ["src"]
-}
