@@ -14,12 +14,19 @@ or any part of it, create works based on it, or use it to train AI models.
 
 2. People the Owner gives the Software to
 
-Whoever has received the Software from the Owner, directly or through the Owner's
-private marketplace, may install it and run it unmodified for their own work. This
-includes the parts it installs in a Dataverse environment. The permission is
-personal, may not be passed on, and ends when the Owner withdraws it. The Owner
-claims no rights in what these people make with the Software, such as test data,
-exported code or command bar buttons.
+People the Owner has personally given the Software to, or given access to the
+Owner's private marketplace, may install it and run it unmodified for their own
+work. Taking it from a public place, such as GitHub or nuget.org, gives no such
+permission.
+
+Installing includes the copies the instructions of the Software call for, also in
+a private repository of their team. Every copy keeps this license. An organization
+may keep the parts that such a person installs in its Dataverse environment and let
+them run there, without any further rights.
+
+The permission is personal, may not be passed on, and ends when the Owner withdraws
+it. The Owner claims no rights in what these people make with the Software, such as
+test data, exported code or command bar buttons.
 
 3. What this license does not touch
 
