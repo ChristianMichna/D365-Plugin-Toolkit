@@ -23,14 +23,14 @@
         <PackageId>D365PluginToolkit.Local</PackageId>
         <Authors>Christian Michna</Authors>
         <Description>Part of the D365 Plugin Toolkit for the Power Platform ToolBox. Runs plug-in code of Dynamics 365 / Dataverse on your computer, so that it can stop at breakpoints. The ToolBox starts it, it is of no use on its own.</Description>
-        <PackageLicenseExpression>MIT</PackageLicenseExpression>
+        <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageReadmeFile>PACKAGE.md</PackageReadmeFile>
         <RepositoryUrl>https://github.com/ChristianMichna/D365-Plugin-Toolkit</RepositoryUrl>
         <PackageProjectUrl>https://github.com/ChristianMichna/D365-Plugin-Toolkit</PackageProjectUrl>
         <PackageTags>dynamics365 dataverse plugin powerplatform</PackageTags>
     </PropertyGroup>
     <ItemGroup>
-        <None Include="PACKAGE.md;NOTICES.md" Pack="true" PackagePath="/" />
+        <None Include="../../LICENSE;PACKAGE.md;NOTICES.md" Pack="true" PackagePath="/" />
         <!-- What the libraries of .NET themselves have taken from others. -->
         <None Include="$(PkgSystem_Runtime_Caching)/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-runtime.txt" Visible="false" />
         <None Include="$(PkgSystem_ServiceModel_Primitives)/THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="/notices/dotnet-wcf.txt" Visible="false" />

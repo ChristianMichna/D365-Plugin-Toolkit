@@ -57,4 +57,4 @@ The command fails when the file does not come from there. Its answer names the c
 
 ## Licences
 
-MIT. All libraries in the package are MIT too, see `NOTICES.md` and the folder `notices`.
+Proprietary, all rights reserved, see `LICENSE`. All libraries in the package are MIT, see `NOTICES.md` and the folder `notices`.

@@ -35,4 +35,5 @@ dotnet test helper/Tests
 
 ## Licence
 
-MIT. [`helper/Local/NOTICES.md`](helper/Local/NOTICES.md) names the libraries in the package and their licences.
+Proprietary, all rights reserved, see [LICENSE](LICENSE). The versions on nuget.org up to 1.0.0.12 were published under MIT.
+[`helper/Local/NOTICES.md`](helper/Local/NOTICES.md) names the libraries in the package and their licences.

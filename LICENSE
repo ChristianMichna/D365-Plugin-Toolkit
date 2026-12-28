@@ -1,21 +1,34 @@
-MIT License
+Proprietary License
 
-Copyright (c) 2026 ChristianMichna
+Copyright (c) 2026 Christian Michna. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This software, its source code and its documentation (the "Software") belong to
+Christian Michna (the "Owner"). The Software is not open source. That its source
+code can be read somewhere gives nobody a right to it.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+1. Nothing is allowed without permission
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Without prior written permission of the Owner, nobody may use, run, copy, modify,
+translate, merge, publish, distribute, sublicense, rent out or sell the Software
+or any part of it, create works based on it, or use it to train AI models.
+
+2. People the Owner gives the Software to
+
+Whoever has received the Software from the Owner, directly or through the Owner's
+private marketplace, may install it and run it unmodified for their own work. This
+includes the parts it installs in a Dataverse environment. The permission is
+personal, may not be passed on, and ends when the Owner withdraws it. The Owner
+claims no rights in what these people make with the Software, such as test data,
+exported code or command bar buttons.
+
+3. What this license does not touch
+
+Rights that the law grants and that cannot be excluded remain, as do the rights to
+view and fork a public repository on GitHub under GitHub's Terms of Service.
+Components of third parties remain under their own licenses.
+
+4. No warranty
+
+The Software is provided "as is", without warranty of any kind. As far as the law
+allows, the Owner is not liable for any damage that arises from the Software or
+its use.
