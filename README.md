@@ -16,8 +16,8 @@ that a published file was built from this repository.
 
 ## How a version is published
 
-The tool is developed in a repository of its own, together with the window. Before a publication its folder `helper/` is copied here as it is, so a change made
-only here would be lost with the next copy. Then somebody starts the workflow
+The tool is developed in [a repository of its own](https://github.com/ChristianMichna/dataverse-testdata-designer), together with the window. Before a
+publication the folder `helper/` here is replaced with the one there, so a change made only here would be lost. Then somebody starts the workflow
 [Publish the local program](.github/workflows/publish-local.yml). GitHub tests, builds and publishes the package. A published version can never be changed.
 
 Up to version 1.0.0.12 the whole tool was developed here. The history shows all of it.
