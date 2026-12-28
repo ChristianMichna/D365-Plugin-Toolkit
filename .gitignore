@@ -1,12 +1,4 @@
-node_modules
-dist
-marketplace
-.wrangler
-coverage
 bin
 obj
 *.log
 .DS_Store
-.env
-.env.*
-.claude/settings.local.json

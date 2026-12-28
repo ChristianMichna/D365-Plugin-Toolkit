@@ -7,7 +7,7 @@ using Xunit;
 namespace PluginToolkit.Tests;
 
 /// <summary>
-/// The window is developed and tested with recordings of the helper (`src/adapters/fake/demo`). This keeps them true: when the format
+/// The window is developed and tested with recordings of the helper (`Demo`). This keeps them true: when the format
 /// changes, write them anew with UPDATE_DEMO=1.
 /// </summary>
 public class DemoTests
@@ -64,7 +64,7 @@ public class DemoTests
 
     static void Check(string name, string answer)
     {
-        var file = Path.Combine(Sandbox.Here(), "../../src/adapters/fake/demo", name);
+        var file = Path.Combine(Sandbox.Here(), "Demo", name);
         if (Environment.GetEnvironmentVariable("UPDATE_DEMO") == "1") File.WriteAllText(file, answer);
         Assert.Equal(File.ReadAllText(file), answer);
     }
